@@ -22,6 +22,7 @@ import { init as initGeneratorPanel } from './generator-panel.ts';
 import { init as initDesigns } from './designs.ts';
 import { init as initStart } from './start.ts';
 import { init as initView3dPanel } from './view3d-panel.ts';
+import { init as initSharePanel, openFromAddress } from './share-panel.ts';
 
 // Entry point: wires up every part of the interface, then draws the saved layout.
 initInput();
@@ -39,6 +40,7 @@ initGeneratorPanel();
 initDesigns();
 initStart();
 initView3dPanel();
+initSharePanel();
 document.body.dataset.view = '2d';
 
 renderStock();
@@ -46,7 +48,10 @@ renderAssets();
 setPane(ui.pane);
 setName(state.name);
 keepTerrainOnTable();
-if (ui.startup) showStart(false);
+const shared = location.hash.includes('layout=');
+if (ui.startup && !shared) showStart(false);
 window.addEventListener('resize', () => { render(); if (app.is3d) app.v3?.resize(); });
 fit(); render();
 if (state.mode === 'drive') renderTrains();
+if (shared) void openFromAddress().then((ok) => { if (!ok) { app.note = 'This link does not hold a layout the app can read.'; render(); } });
+window.addEventListener('hashchange', () => { if (location.hash.includes('layout=')) void openFromAddress(); });

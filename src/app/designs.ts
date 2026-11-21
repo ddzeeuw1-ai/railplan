@@ -34,7 +34,7 @@ function printSheet() {
 const DESIGNS = 'modelspoor.designs.v2';
 /** Key used before version 3; read once and migrated. */
 const OLD_DESIGNS = 'modelspoor.ontwerpen.v1';
-interface Design { name: string; saved: string; data: ReturnType<typeof designData> }
+export interface Design { name: string; saved: string; data: ReturnType<typeof designData> }
 export const designData = () => ({ app: 'modelspoor', version: LAYOUT_VERSION, name: state.name, system: state.system, table: state.table, holes: state.holes, pieces: state.pieces, nextId: state.nextId, trains: state.trains, signals: state.signals, scenery: state.scenery, areas: state.areas, terrain: state.terrain, surface: state.surface, rules: state.rules, digital: state.digital, inventory: state.inventory, gear: state.gear });
 /** Puts a design on the sheet; throws an error if it is not a valid design. */
 export function loadDesign(d: any, withStock: boolean) {
@@ -53,7 +53,7 @@ export function loadDesign(d: any, withStock: boolean) {
   app.note = ''; renderStock(); renderTableForm(); fit(); changed();
 }
 export const readDesigns = (): Design[] => { try { const v = JSON.parse(localStorage.getItem(DESIGNS) ?? localStorage.getItem(OLD_DESIGNS) ?? '[]'); return Array.isArray(v) ? v.filter((d) => d?.data).map((d) => ({ ...d, data: migrateLayout(d.data) })) : []; } catch { return []; } };
-function writeDesigns(list: Design[]): boolean {
+export function writeDesigns(list: Design[]): boolean {
   try { localStorage.setItem(DESIGNS, JSON.stringify(list)); return true; } catch { app.note = 'Saving failed: this browser\'s storage is full or switched off. Save the design as a file instead.'; return false; }
 }
 const nameBox = $<HTMLInputElement>('#design-name');
