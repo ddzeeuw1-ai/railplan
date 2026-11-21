@@ -4,12 +4,12 @@ import { type Placed } from '../layout.ts';
 import { type Area, kindOf, type SceneryItem } from '../scenery.ts';
 import { type Hole, presets, type Pt } from '../table.ts';
 import { type Surface, type Terrain } from '../terrain.ts';
-import { migrateLayout } from '../migrate.ts';
+import { LAYOUT_VERSION, migrateLayout } from '../migrate.ts';
 import { newTrain, OWNED_GEAR, ownedTrains, type TrainSpec } from '../trains.ts';
 
-const STORE = 'modelspoor.layout.v3';
+export const STORE = 'modelspoor.layout.v3';
 /** Key used before version 3; read once and migrated. */
-const OLD_STORE = 'modelspoor.blad.v2';
+export const OLD_STORE = 'modelspoor.blad.v2';
 export interface Signal { id: number; piece: number; conn: string; red: boolean; address?: number }
 export const MODES = ['project', 'table', 'track', 'drive'] as const;
 export type Mode = (typeof MODES)[number];
@@ -75,9 +75,12 @@ if (!state.gear) {
 export const gear = () => state.gear ?? {};
 // No stock filled in yet: start with the track we have, and count with it.
 if (!Object.values(state.inventory.stock).some((n) => n > 0)) state.inventory = { enabled: true, stock: { ...OWNED_STOCK } };
+/** While viewing a layout from a share link nothing is written, so the user's own layout stays as it was. */
+export const session = { viewing: false };
 export const save = () => {
+  if (session.viewing) return;
   try {
-    localStorage.setItem(STORE, JSON.stringify({ table: state.table, grid: state.grid, pieces: state.pieces, nextId: state.nextId, inventory: state.inventory, holes: state.holes, favorites: state.favorites, showParts: state.showParts, trains: state.trains, own: state.own, rules: state.rules, gear: state.gear, signals: state.signals, scenery: state.scenery, areas: state.areas, terrain: state.terrain, surface: state.surface, digital: state.digital, name: state.name, system: state.system, mode: state.mode }));
+    localStorage.setItem(STORE, JSON.stringify({ version: LAYOUT_VERSION, table: state.table, grid: state.grid, pieces: state.pieces, nextId: state.nextId, inventory: state.inventory, holes: state.holes, favorites: state.favorites, showParts: state.showParts, trains: state.trains, own: state.own, rules: state.rules, gear: state.gear, signals: state.signals, scenery: state.scenery, areas: state.areas, terrain: state.terrain, surface: state.surface, digital: state.digital, name: state.name, system: state.system, mode: state.mode }));
   } catch { /* storage not available */ }
 };
 

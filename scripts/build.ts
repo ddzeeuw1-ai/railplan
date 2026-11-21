@@ -11,6 +11,7 @@ const js = out.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
 const css = readFileSync(new URL('src/app/style.css', root), 'utf8');
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Model railway – layout designer</title><style>${css}</style></head><body>
+<div id="shared-bar" hidden role="status"><span id="shared-text"></span><button id="shared-keep" class="primary">Keep a copy</button><button id="shared-back">Back to my layout</button></div>
 <svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
 <canvas id="view3d"></canvas>
 <div class="viewbar"><button id="v2d">2D</button><button id="v3d">3D</button><button id="fit" title="Fit the layout to the window">Fit</button><label class="only-3d glass"><input type="checkbox" id="terrain-glass"> See-through terrain</label><span class="only-3d orbit-hint">drag: rotate · right-drag: pan · scroll: zoom</span><button id="cab-leave" class="only-cab">Leave cab</button></div>
@@ -29,7 +30,9 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     </details>
     <details class="sec" id="sec-files" open><summary>Files and print</summary>
       <div class="row wrap"><button id="save-file">Save as file</button><button id="open-file">Open file</button><button id="print-sheet">Print / PDF</button></div>
-      <div class="hint" style="margin-top:2px">A file takes a design to another computer or serves as a backup. Print gives a scale drawing with the parts and shopping list.</div>
+      <div class="row wrap" style="margin-top:6px"><button id="share-link">Copy share link</button></div>
+      <input id="share-out" type="text" readonly hidden aria-label="Share link" style="width:100%;margin-top:6px;font-size:11px">
+      <div class="hint" style="margin-top:2px">A file takes a design to another computer or serves as a backup. A share link carries the whole layout (not your stock) inside the link. Print gives a scale drawing with the parts and shopping list.</div>
       <input id="design-file" type="file" accept=".json,application/json" hidden>
     </details>
     <details class="sec" id="sec-overview"><summary>Overview</summary>
@@ -203,6 +206,8 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     <h2>Saved designs</h2>
     <div id="start-designs"></div>
     <div class="row wrap" style="margin-top:8px"><button id="start-file">Open file…</button></div>
+    <h2>Shared link</h2>
+    <div class="row"><input id="start-link" type="text" placeholder="Paste a layout link" aria-label="Shared layout link" style="flex:1;min-width:0"><button id="start-link-open">Open</button></div>
    </section>
   </div>
   <footer><label class="check" style="font-weight:400"><input type="checkbox" id="start-show"> Show this page when the app opens</label></footer>
