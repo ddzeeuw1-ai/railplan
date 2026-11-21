@@ -20,7 +20,7 @@ export const SCENERY: SceneryKind[] = [
 ];
 export const kindOf = (id: string) => SCENERY.find((k) => k.id === id);
 
-export interface SceneryItem { id: number; kind: string; x: number; y: number; rot: number; /** a different length, for a platform snapped beside a track piece */ w?: number }
+export interface SceneryItem { id: number; kind: string; x: number; y: number; rot: number; /** a different length, for a platform snapped beside a track piece */ w?: number; /** laid with a generated layout, so replaced when another proposal is chosen */ fromProposal?: boolean }
 /** Length of the object along its own axis. */
 export const widthOf = (item: { kind: string; w?: number }) => item.w ?? kindOf(item.kind)?.w ?? 0;
 

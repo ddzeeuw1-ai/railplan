@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { analyse, attach } from '../src/layout.ts';
+import { BUILT_IN, motifFrom, motifs, placeMotif } from '../src/motifs.ts';
+import { sceneryProblems } from '../src/scenery.ts';
+
+const big = [{ x: -1e5, y: -1e5 }, { x: 1e5, y: -1e5 }, { x: 1e5, y: 1e5 }, { x: -1e5, y: 1e5 }];
+
+test('every built-in motif is laid without collisions, its scenery clear of the track', () => {
+  assert.equal(motifs().length, BUILT_IN.length);
+  for (const m of motifs()) {
+    const a = analyse(m.pieces, big);
+    assert.equal(a.collisions.size, 0, m.id);
+    assert.ok(m.ends.length >= 1, m.id);
+    const e = m.ends[0];
+    assert.ok(Math.hypot(e.x, e.y) < 0.5 && Math.abs(e.heading - 180) < 0.5, `${m.id}: entry at the origin`);
+    if (m.inline) {
+      const out = m.ends[1];
+      assert.ok(Math.abs(out.y) < 0.5 && Math.abs(out.heading) < 0.5 && out.x > 100, `${m.id}: through exit straight ahead`);
+      assert.ok(Math.abs(m.span - out.x) < 0.5);
+    }
+    const bad = sceneryProblems(m.scenery, m.pieces, big, []);
+    assert.equal(bad.track.size, 0, `${m.id}: scenery clear of the track`);
+  }
+});
+
+test('a passing loop closes: only its two through ends are open', () => {
+  for (const id of ['passing-loop', 'station-2', 'station-long']) assert.equal(motifs().find((m) => m.id === id)!.ends.length, 2, id);
+});
+
+test('placing a motif at an open end joins it to the layout, from either of its ends', () => {
+  const start = attach({ x: 500, y: 300, heading: 30 }, '24188', 'a', 1);
+  const out = analyse([start], big).open.find((o) => o.conn === 'b')!;
+  for (const m of motifs()) for (let end = 0; end < Math.min(2, m.ends.length); end++) {
+    const placed = placeMotif(m, end, out, 10);
+    const a = analyse([start, ...placed.pieces], big);
+    assert.equal(a.collisions.size, 0, `${m.id} end ${end}`);
+    assert.equal(a.open.length, m.ends.length, `${m.id} end ${end}: the joint is closed`);
+  }
+});
+
+test('a selection becomes a motif that can be placed again', () => {
+  const st = motifs().find((m) => m.id === 'station-2')!;
+  const world = placeMotif(st, 0, { x: 1000, y: 200, heading: 77 }, 50);
+  const mine = motifFrom('My station', world.pieces, world.scenery)!;
+  assert.equal(mine.pieces.length, st.pieces.length);
+  assert.equal(mine.ends.length, 2);
+  assert.ok(Math.hypot(mine.ends[0].x, mine.ends[0].y) < 0.5);
+  const again = placeMotif(mine, 0, { x: 0, y: 0, heading: 0 }, 1);
+  assert.equal(analyse(again.pieces, big).collisions.size, 0);
+});

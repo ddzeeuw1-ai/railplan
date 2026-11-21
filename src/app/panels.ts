@@ -11,6 +11,7 @@ import { fit, render } from './plan.ts';
 import { $, Mode, MODES, save, saveUi, state, ui } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
 import { leaveCab } from './view3d-panel.ts';
+import { renderMotifs } from './motifs-panel.ts';
 
 // Panels
 const num = (id: string) => Math.max(100, Number($<HTMLInputElement>(id).value) || 0);
@@ -26,10 +27,12 @@ export function setMode(m: Mode) {
 // each wheel names the button under the cursor in its caption
 const brushSize = $<HTMLInputElement>('#brush-r');
 const capText = (b: HTMLButtonElement) => (b.id === 'tw-bigger' || b.id === 'tw-smaller' ? `${b.dataset.label} · now ${brushSize.value} mm` : b.dataset.label!);
-export function setPane(p: 'parts' | 'proposals') {
+export function setPane(p: 'parts' | 'proposals' | 'motifs') {
   ui.pane = p; saveUi();
   $<HTMLElement>('#palette').hidden = p !== 'parts';
   $<HTMLElement>('#proposals').hidden = p !== 'proposals';
+  $<HTMLElement>('#motifs').hidden = p !== 'motifs';
+  if (p === 'motifs') renderMotifs();
   document.body.dataset.pane = p;
 }
 /** The selected object or area in the Table tab, with its properties. */
@@ -109,6 +112,7 @@ export function init() {
   $('#status-x').addEventListener('click', () => { app.note = ''; render(); });
   $('#pane-parts').addEventListener('click', () => setPane('parts'));
   $('#pane-props').addEventListener('click', () => setPane('proposals'));
+  $('#pane-motifs').addEventListener('click', () => setPane('motifs'));
   $('#obj-sel').addEventListener('click', (e) => {
     if ((e.target as HTMLElement).dataset.o === 'del') { removeSelected(); $<HTMLElement>('#obj-sel').dataset.key = ''; }
   });

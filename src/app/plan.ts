@@ -1,4 +1,5 @@
 // The 2D plan: table, dimensions, track and everything on it, drawn as SVG.
+import { renderMotifs } from './motifs-panel.ts';
 import { C_TRACK } from '../c-track.ts';
 import { gradeStats, pierSpots } from '../elevation.ts';
 import { type Placed, worldConnectors, zOf } from '../layout.ts';
@@ -219,6 +220,6 @@ export function render() {
   document.body.classList.toggle('right-closed', !ui.right);
   const t1 = state.pieces.find((p) => p.id === one());
   const key = `${[...sel].join()}|${t1?.article}|${t1?.x.toFixed(0)},${t1?.rot.toFixed(0)}|${state.pieces.length}|${state.favorites.join()}|${state.inventory.enabled}|${[...app.ana.counts].join()}|${Object.entries(state.inventory.stock).join()}`;
-  if (key !== app.paletteKey) { app.paletteKey = key; renderPalette(); }
+  if (key !== app.paletteKey) { app.paletteKey = key; renderPalette(); renderMotifs(); }
   if (app.is3d) update3d();
 }

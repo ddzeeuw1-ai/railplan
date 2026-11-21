@@ -62,7 +62,7 @@ export function show3d(on: boolean) {
   app.is3d = on;
   document.body.dataset.view = on ? '3d' : '2d';
   if (on) { syncBrush3d(); app.v3!.resize(); app.v3!.setWeather((ui.weather ?? 'clear') as WeatherKind); app.v3!.setTime(ui.hour); update3d(); }
-  if (location.hash === '#debug') Object.assign(window, { modelspoor: { view: app.v3, tunnels: () => app.tun, state, trains: trainViews, setHour, setWeather } });
+  if (location.hash === '#debug') Object.assign(window, { modelspoor: { ...(window as unknown as { modelspoor?: object }).modelspoor, view: app.v3, tunnels: () => app.tun, state, trains: trainViews, setHour, setWeather } });
   render();
 }
 

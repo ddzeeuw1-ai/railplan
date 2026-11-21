@@ -2,9 +2,27 @@
 import { C_TRACK, RENDER } from './c-track.ts';
 import { analyse, attach, exitOf, worldConnectors, worldSamples, type Placed } from './layout.ts';
 import { bbox, clearOf, signedArea, type Hole, type Pt } from './table.ts';
+import { motifById, placeMotif, type Motif } from './motifs.ts';
+import { sceneryProblems, type SceneryItem } from './scenery.ts';
 import { movesFor, step, type Move } from './close.ts';
 
-export interface Proposal { name: string; note: string; pieces: Placed[]; length: number; counts: Map<string, number> }
+export interface Proposal {
+  name: string; note: string; pieces: Placed[]; length: number; counts: Map<string, number>;
+  /** Platforms and buildings that come with the layout (stations, industries). */
+  scenery?: SceneryItem[];
+  /** What the layout offers, worked out by `features`. */
+  features?: Features;
+  score?: number;
+}
+export interface Features {
+  /** Places where trains can pass or wait: passing loops and station tracks. */
+  passing: number; stations: number; sidings: number; doubleTrack: boolean;
+  /** How many trains can run at the same time without getting in each other's way. */
+  trains: number;
+  /** Share of the table the layout spreads over, 0–1. */
+  spread: number;
+}
+export type Wish = 'station' | 'sidings' | 'passing' | 'double' | 'long';
 /** Stock per article number; null means unlimited. */
 export type Stock = Record<string, number> | null;
 
@@ -427,11 +445,203 @@ function addSpurs(loop: Placed[], table: Pt[], holes: Hole[], stock: Stock, rand
   return { pieces, spurs };
 }
 
-export interface GenerateOptions { seed?: number }
+/**
+ * A right-angled outline for any table shape: the table is laid on a grid of `cell` mm, the
+ * cells that lie wholly on the table (and clear of holes) are kept, and the outline of the
+ * largest group of them is traced. Used for tables with slanted or rounded sides.
+ */
+export function gridOutline(table: Pt[], holes: Hole[], cell = 50): Pt[] | null {
+  const b = bbox(table), cols = Math.floor(b.w / cell), rows = Math.floor(b.h / cell);
+  if (cols < 4 || rows < 4) return null;
+  const on = (i: number, j: number) => i >= 0 && j >= 0 && i < cols && j < rows && grid[j * cols + i] === 1;
+  const grid = new Uint8Array(cols * rows);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    const x0 = b.x + i * cell, y0 = b.y + j * cell;
+    const corners = [[x0 + 1, y0 + 1], [x0 + cell - 1, y0 + 1], [x0 + 1, y0 + cell - 1], [x0 + cell - 1, y0 + cell - 1], [x0 + cell / 2, y0 + cell / 2]];
+    if (corners.every(([x, y]) => clearOf({ x, y }, table, holes, 0.01))) grid[j * cols + i] = 1;
+  }
+  // keep the largest connected group
+  const label = new Int32Array(cols * rows).fill(-1);
+  let best = -1, bestSize = 0;
+  for (let k = 0; k < cols * rows; k++) {
+    if (!grid[k] || label[k] >= 0) continue;
+    const stack = [k]; let size = 0; label[k] = k;
+    while (stack.length) {
+      const c = stack.pop()!; size++;
+      const i = c % cols, j = Math.floor(c / cols);
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = (j + dj) * cols + i + di; if (on(i + di, j + dj) && label[n] < 0) { label[n] = k; stack.push(n); } }
+    }
+    if (size > bestSize) { bestSize = size; best = k; }
+  }
+  if (best < 0) return null;
+  for (let k = 0; k < cols * rows; k++) grid[k] = label[k] === best ? 1 : 0;
+  // fill pockets inside the group, so the outline is a single ring
+  // trace the outline: walk boundary edges with the group on the left (anticlockwise)
+  const edges = new Map<string, [number, number]>();
+  const key = (x: number, y: number) => `${x},${y}`;
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    if (!on(i, j)) continue;
+    if (!on(i, j - 1)) edges.set(key(i, j), [i + 1, j]);
+    if (!on(i + 1, j)) edges.set(key(i + 1, j), [i + 1, j + 1]);
+    if (!on(i, j + 1)) edges.set(key(i + 1, j + 1), [i, j + 1]);
+    if (!on(i - 1, j)) edges.set(key(i, j + 1), [i, j]);
+  }
+  const startKey = [...edges.keys()][0];
+  if (!startKey) return null;
+  const ring: [number, number][] = [];
+  let cur = startKey.split(',').map(Number) as [number, number];
+  for (let guard = 0; guard < edges.size + 2; guard++) {
+    ring.push(cur);
+    const next = edges.get(key(...cur));
+    if (!next) return null;
+    cur = next;
+    if (key(...cur) === startKey) break;
+  }
+  const pts = ring.map(([i, j]) => ({ x: b.x + i * cell, y: b.y + j * cell }));
+  const r = rectilinear(pts);
+  return r && trimSteps(r, 760);
+}
+
+/**
+ * Takes the small steps out of a staircase outline (as along a slanted table side): where a side
+ * is shorter than `min` between two sides running the same way, the outer of those two is moved
+ * in line with the inner one. The outline only ever shrinks, so it stays on the table.
+ */
+export function trimSteps(poly: Pt[], min: number): Pt[] {
+  let p = poly;
+  for (let round = 0; round < 40; round++) {
+    const n = p.length;
+    const len = (i: number) => Math.hypot(p[(i + 1) % n].x - p[i].x, p[(i + 1) % n].y - p[i].y);
+    const i = p.findIndex((_, k) => {
+      if (len(k) >= min) return false;
+      const a = unit(p[(k + n - 1) % n], p[k]), c = unit(p[(k + 1) % n], p[(k + 2) % n]);
+      return a.x === c.x && a.y === c.y; // the sides before and after run the same way: a step
+    });
+    if (i < 0) return p;
+    const A = p[(i + n - 1) % n], B = p[i], C = p[(i + 1) % n], D = p[(i + 2) % n];
+    const horizontal = Math.abs(A.y - B.y) < 0.5;
+    // two ways to remove the step: bring A-B onto the line of C-D, or C-D onto the line of A-B
+    const opt1 = p.map((v, k) => (k === (i + n - 1) % n || k === i ? (horizontal ? { x: v.x, y: C.y } : { x: C.x, y: v.y }) : v));
+    const opt2 = p.map((v, k) => (k === (i + 1) % n || k === (i + 2) % n ? (horizontal ? { x: v.x, y: B.y } : { x: B.x, y: v.y }) : v));
+    void D;
+    const smaller = Math.abs(signedArea(opt1)) < Math.abs(signedArea(opt2)) ? opt1 : opt2;
+    const next = rectilinear(smaller);
+    if (!next) return p;
+    p = next;
+  }
+  return p;
+}
+
+/** What a layout offers: passing places, stations, sidings, double track, and how many trains it suits. */
+export function features(pieces: Placed[], table: Pt[], scenery: SceneryItem[] = []): Features {
+  const n = (a: string[]) => pieces.filter((p) => a.includes(p.article)).length;
+  const turnouts = n(['24611', '24612', '24671', '24672', '24711', '24712', '24630']), buffers = n(['24977']);
+  // stations: groups of platforms standing close together
+  const plats = scenery.filter((q) => q.kind.startsWith('platform')), group = plats.map((_, i) => i);
+  const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])));
+  plats.forEach((a, i) => plats.forEach((b, j) => { if (j > i && Math.hypot(a.x - b.x, a.y - b.y) < 600) group[root(i)] = root(j); }));
+  const stations = new Set(plats.map((_, i) => root(i))).size;
+  const pts = pieces.flatMap(worldSamples), xs = pts.map((p) => p.x), ys = pts.map((p) => p.y), tb = bbox(table);
+  const spread = pts.length ? Math.min(1, ((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) / (tb.w * tb.h)) : 0;
+  // two turnouts per passing place or crossover; sidings each take one turnout and end in a buffer stop
+  const passing = Math.max(0, Math.floor((turnouts - buffers) / 2));
+  // double track: most of the track has a parallel track beside it, at the usual 77.5 mm
+  const mids = pieces.map((p) => { const q = worldSamples(p), m = q[Math.floor(q.length / 2)]; return { x: m.x, y: m.y, h: ((p.rot % 180) + 180) % 180, len: C_TRACK[p.article].routes[0].length }; });
+  const paired = mids.filter((a, i) => mids.some((b, j) => j !== i && Math.abs(((a.h - b.h + 270) % 180) - 90) < 4 && Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - 77.5) < 30));
+  const total = mids.reduce((t, m) => t + m.len, 0), pairedLen = paired.reduce((t, m) => t + m.len, 0);
+  const doubleTrack = total > 0 && pairedLen / total > 0.6;
+  return { passing, stations, sidings: buffers, doubleTrack, trains: (doubleTrack ? 2 : 1 + passing) + (buffers ? 1 : 0), spread };
+}
+
+/** A score for sorting: what the wishes ask for counts most, then length and how well the table is used. */
+export function scoreOf(f: Features, length: number, short: number, wishes: Wish[]): number {
+  const want = (w: Wish) => (wishes.includes(w) ? 3 : 1);
+  return f.stations * 30 * want('station') + f.passing * 18 * want('passing') + Math.min(4, f.sidings) * 10 * want('sidings') + (f.doubleTrack ? 25 * want('double') : 0)
+    + (length / 1000) * 6 * want('long') + f.spread * 20 - short * 4;
+}
+
+/**
+ * Sets an inline motif (station, passing loop, siding …) into a straight run of a closed loop:
+ * some straight pieces make way for the motif and, where needed, shorter straights fill up.
+ * Returns the new pieces and scenery, or null if no run is long enough or the result does not fit.
+ */
+export function insertMotif(loop: Placed[], m: Motif, table: Pt[], holes: Hole[], stock: Stock, sums: Sum[], rand: () => number, scenery: SceneryItem[] = []):
+  { pieces: Placed[]; scenery: SceneryItem[] } | null {
+  const straight = (p: Placed) => C_TRACK[p.article].category === 'straight';
+  // runs of consecutive straight pieces (in laying order)
+  const runs: [number, number][] = [];
+  for (let i = 0; i < loop.length; i++) {
+    if (!straight(loop[i])) continue;
+    let j = i;
+    while (j + 1 < loop.length && straight(loop[j + 1]) && Math.abs(((loop[j + 1].rot - loop[i].rot + 540) % 360) - 180) < 0.5) j++;
+    runs.push([i, j]); i = j;
+  }
+  const len = (p: Placed) => C_TRACK[p.article].routes[0].length;
+  const options: { i: number; j: number; fill: Sum }[] = [];
+  for (const [a, b] of runs) for (let i = a; i <= b; i++) {
+    let total = 0;
+    for (let j = i; j <= b; j++) {
+      total += len(loop[j]);
+      if (total < m.span - 0.9) continue;
+      const fill = total - m.span < 0.9 ? { len: 0, combo: [] } : exact(sums, total - m.span);
+      if (fill) options.push({ i, j, fill });
+      break;
+    }
+  }
+  // in the middle of long runs first, so the motif sits on a straight stretch, not at its end
+  // fewest filler pieces first; among equals, a random pick, so each run gives other layouts
+  const order = options.map((o) => ({ o, k: rand() })).sort((p, q) => p.o.fill.combo.length - q.o.fill.combo.length || p.k - q.k).map((x) => x.o);
+  const maxId = Math.max(0, ...loop.map((p) => p.id));
+  for (const { i, j, fill } of order.slice(0, 14)) for (const end of [0, 1]) {
+    const first = loop[i], a = worldConnectors(first).find((c) => c.conn === 'a')!;
+    // the joint where the run starts; laying order runs from a to b on these straights
+    const target = { x: a.x, y: a.y, heading: (a.heading + 180) % 360 };
+    const placed = placeMotif(m, end, target, maxId + 1);
+    const h = (target.heading * Math.PI) / 180;
+    let cur = { x: target.x + Math.cos(h) * m.span, y: target.y + Math.sin(h) * m.span, heading: target.heading };
+    const filler: Placed[] = [];
+    for (const art of fill.combo) {
+      const p = attach(cur, art, 'a', maxId + 1 + placed.pieces.length + filler.length);
+      filler.push(p);
+      cur = worldConnectors(p).find((c) => c.conn === 'b')!;
+    }
+    const pieces = [...loop.slice(0, i), ...placed.pieces, ...filler, ...loop.slice(j + 1)];
+    if (!inStock(pieces, stock)) continue;
+    const an = analyse(pieces, table, holes);
+    if (an.open.length || an.collisions.size || an.outside.size) continue;
+    // platforms or buildings that would stand on other track or off the table are left out
+    let sid = Math.max(0, ...scenery.map((q) => q.id));
+    const items = placed.scenery.map((q) => ({ ...q, id: ++sid }));
+    if (scenery.length) { const old = sceneryProblems(scenery, pieces, table, holes); if (old.track.size) continue; } // the new track must not run through earlier platforms
+    const sp = sceneryProblems(items, pieces, table, holes);
+    const kept = items.filter((q) => !sp.track.has(q.id) && !sp.outside.has(q.id));
+    if (items.length && !kept.length) continue; // a station without any platform is no station
+    return { pieces, scenery: [...scenery, ...kept] };
+  }
+  return null;
+}
+
+export interface GenerateOptions {
+  seed?: number;
+  /** What the layout should offer most of all; proposals are sorted by it. */
+  wishes?: Wish[];
+  /** The pieces you own, to count what would have to be bought (when generating without a stock limit). */
+  owned?: Record<string, number>;
+}
 
 function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOptions): Proposal[] {
-  const base = rectilinear(table);
-  if (!base) return [];
+  const exactShape = rectilinear(table);
+  if (exactShape) return shapeLoopsOn(exactShape, table, stock, holes, opts);
+  // a table with slanted or rounded sides: a right-angled outline inside it, coarse first (fewer steps)
+  for (const cell of [400, 300, 200, 150]) {
+    const base = gridOutline(table, holes, cell);
+    const out = base ? shapeLoopsOn(base, table, stock, holes, opts) : [];
+    if (out.length) return out;
+  }
+  return [];
+}
+
+function shapeLoopsOn(base: Pt[], table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOptions): Proposal[] {
   const rand = rng(opts.seed ?? 1), sums = sumsFor(stock);
   const has = (a: string, n: number) => !stock || (stock[a] ?? 0) >= n;
   const out: Proposal[] = [];
@@ -440,10 +650,53 @@ function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOpti
     const a = analyse(pieces, table, holes);
     return a.open.length || a.collisions.size || a.outside.size ? null : a;
   };
-  const push = (name: string, note: string, pieces: Placed[]) => {
+  const push = (name: string, note: string, pieces: Placed[], scenery: SceneryItem[] = []) => {
     const a = valid(pieces);
-    if (a) out.push({ name, note, pieces, length: a.length, counts: a.counts });
+    if (a) out.push({ name, note, pieces, length: a.length, counts: a.counts, scenery });
     return !!a;
+  };
+  /** The loop dressed with motifs: a station, a passing loop, sidings, a yard. */
+  const dressed = (name: string, note: string, loops: Placed[][]) => {
+    const wishes = opts.wishes ?? [];
+    const plans: [string, string, string[]][] = [
+      ['with station', 'A through station with two platforms, where trains can pass and stop.', ['station-long']],
+      ['with two stations', 'Two stations, so trains can run from one to the other.', ['station-2', 'station-2']],
+      ['with station and sidings', 'A station for passing and stopping, and sidings to park trains and wagons.', ['station-2', 'siding-right', 'siding-left']],
+      ['with passing loops', 'Two passing loops, so two or three trains can run and pass each other.', ['passing-loop', 'passing-loop']],
+      ['with yard', 'A ladder of sidings to sort and store wagons, and an industry siding.', ['yard-3', 'industry']],
+      ['with station and yard', 'A station, a yard and an industry: room for shunting as well as running.', ['station-2', 'yard-3', 'industry']],
+    ];
+    // the wishes decide which dressings are tried first
+    const rankPlan = (pl: [string, string, string[]]) => -pl[2].reduce((n, id) => n + (id.startsWith('station') && wishes.includes('station') ? 2 : 0) + ((id.startsWith('siding') || id.startsWith('yard') || id === 'industry') && wishes.includes('sidings') ? 2 : 0) + (id === 'passing-loop' && wishes.includes('passing') ? 2 : 0), 0);
+    const seenNames = new Set<string>();
+    for (const [, , ids] of [...plans].sort((p, q) => rankPlan(p) - rankPlan(q))) {
+      // on each of the candidate loops in turn, until one takes all the motifs
+      let cur = { pieces: loops[0], scenery: [] as SceneryItem[] }, got: string[] = [];
+      for (const loop of loops) {
+        let c = { pieces: loop, scenery: [] as SceneryItem[] };
+        const g: string[] = [];
+        for (const id of ids) {
+          const tries = id === 'station-long' ? ['station-long', 'station-2'] : [id];
+          for (const t of tries) {
+            const m = motifById(t), next = m && insertMotif(c.pieces, m, table, holes, stock, sums, rand, c.scenery);
+            if (next) { c = next; g.push(t); break; }
+          }
+        }
+        if (g.length > got.length) { cur = c; got = g; }
+        if (got.length === ids.length) break;
+      }
+      if (!got.length) continue;
+      // the name says what was actually laid
+      const has = (k: string) => got.filter((g) => g.startsWith(k)).length;
+      const parts = [has('station') > 1 ? `${has('station')} stations` : has('station') ? 'station' : '', has('passing') ? (has('passing') > 1 ? `${has('passing')} passing loops` : 'passing loop') : '',
+        has('yard') ? 'yard' : '', has('industry') ? 'industry' : '', has('siding') ? (has('siding') > 1 ? `${has('siding')} sidings` : 'siding') : ''].filter(Boolean);
+      const label = `${name} with ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0]}`;
+      if (seenNames.has(label)) continue;
+      seenNames.add(label);
+      const why = [has('station') ? 'A through station with platforms, where trains stop and pass.' : '', has('passing') ? 'Trains can pass each other on the passing loops.' : '',
+        has('yard') ? 'A ladder of sidings to sort and store wagons.' : '', has('industry') ? 'An industry siding with a warehouse.' : '', has('siding') ? 'Sidings to park trains.' : ''].filter(Boolean).join(' ');
+      push(label, `${note} ${why}`, cur.pieces, cur.scenery);
+    }
   };
   const shuffled = <T,>(list: T[]) => list.map((v) => [rand(), v] as const).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
   const range = (from: number, to: number, stepBy: number) => Array.from({ length: Math.floor((to - from) / stepBy) + 1 }, (_, i) => from + i * stepBy);
@@ -478,13 +731,17 @@ function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOpti
   };
 
   // 1. Loop along the table edge
-  let edgeLoop: Placed[] | null = null;
+  const edgeLoops: Placed[][] = [];
+  const triedInsets = new Set<number>();
   search: for (const m of insets) for (const r of radii) {
+    if (triedInsets.has(m)) continue;
     const poly = shape(m, r);
     const pieces = poly && single(poly, r);
-    if (pieces && valid(pieces)) { edgeLoop = pieces; break search; }
+    if (pieces && valid(pieces)) { edgeLoops.push(pieces); triedInsets.add(m); if (edgeLoops.length >= 3) break search; }
   }
+  const edgeLoop = edgeLoops[0] ?? null;
   if (edgeLoop) {
+    dressed('Along the table edge', 'Loop that follows the shape of the table.', edgeLoops);
     withSpurs('Along the table edge', 'Loop that follows the shape of the table.', edgeLoop);
     push('Along the table edge', 'Loop that follows the shape of the table.', edgeLoop);
   }
@@ -522,6 +779,7 @@ function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOpti
   if (has('24130', 20)) {
     const u = notched(1);
     if (u) {
+      dressed('Loop with inlet', 'Loop that runs around an inlet, with a narrow middle.', [u]);
       withSpurs('Loop with inlet', 'Loop that runs around an inlet, with a narrow middle.', u);
       push('Loop with inlet', 'Loop that runs around an inlet, with a narrow middle.', u);
     }
@@ -567,5 +825,15 @@ export function generate(table: Pt[], stock: Stock, holes: Hole[] = [], opts: Ge
     return seen.has(kind) ? false : (seen.add(kind), true);
   });
   const two = perKind.filter((p) => p.name.startsWith('Two-train layout'));
-  return [...two, ...shapeLoops(table, stock, holes, opts), ...perKind.filter((p) => !two.includes(p))];
+  const all = [...two, ...shapeLoops(table, stock, holes, opts), ...perKind.filter((p) => !two.includes(p))];
+  const owned = opts.owned ?? stock;
+  for (const p of all) {
+    p.features = features(p.pieces, table, p.scenery);
+    const short = owned ? [...p.counts].reduce((n, [a, c]) => n + Math.max(0, c - (owned[a] ?? 0)), 0) : 0;
+    p.score = scoreOf(p.features, p.length, short, opts.wishes ?? []);
+  }
+  // one of each name: the best
+  const best = new Map<string, Proposal>();
+  for (const p of all) if (!best.has(p.name) || (best.get(p.name)!.score ?? 0) < (p.score ?? 0)) best.set(p.name, p);
+  return [...best.values()].sort((p, q) => (q.score ?? 0) - (p.score ?? 0));
 }
