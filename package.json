@@ -1,0 +1,19 @@
+{
+  "name": "modelspoor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "preview": "node scripts/preview.ts",
+    "build": "node scripts/build.ts"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "ws": "^8.23.0"
+  },
+  "dependencies": {
+    "@types/three": "^0.187.0",
+    "three": "^0.187.0"
+  }
+}

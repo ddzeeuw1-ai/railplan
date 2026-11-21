@@ -1,0 +1,196 @@
+// Simulatie: het baannetwerk en een trein die erover rijdt.
+import { C_TRACK } from './c-track.ts';
+import { advance, type Pose, type Route } from './geometry.ts';
+import { mates, worldConnectors, type Placed } from './layout.ts';
+
+export interface NetRoute { piece: number; from: string; to: string; length: number; placed: Placed; route: Route }
+export interface Network {
+  routes: NetRoute[];
+  /** "stuk:aansluitpunt" -> routes die daar beginnen of eindigen */
+  byConn: Map<string, number[]>;
+  /** "stuk:aansluitpunt" -> het aansluitpunt van het buurstuk */
+  mate: Map<string, string>;
+}
+/** Wisselstand per railstuk: index in de routes die vanaf het binnenkomende uiteinde mogelijk zijn. */
+export type Switches = Record<number, number>;
+
+export function buildNetwork(pieces: Placed[]): Network {
+  const routes: NetRoute[] = [];
+  const byConn = new Map<string, number[]>();
+  for (const placed of pieces)
+    for (const route of C_TRACK[placed.article].routes) {
+      const i = routes.push({ piece: placed.id, from: route.from, to: route.to, length: route.length, placed, route }) - 1;
+      for (const c of [route.from, route.to]) if (c) {
+        const key = `${placed.id}:${c}`;
+        byConn.set(key, [...(byConn.get(key) ?? []), i]);
+      }
+    }
+  const mate = new Map<string, string>();
+  const conns = pieces.flatMap(worldConnectors);
+  for (let i = 0; i < conns.length; i++) for (let j = i + 1; j < conns.length; j++)
+    if (mates(conns[i], conns[j])) {
+      mate.set(`${conns[i].piece}:${conns[i].conn}`, `${conns[j].piece}:${conns[j].conn}`);
+      mate.set(`${conns[j].piece}:${conns[j].conn}`, `${conns[i].piece}:${conns[i].conn}`);
+    }
+  return { routes, byConn, mate };
+}
+
+/** Wereldpositie op afstand s vanaf het begin van een route (rijrichting van begin naar eind). */
+export function poseAt(nr: NetRoute, s: number): Pose {
+  let p = nr.route.start, left = Math.max(0, Math.min(nr.length, s));
+  for (const seg of nr.route.segments) {
+    const len = seg.kind === 'line' ? seg.length : (seg.angle * Math.PI * seg.radius) / 180;
+    if (left <= len) {
+      p = advance(p, seg.kind === 'line' ? { ...seg, length: left } : { ...seg, angle: (seg.angle * left) / len });
+      left = 0; break;
+    }
+    p = advance(p, seg); left -= len;
+  }
+  const r = (nr.placed.rot * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r);
+  return { x: nr.placed.x + c * p.x - sn * p.y, y: nr.placed.y + sn * p.x + c * p.y, heading: (p.heading + nr.placed.rot) % 360 };
+}
+
+/** Hoogte boven de tafel op afstand s langs een route (lineair tussen de aansluitpunten). */
+export function zAt(nr: NetRoute, s: number): number {
+  const z = nr.placed.z;
+  if (!z) return 0;
+  const a = z[nr.from] ?? 0, b = nr.to ? z[nr.to] ?? a : a;
+  return a + ((b - a) * Math.max(0, Math.min(nr.length, s))) / (nr.length || 1);
+}
+
+export interface Head { route: number; s: number; forward: boolean }
+
+/** Verplaatst een punt over het netwerk; `blocked` als het spoor ophoudt. */
+export function advanceHead(net: Network, head: Head, ds: number, switches: Switches): { head: Head; blocked: boolean } {
+  let h = { ...head }, remaining = ds;
+  for (let guard = 0; guard < 1000; guard++) {
+    const r = net.routes[h.route];
+    const room = h.forward ? r.length - h.s : h.s;
+    if (remaining <= room) { h.s += h.forward ? remaining : -remaining; return { head: h, blocked: false }; }
+    remaining -= room; h.s = h.forward ? r.length : 0;
+    const exit = h.forward ? r.to : r.from;
+    const mateKey = exit ? net.mate.get(`${r.piece}:${exit}`) : undefined;
+    if (!mateKey) return { head: h, blocked: true };
+    const cands = net.byConn.get(mateKey)!;
+    const [mp, mc] = mateKey.split(':');
+    const pick = cands[(switches[Number(mp)] ?? 0) % cands.length];
+    const fwd = net.routes[pick].from === mc;
+    h = { route: pick, forward: fwd, s: fwd ? 0 : net.routes[pick].length };
+  }
+  return { head: h, blocked: true };
+}
+
+export interface Vehicle { len: number; loc: boolean; /** id of the locomotive or wagon model, for its look */ model?: string }
+export const VEHICLES: Vehicle[] = [{ len: 190, loc: true }, { len: 140, loc: false }, { len: 140, loc: false }];
+const GAP = 8;
+export const lengthOf = (vehicles: Vehicle[]) => vehicles.reduce((s, v) => s + v.len + GAP, -GAP);
+export const TRAIN_LENGTH = lengthOf(VEHICLES);
+
+interface TrailPt { x: number; y: number; z: number; cum: number; head: Head }
+export interface Train { head: Head; trail: TrailPt[]; reversals: number; vehicles: Vehicle[]; length: number }
+
+const trailPt = (net: Network, head: Head, cum: number): TrailPt => {
+  const r = net.routes[head.route], p = poseAt(r, head.s);
+  return { x: p.x, y: p.y, z: zAt(r, head.s), cum, head: { ...head } };
+};
+
+export function createTrain(net: Network, route = 0, vehicles: Vehicle[] = VEHICLES): Train {
+  const head = { route, s: 0, forward: true };
+  return { head, trail: [trailPt(net, head, 0)], reversals: 0, vehicles, length: lengthOf(vehicles) };
+}
+
+/** Rijdt de trein ds millimeter verder; aan het eind van het spoor keert hij om. */
+export function stepTrain(net: Network, train: Train, ds: number, switches: Switches): void {
+  let left = ds;
+  while (left > 1e-9) {
+    const step = Math.min(4, left);
+    left -= step;
+    const res = advanceHead(net, train.head, step, switches);
+    train.head = res.head;
+    const cum = train.trail[train.trail.length - 1].cum + step;
+    train.trail.push(trailPt(net, train.head, cum));
+    if (res.blocked) { reverse(train); if (train.trail.length < 2) return; }
+  }
+  const keepFrom = train.trail[train.trail.length - 1].cum - train.length - 20;
+  let i = 0;
+  while (i < train.trail.length - 2 && train.trail[i + 1].cum < keepFrom) i++;
+  if (i) train.trail.splice(0, i);
+}
+
+/** Keert de trein om: de staart wordt de kop. */
+export function reverse(train: Train): void {
+  const end = train.trail[train.trail.length - 1].cum;
+  const body = train.trail.filter((p) => p.cum >= end - train.length).reverse();
+  train.trail = body.map((p) => ({ ...p, cum: end - p.cum, head: { ...p.head, forward: !p.head.forward } }));
+  train.head = { ...train.trail[train.trail.length - 1].head };
+  train.reversals++;
+}
+
+function pointBehind(train: Train, d: number) {
+  const t = train.trail, want = t[t.length - 1].cum - d;
+  for (let i = t.length - 1; i > 0; i--)
+    if (t[i - 1].cum <= want) {
+      const k = (want - t[i - 1].cum) / (t[i].cum - t[i - 1].cum || 1);
+      return { x: t[i - 1].x + k * (t[i].x - t[i - 1].x), y: t[i - 1].y + k * (t[i].y - t[i - 1].y), z: t[i - 1].z + k * (t[i].z - t[i - 1].z) };
+    }
+  return { x: t[0].x, y: t[0].y, z: t[0].z };
+}
+
+/** Midden, hoek en lengte van elk voertuig, voor de tekening. */
+export function vehiclePoses(train: Train) {
+  let front = 0;
+  return train.vehicles.map((v) => {
+    // Een voertuig rust op twee draaipunten (assen of draaistellen), elk op 15% van het eind.
+    // Daardoor steken in een bocht de uiteinden naar buiten en het midden naar binnen, zoals in het echt.
+    const a = pointBehind(train, front + 0.15 * v.len), b = pointBehind(train, front + 0.85 * v.len);
+    front += v.len + GAP;
+    const run = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    return {
+      x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
+      angle: (Math.atan2(a.y - b.y, a.x - b.x) * 180) / Math.PI,
+      /** Helling van het voertuig (graden, positief = voorkant hoger). */
+      pitch: (Math.atan2(a.z - b.z, run) * 180) / Math.PI,
+      len: v.len, loc: v.loc, model: v.model,
+    };
+  });
+}
+
+/** Punten langs de hele trein, om de `spacing` millimeter. */
+export function bodyPoints(train: Train, spacing = 30): { x: number; y: number; z: number }[] {
+  const out = [];
+  for (let d = 0; d <= train.length; d += spacing) out.push(pointBehind(train, d));
+  out.push(pointBehind(train, train.length));
+  return out;
+}
+
+/** Waar als er binnen `lookahead` mm voor de kop van de trein een andere trein staat. */
+export function blockedBy(net: Network, train: Train, others: { x: number; y: number; z?: number }[], switches: Switches, lookahead = 140): boolean {
+  if (!others.length) return false;
+  for (let d = 35; d <= lookahead; d += 35) {
+    const h = advanceHead(net, train.head, d, switches).head;
+    const r = net.routes[h.route], p = poseAt(r, h.s), z = zAt(r, h.s);
+    // een trein op een brug erboven of eronder staat niet in de weg
+    if (others.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 36 && Math.abs((o.z ?? z) - z) < 40)) return true;
+  }
+  return false;
+}
+
+/**
+ * Geeft een trein een nieuwe samenstelling zonder hem te verplaatsen: de kop blijft waar hij
+ * is, en het spoor achter de trein wordt zo nodig verder terug opgezocht voor extra wagens.
+ */
+export function recompose(net: Network, train: Train, vehicles: Vehicle[], switches: Switches): void {
+  train.vehicles = vehicles;
+  train.length = lengthOf(vehicles);
+  const first = train.trail[0], last = train.trail[train.trail.length - 1];
+  let missing = train.length + 20 - (last.cum - first.cum);
+  let back: Head = { ...first.head, forward: !first.head.forward }, cum = first.cum;
+  const extra: TrailPt[] = [];
+  while (missing > 0) {
+    const res = advanceHead(net, back, 4, switches);
+    back = res.head; cum -= 4; missing -= 4;
+    extra.unshift(trailPt(net, { ...back, forward: !back.forward }, cum));
+    if (res.blocked) break;
+  }
+  train.trail.unshift(...extra);
+}
