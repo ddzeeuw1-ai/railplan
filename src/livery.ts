@@ -20,7 +20,7 @@ let version = 0;
 export const liveryVersion = () => version;
 export function setDecal(slot: DecalSlot, img: (CanvasImageSource & { width: number; height: number }) | null) {
   if (img) decals.set(slot, img); else decals.delete(slot);
-  for (const t of cache.values()) t.dispose();
+  for (const t of cache.values()) { glows.get(t)?.dispose(); t.dispose(); }
   cache.clear(); version++;
 }
 export const hasDecal = (slot: DecalSlot) => decals.has(slot);
@@ -46,14 +46,32 @@ function sheet(w: number, h: number) {
     c.save(); c.translate(x - dw / 2, y + dh / 2); c.scale(1, -1); c.drawImage(img, 0, 0, dw, dh); c.restore();
   };
   const round = (x: number, y: number, rw: number, rh: number, r: number, col: string) => { c.fillStyle = col; c.beginPath(); c.roundRect(x, y, rw, rh, r); c.fill(); };
-  return { cv, c, rect, line, text, decal, round };
+  // the lit layer: black, with the windows that glow at night (the cab or the saloon behind them)
+  let litCv: HTMLCanvasElement | null = null, lc: CanvasRenderingContext2D | null = null;
+  const lit = (x: number, y: number, rw: number, rh: number, strength = 1, r = 0.6) => {
+    if (!lc) {
+      litCv = document.createElement('canvas'); litCv.width = cv.width; litCv.height = cv.height;
+      lc = litCv.getContext('2d')!; lc.fillStyle = '#000'; lc.fillRect(0, 0, litCv.width, litCv.height);
+      lc.translate(0, litCv.height); lc.scale(PPM, -PPM);
+    }
+    // brighter towards the top of the window, where the ceiling lamps are
+    const g = lc.createLinearGradient(0, y, 0, y + rh), v = Math.round(255 * strength);
+    g.addColorStop(0, `rgb(${Math.round(v * 0.7)},${Math.round(v * 0.62)},${Math.round(v * 0.45)})`); g.addColorStop(1, `rgb(${v},${Math.round(v * 0.9)},${Math.round(v * 0.68)})`);
+    lc.fillStyle = g; lc.beginPath(); lc.roundRect(x, y, rw, rh, r); lc.fill();
+  };
+  return { cv, c, rect, line, text, decal, round, lit, litCanvas: () => litCv };
 }
 
+/** The glow picture of a livery (windows lit from inside), if it has one. */
+const glows = new WeakMap<THREE.Texture, THREE.CanvasTexture>();
+export const glowOf = (t: THREE.Texture) => glows.get(t) ?? null;
+
 const cache = new Map<string, THREE.CanvasTexture>();
-const finish = (key: string, cv: HTMLCanvasElement) => {
+const finish = (key: string, cv: HTMLCanvasElement, litCv: HTMLCanvasElement | null = null) => {
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   cache.set(key, t);
+  if (litCv) { const g = new THREE.CanvasTexture(litCv); g.colorSpace = THREE.SRGBColorSpace; glows.set(t, g); }
   return t;
 };
 const shade = (c: CanvasRenderingContext2D, w: number, h: number, top = 0.1) => {
@@ -72,7 +90,7 @@ export function ns1600Side(len: number, h: number, o: LiveryOpts & { skirt?: num
   const skirt = o.skirt ?? 0, glassFrom = o.glass ?? h;
   const key = `ns1600|${len}|${h}|${o.number}|${skirt}|${glassFrom}`;
   if (cache.has(key)) return cache.get(key)!;
-  const { cv, c, rect, line, text, decal, round } = sheet(len, h);
+  const { cv, c, rect, line, text, decal, round, lit, litCanvas } = sheet(len, h);
   rect(0, 0, len, h, NS_YELLOW);
   rect(0, 0, len, skirt, NS_GREY);
   line(0, skirt, len, skirt, 'rgba(0,0,0,.3)', 0.2);
@@ -80,6 +98,7 @@ export function ns1600Side(len: number, h: number, o: LiveryOpts & { skirt?: num
   for (const [x0, x1] of [[0, len * 0.062], [len * 0.938, len]]) {
     const g = c.createLinearGradient(0, glassFrom, 0, h); g.addColorStop(0, '#1f282e'); g.addColorStop(1, '#34414a');
     c.fillStyle = g; c.fillRect(x0, glassFrom, x1 - x0, h - glassFrom - 0.5);
+    lit(x0, glassFrom, x1 - x0, h - glassFrom - 0.5, 0.45, 0);
   }
   line(0, h - 0.25, len, h - 0.25, '#55595c', 0.5); // the gutter under the roof
   // the glazed band: 23 % to 78 % of the length, starting just under the roof line
@@ -93,7 +112,7 @@ export function ns1600Side(len: number, h: number, o: LiveryOpts & { skirt?: num
   // cab doors (both ends) with a small window and two handrails; the cab's own side glazing is modelled in 3D
   for (const [d0, d1] of [[len * 0.075, len * 0.115], [len * 0.885, len * 0.925]]) {
     c.strokeStyle = 'rgba(70,55,0,.55)'; c.lineWidth = 0.22; c.strokeRect(d0, skirt + 0.6, d1 - d0, h - skirt - 2.6);
-    round(d0 + 0.9, h - 9, d1 - d0 - 1.8, 5.6, 0.4, '#20282d');
+    round(d0 + 0.9, h - 9, d1 - d0 - 1.8, 5.6, 0.4, '#20282d'); lit(d0 + 0.9, h - 9, d1 - d0 - 1.8, 5.6, 0.35, 0.4);
     for (const hx of [d0 - 0.6, d1 + 0.6]) { line(hx, skirt + 1.5, hx, h - 4, '#cfd2d2', 0.4); line(hx + 0.15, skirt + 1.5, hx + 0.15, h - 4, '#7f8384', 0.12); }
   }
   // logo places between door and band, near both ends
@@ -104,7 +123,7 @@ export function ns1600Side(len: number, h: number, o: LiveryOpts & { skirt?: num
   // panel joints and a little weathering
   for (const f of [0.16, 0.5, 0.84]) line(len * f, skirt + 0.3, len * f, by0 - 0.6, 'rgba(90,70,0,.25)', 0.12);
   shade(c, len, h);
-  return finish(key, cv);
+  return finish(key, cv, litCanvas());
 }
 
 /** NS 1600 nose front: yellow with the number plate low in the middle. */
@@ -127,7 +146,7 @@ export function ns1600Nose(w: number, h: number, o: LiveryOpts = {}): THREE.Canv
 export function icrSide(len: number, h: number, o: LiveryOpts = {}): THREE.CanvasTexture {
   const key = `icr|${len}|${h}|${o.cls}`;
   if (cache.has(key)) return cache.get(key)!;
-  const { cv, c, rect, line, text, decal } = sheet(len, h);
+  const { cv, c, rect, line, text, decal, lit, litCanvas } = sheet(len, h);
   const cls = o.cls ?? '2', band = h * 0.42;
   rect(0, 0, len, h, ICR_BLUE);
   rect(0, 0, len, band, NS_YELLOW);
@@ -140,6 +159,7 @@ export function icrSide(len: number, h: number, o: LiveryOpts = {}): THREE.Canva
     const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, '#2c3a44'); g.addColorStop(1, '#14191d');
     c.fillStyle = g; c.beginPath(); c.roundRect(x, y0, w, y1 - y0, r); c.fill();
     c.fillStyle = 'rgba(255,255,255,.08)'; c.fillRect(x + 0.4, y1 - 2.2, w - 0.8, 1.2);
+    lit(x, y0, w, y1 - y0, 1, r);
   };
   for (const [d0, side] of [[5, 1], [len - 13, -1]] as const) {
     c.strokeStyle = 'rgba(15,25,45,.55)'; c.lineWidth = 0.3; c.strokeRect(d0, 1.2, 8, h - 3.5);
@@ -152,7 +172,7 @@ export function icrSide(len: number, h: number, o: LiveryOpts = {}): THREE.Canva
   decal('ns', from + 6, band * 0.5, 10, band * 0.55);
   rect(len / 2 - 6, band * 0.38, 12, 0.5, 'rgba(20,20,20,.7)');
   shade(c, len, h);
-  return finish(key, cv);
+  return finish(key, cv, litCanvas());
 }
 
 /**
@@ -163,7 +183,7 @@ export function icrSide(len: number, h: number, o: LiveryOpts = {}): THREE.Canva
 export function dbDoubleSide(len: number, h: number, drop: number, o: LiveryOpts = {}): THREE.CanvasTexture {
   const key = `dbdd|${len}|${h}|${drop}|${o.cls}|${o.cab}`;
   if (cache.has(key)) return cache.get(key)!;
-  const { cv, c, rect, line, round } = sheet(len, h + drop);
+  const { cv, c, rect, line, round, lit, litCanvas } = sheet(len, h + drop);
   const H = h + drop, end = len * 0.17; // the raised ends over the bogies
   rect(0, 0, len, H, DB_RED);
   rect(end, 0, len - 2 * end, 2.2, DB_GREY);            // skirt of the dropped middle
@@ -175,6 +195,7 @@ export function dbDoubleSide(len: number, h: number, drop: number, o: LiveryOpts
     for (let i = 0; i < n; i++) {
       const gl = c.createLinearGradient(0, y0, 0, y1); gl.addColorStop(0, '#263039'); gl.addColorStop(1, '#3a4751');
       c.fillStyle = gl; c.beginPath(); c.roundRect(x0 + i * p + 0.6, y0 + 0.6, p - 1.2, y1 - y0 - 1.2, 0.9); c.fill();
+      lit(x0 + i * p + 0.6, y0 + 0.6, p - 1.2, y1 - y0 - 1.2, 1, 0.9);
     }
   };
   const lo0 = 5, lo1 = lo0 + h * 0.3, up0 = drop + h * 0.52, up1 = up0 + h * 0.3;
@@ -186,11 +207,12 @@ export function dbDoubleSide(len: number, h: number, drop: number, o: LiveryOpts
     c.strokeStyle = 'rgba(40,0,0,.6)'; c.lineWidth = 0.3; c.strokeRect(d0, drop + 1.5, 9, h * 0.62);
     line(d0 + 4.5, drop + 1.5, d0 + 4.5, drop + 1.5 + h * 0.62, 'rgba(40,0,0,.5)', 0.2);
     round(d0 + 0.8, drop + h * 0.32, 3.2, h * 0.24, 0.6, '#1d2328'); round(d0 + 5, drop + h * 0.32, 3.2, h * 0.24, 0.6, '#1d2328');
+    lit(d0 + 0.8, drop + h * 0.32, 3.2, h * 0.24, 0.7); lit(d0 + 5, drop + h * 0.32, 3.2, h * 0.24, 0.7);
   }
   // the slope where the floor drops, drawn as a shadow line
   for (const x of [end, len - end]) line(x, 0, x, drop + 2, 'rgba(0,0,0,.35)', 0.3);
   shade(c, len, H);
-  return finish(key, cv);
+  return finish(key, cv, litCanvas());
 }
 
 /**
@@ -200,7 +222,7 @@ export function dbDoubleSide(len: number, h: number, drop: number, o: LiveryOpts
 export function db216Side(len: number, h: number, o: LiveryOpts = {}): THREE.CanvasTexture {
   const key = `db216|${len}|${h}|${o.number}|${o.body}`;
   if (cache.has(key)) return cache.get(key)!;
-  const { cv, c, rect, line, text, round } = sheet(len, h);
+  const { cv, c, rect, line, text, round, lit, litCanvas } = sheet(len, h);
   const body = o.body ?? DB_PURPLE_RED;
   rect(0, 0, len, h, body);
   rect(0, 0, len, 2.4, '#1c1c1c');
@@ -208,7 +230,7 @@ export function db216Side(len: number, h: number, o: LiveryOpts = {}): THREE.Can
   rect(0, h * 0.46, len, 0.5, '#d8d4c8');
   const cab = len * 0.14;
   for (const x0 of [0, len - cab]) {
-    round(x0 + cab * 0.35, h * 0.58, cab * 0.45, h * 0.3, 0.8, '#1d2429');
+    round(x0 + cab * 0.35, h * 0.58, cab * 0.45, h * 0.3, 0.8, '#1d2429'); lit(x0 + cab * 0.35, h * 0.58, cab * 0.45, h * 0.3, 0.4, 0.8);
     c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 0.25; c.strokeRect(x0 + cab * 0.08 + (x0 ? cab * 0.55 : 0), 2.6, cab * 0.3, h * 0.82);
   }
   // machine room: louvres in groups
@@ -220,5 +242,5 @@ export function db216Side(len: number, h: number, o: LiveryOpts = {}): THREE.Can
   }
   if (o.number) text(o.number, len / 2, h * 0.2, 2.4, '#e9e6dc', 'center', 700);
   shade(c, len, h);
-  return finish(key, cv);
+  return finish(key, cv, litCanvas());
 }

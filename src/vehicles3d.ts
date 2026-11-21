@@ -4,7 +4,7 @@
 // Local axes: +x is the front, y is up from the rail top, z across; bodies are 33 mm wide
 // (2.9 m in H0).
 import * as THREE from 'three';
-import { db216Side, dbDoubleSide, icrSide, ns1600Nose, ns1600Side } from './livery.ts';
+import { db216Side, dbDoubleSide, glowOf, icrSide, ns1600Nose, ns1600Side } from './livery.ts';
 import type { Look } from './trains.ts';
 
 // ---- materials ----
@@ -19,7 +19,22 @@ const cylX = new THREE.CylinderGeometry(1, 1, 1, 18).rotateZ(Math.PI / 2); // ax
 const cylZ = new THREE.CylinderGeometry(1, 1, 1, 16).rotateX(Math.PI / 2); // axis along z (wheels)
 const cylY = new THREE.CylinderGeometry(1, 1, 1, 14);
 const GLASS = '#1d2730', DARK = '#26282b', METAL = '#3b3e42';
-const glassMat = new THREE.MeshStandardMaterial({ color: 0x1b252d, roughness: 0.1, metalness: 0.6 });
+// ---- lit interiors: windows glow at night, a good deal fainter than the lamps ----
+const WARM = 0xffd49a;
+const lit = new Map<THREE.MeshStandardMaterial, number>(); // material → how strongly it glows at full night
+let litLevel = 0;
+function glowing<T extends THREE.MeshStandardMaterial>(m: T, strength: number): T {
+  m.emissive = m.emissive.getHex() ? m.emissive : new THREE.Color(WARM);
+  m.emissiveIntensity = litLevel * strength;
+  lit.set(m, strength);
+  m.addEventListener('dispose', () => { if (!shared.has(m)) lit.delete(m); });
+  return m;
+}
+const shared = new Set<THREE.Material>();
+const sharedGlowing = (m: THREE.MeshStandardMaterial, strength: number) => { shared.add(m); return glowing(m, strength); };
+const glassMat = sharedGlowing(new THREE.MeshStandardMaterial({ color: 0x1b252d, roughness: 0.1, metalness: 0.6 }), 0.14); // the driver's cab
+const saloon = sharedGlowing(new THREE.MeshStandardMaterial({ color: 0x1d2730, roughness: 0.15, metalness: 0.4 }), 0.42); // passenger windows
+const cabWin = sharedGlowing(new THREE.MeshStandardMaterial({ color: 0x1d2730, roughness: 0.15, metalness: 0.4 }), 0.25); // cab side windows
 
 // ---- lamps: shared materials, switched per lamp; brightness follows the time of day ----
 const LAMP = {
@@ -43,6 +58,8 @@ const GLOW = {
 };
 /** 0 by day, 1 at night: how strongly lit lamps glow. */
 export function setLampLevel(level: number) {
+  litLevel = level;
+  for (const [m, k] of lit) m.emissiveIntensity = level * k;
   LAMP.whiteOn.emissiveIntensity = 0.9 + 1.6 * level;
   LAMP.redOn.emissiveIntensity = 0.8 + 1.2 * level;
   for (const m of [GLOW.white, GLOW.red]) { m.map = glow(); m.opacity = 0.12 + 0.88 * level; m.needsUpdate = true; }
@@ -138,6 +155,8 @@ export function buildVehicle(len: number, look: Look): THREE.Group {
     if (side) {
       const t = side.clone(); t.repeat.set(1 / len, 1 / h); t.offset.set(half / len, -y0 / h); t.needsUpdate = true;
       const sm = new THREE.MeshStandardMaterial({ map: t, roughness: 0.42 });
+      const gl = glowOf(side);
+      if (gl) { const e = gl.clone(); e.repeat.copy(t.repeat); e.offset.copy(t.offset); e.needsUpdate = true; sm.emissiveMap = e; sm.emissive = new THREE.Color(0xffffff); glowing(sm, 0.45); }
       for (const k of [1, -1]) {
         const d = new THREE.Mesh(new THREE.ShapeGeometry(shape), sm);
         d.position.z = k * (w / 2 + 0.62); if (k < 0) d.rotation.y = Math.PI;
@@ -239,7 +258,7 @@ export function buildVehicle(len: number, look: Look): THREE.Group {
         const red = mat(body, 0.45);
         shell(outline, red, look.livery === 'db-double' ? dbDoubleSide(len, top - hi, hi - lo, { cls: look.cls, cab }) : null, lo, top - lo);
         if (look.livery !== 'db-double') { // plain painted version
-          for (const [y, h] of [[lo + 5, 10], [hi + 20, 11]]) for (const z of [-1, 1]) box(len - 2 * e - 8, h, 0.5, GLASS, 0, y, z * (W / 2 + 0.6));
+          for (const [y, h] of [[lo + 5, 10], [hi + 20, 11]]) for (const z of [-1, 1]) box(len - 2 * e - 8, h, 0.5, saloon, 0, y, z * (W / 2 + 0.6));
         }
         bogie(-0.37 * len, 25, 4.6); bogie(0.37 * len, 25, 4.6);
         roofArc(len - (cab ? 18 : 6), top, 3, mat(roof, 0.6), W, cab ? -6 : 0);
@@ -260,13 +279,15 @@ export function buildVehicle(len: number, look: Look): THREE.Group {
       box(len - 4, 3, W - 6, DARK, 0, floor - 3);
       if (look.livery === 'icr') {
         // painted sides (windows, doors, bands); the -z face of a box reads the same from outside
-        const side = new THREE.MeshStandardMaterial({ map: icrSide(len - 4, H, look), roughness: 0.45 });
+        const tex = icrSide(len - 4, H, look), gl = glowOf(tex);
+        const side = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 });
+        if (gl) { side.emissiveMap = gl; side.emissive = new THREE.Color(0xffffff); glowing(side, 0.45); }
         const end = mat(lower), m = new THREE.Mesh(unit, [end, end, mat(roof), end, side, side]);
         m.scale.set(len - 4, H, W); m.position.set(0, floor + H / 2, 0); put(m);
       } else {
         box(len - 4, H, W, body, 0, floor);
         box(len - 4.4, 5, W + 0.4, lower, 0, floor);
-        const wins = (from: number, to: number) => { for (let x = from + 5; x <= to - 5 + 0.01; x += 15) for (const z of [-1, 1]) box(10, 11, 0.6, GLASS, x, floor + 14, z * (W / 2 + 0.25)); };
+        const wins = (from: number, to: number) => { for (let x = from + 5; x <= to - 5 + 0.01; x += 15) for (const z of [-1, 1]) box(10, 11, 0.6, saloon, x, floor + 14, z * (W / 2 + 0.25)); };
         wins(-half + 18, half - 18);
       }
       roofArc(len - 6, floor + H, 4.5, roof);
@@ -297,8 +318,8 @@ export function buildVehicle(len: number, look: Look): THREE.Group {
       box(len - 2, 4, W - 4, DARK, 0, floor - 4);
       box(len - 3, 34, W, body, 0, floor);
       box(len - 3.4, 4, W + 0.4, lower, 0, floor);
-      for (const s of [-1, 1]) box(0.6, 9, W - 8, GLASS, s * (half - 1.4), floor + 22);
-      for (const s of [-1, 1]) for (const z of [-1, 1]) box(10, 8, 0.6, GLASS, s * (half - 12), floor + 22, z * (W / 2 + 0.25));
+      for (const s of [-1, 1]) box(0.6, 9, W - 8, glassMat, s * (half - 1.4), floor + 22);
+      for (const s of [-1, 1]) for (const z of [-1, 1]) box(10, 8, 0.6, cabWin, s * (half - 12), floor + 22, z * (W / 2 + 0.25));
       for (let x = -half + 30; x < half - 30; x += 12) for (const z of [-1, 1]) box(8, 12, 0.5, lower, x, floor + 12, z * (W / 2 + 0.2));
       roofArc(len - 5, floor + 34, 3.5, roof);
       cabLamps(1, half - 1.3, floor + 6, floor + 30); cabLamps(-1, half - 1.3, floor + 6, floor + 30);
@@ -314,8 +335,8 @@ export function buildVehicle(len: number, look: Look): THREE.Group {
       const cabL = small ? len * 0.38 : len * 0.2, cabX = small ? -half + cabL / 2 + 2 : 0;
       box(cabL, small ? 30 : 34, W, body, cabX, floor + 2);
       roofArc(cabL + 2, floor + 2 + (small ? 30 : 34), 2.5, roof);
-      for (const z of [-1, 1]) box(cabL - 6, 9, 0.6, GLASS, cabX, floor + (small ? 20 : 24), z * (W / 2 + 0.25));
-      for (const s of [-1, 1]) box(0.6, 9, W - 8, GLASS, cabX + s * (cabL / 2 + 0.3), floor + (small ? 20 : 24));
+      for (const z of [-1, 1]) box(cabL - 6, 9, 0.6, cabWin, cabX, floor + (small ? 20 : 24), z * (W / 2 + 0.25));
+      for (const s of [-1, 1]) box(0.6, 9, W - 8, glassMat, cabX + s * (cabL / 2 + 0.3), floor + (small ? 20 : 24));
       const hoods = small ? [[cabX + cabL / 2, half - 2]] : [[-half + 2, -cabL / 2], [cabL / 2, half - 2]];
       for (const [a, b] of hoods) {
         box(b - a, small ? 18 : 24, W - 7, body, (a + b) / 2, floor + 2);
@@ -341,7 +362,7 @@ export function buildVehicle(len: number, look: Look): THREE.Group {
       for (const f of [0.25, 0.5, 0.75]) cyl(cylX, 11.25, 0.6, '#b9a26a', bBack + (bFront - bBack) * f, floor + 15); // boiler bands
       box(cabL, 34, W, body, cabX, floor + 2);
       box(cabL + 3, 2, W + 2, DARK, cabX, floor + 36);
-      for (const z of [-1, 1]) box(cabL - 12, 9, 0.6, GLASS, cabX, floor + 23, z * (W / 2 + 0.25));
+      for (const z of [-1, 1]) box(cabL - 12, 9, 0.6, cabWin, cabX, floor + 23, z * (W / 2 + 0.25));
       if (!tender) {
         for (const z of [-1, 1]) box(Math.max(20, (bFront - bBack) * 0.6), 17, 6, body, bBack + (bFront - bBack) * 0.35, floor + 2, z * (W / 2 - 3));
         box(16, 18, W, body, cabX - cabL / 2 - 8, floor + 2); // coal bunker

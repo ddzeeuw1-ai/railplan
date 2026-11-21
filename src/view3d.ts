@@ -11,6 +11,7 @@ import { lookOf } from './trains.ts';
 import { buildVehicle, frontOf, setBogies, setLampLevel, setLamps } from './vehicles3d.ts';
 import { liveryVersion } from './livery.ts';
 import { skyAt, type SkyState } from './sky.ts';
+import { weatherOf, withWeather, type Weather, type WeatherKind } from './weather.ts';
 import { edgeDistance, heightAt, isFlat, surfaceAt, type Surface, type Terrain } from './terrain.ts';
 import { buildGround, PORTAL, type Ground } from './land.ts';
 import { groundCanvas, masonryCanvas, materialCanvas, MATERIAL_MM, noise, rippleCanvas } from './ground.ts';
@@ -359,9 +360,11 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   const xs = l.table.map((p) => p.x), ys = l.table.map((p) => p.y);
   const bx = Math.min(...xs), by = Math.min(...ys), W = Math.max(...xs) - bx, H = Math.max(...ys) - by;
   const ppm = Math.min(1.6, 4096 / Math.max(W, H), Math.sqrt(7e6 / (W * H)));
-  const pic = groundCanvas({ x0: bx, y0: by, w: W, h: H, ppm, code: (x, y) => surfaceAt(sf, x, y) || hillCode(gr, l.terrain ?? null, x, y) });
+  const codeWith = (surf: Surface | null) => (x: number, y: number) => surfaceAt(surf, x, y) || hillCode(gr, l.terrain ?? null, x, y);
+  const pic = groundCanvas({ x0: bx, y0: by, w: W, h: H, ppm, code: codeWith(sf) });
   const tex = texOf(pic);
-  const groundMat = (extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map: tex, bumpMap: tex, bumpScale: 1.2, roughness: 1, ...extra });
+  g.userData.paint = { pic, tex, bx, by, W, H, ppm, codeWith };
+  const groundMat = (extra: THREE.MeshStandardMaterialParameters = {}) => snowy(new THREE.MeshStandardMaterial({ map: tex, bumpMap: tex, bumpScale: 1.2, roughness: 1, ...extra }));
   const mapUv = (geo: THREE.BufferGeometry, flipZ = true) => {
     const p = geo.getAttribute('position'), uv = new Float32Array(p.count * 2);
     for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = flipZ ? -p.getZ(k) : p.getY(k); uv[k * 2] = (x - bx) / W; uv[k * 2 + 1] = (y - by) / H; }
@@ -371,12 +374,12 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   top.rotateX(-Math.PI / 2);
   mapUv(top);
   const board = new THREE.Mesh(top, groundMat());
-  board.position.y = 0.35; board.receiveShadow = true;
+  board.position.y = 0.35; board.receiveShadow = true; board.userData.ground = true;
   g.add(board);
 
   // ---- water: lakes and rivers lie in the beds the ground carved for them ----
   const wet = new THREE.MeshStandardMaterial({ color: 0x3f7a99, roughness: 0.22, metalness: 0.05, normalMap: rippleTex(), normalScale: new THREE.Vector2(0.22, 0.22), transparent: true, opacity: 0.9 });
-  const tar = new THREE.MeshStandardMaterial({ map: texOf(materialCanvas(6, 2), MATERIAL_MM), roughness: 0.92 });
+  const tar = snowy(new THREE.MeshStandardMaterial({ map: texOf(materialCanvas(6, 2), MATERIAL_MM), roughness: 0.92 }));
   const paint = new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.8 });
   for (const a of l.areas ?? []) {
     const def = AREAS[a.kind], pts = outlineOf(a);
@@ -436,7 +439,9 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   geo.computeVertexNormals();
   const hillMat = groundMat({ side: THREE.DoubleSide, transparent: !!l.glass, opacity: l.glass ? 0.35 : 1, depthWrite: !l.glass });
   cliffs(hillMat, texOf(materialCanvas(7, ppm)));
+  snowy(hillMat);
   const hill = new THREE.Mesh(geo, hillMat);
+  hill.userData.ground = true; g.userData.hill = hill;
   hill.castShadow = !l.glass; hill.receiveShadow = true;
   g.add(hill);
 
@@ -510,6 +515,27 @@ function nearestEdge(table: Pt[], holes: Hole[], x: number, y: number): Pt {
   return best;
 }
 
+/** Snow lying on upward-facing surfaces, and the darker look of wet ground; one strength each for the whole scene, set by the weather. */
+const snowCover = { value: 0 }, wetness = { value: 0 };
+function snowy<T extends THREE.Material>(m: T): T {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => {
+    before.call(m, sh, r);
+    sh.uniforms.snowCover = snowCover; sh.uniforms.wetness = wetness;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float snowCover;\nuniform float wetness;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float up = dot(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+          float k = snowCover * smoothstep(0.3, 0.75, up);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.32 * wetness), vec3(0.9, 0.92, 0.96), k);
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - 0.45 * wetness;');
+  };
+  m.customProgramCacheKey = () => `${key}|snow`;
+  return m;
+}
+
 /** Glass that glows warm at night: a few shades, so not every window is equally bright. */
 const winMats = [0.95, 0.6, 0.0, 0.8].map((k) => { const m = new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.2, metalness: 0.3, emissive: new THREE.Color(0xffc27a).multiplyScalar(k) }); nightMats.add(m); return m; });
 const windowMats = (seed: number) => [winMats[seed % 4], winMats[(seed + 1) % 4], winMats[(seed + 2) % 4], winMats[(seed + 3) % 4]];
@@ -519,11 +545,11 @@ const lampMat = () => { if (!lampMatCache) { lampMatCache = new THREE.MeshStanda
 /** Scenery: trees as a trunk with a crown, buildings as a block with a gable roof; all standing on the ground. */
 function buildScenery(items: SceneryItem[], ground: (x: number, y: number) => number): THREE.Group {
   const g = new THREE.Group();
-  const trunk = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 1 }), roofMat = new THREE.MeshStandardMaterial({ color: 0x5a3a32, roughness: 0.9 });
+  const trunk = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 1 }), roofMat = snowy(new THREE.MeshStandardMaterial({ color: 0x5a3a32, roughness: 0.9 }));
   for (const it of items) {
     const k = kindOf(it.kind);
     if (!k) continue;
-    const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(k.colour), roughness: 1 });
+    const mat = snowy(new THREE.MeshStandardMaterial({ color: new THREE.Color(k.colour), roughness: 1 }));
     const one = new THREE.Group();
     if (k.group === 'platform') {
       const w = widthOf(it), grey = new THREE.MeshStandardMaterial({ color: new THREE.Color(k.colour), roughness: 0.9 });
@@ -600,16 +626,33 @@ function buildSky() {
   const uniforms = {
     zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
     sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColour: { value: new THREE.Color() }, sunUp: { value: 1 },
+    cover: { value: 0 }, cloudLit: { value: new THREE.Color() }, cloudShade: { value: new THREE.Color() }, time: { value: 0 },
   };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(18000, 48, 24), new THREE.ShaderMaterial({
     uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 zenith; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 sunColour; uniform float sunUp; varying vec3 vDir;
+    fragmentShader: `uniform vec3 zenith; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 sunColour; uniform float sunUp;
+      uniform float cover; uniform vec3 cloudLit; uniform vec3 cloudShade; uniform float time; varying vec3 vDir;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y); }
+      float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * vnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
       void main(){
         float h = vDir.y;
         vec3 col = h > 0.0 ? mix(horizon, zenith, pow(clamp(h, 0.0, 1.0), 0.55)) : mix(horizon, ground, clamp(-h * 6.0, 0.0, 1.0));
         float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
-        col += sunColour * (pow(s, 600.0) * 2.5 + pow(s, 12.0) * 0.35) * sunUp;
+        float c = 0.0;
+        if (h > 0.0 && cover > 0.0) {
+          // clouds on a flat layer high up, drifting slowly with the wind
+          vec2 q = vDir.xz / (h + 0.08) * 1.3 + vec2(time * 0.006, time * 0.0025);
+          float n = fbm(q);
+          float edge = 1.0 - cover;
+          c = smoothstep(edge - 0.05, edge + 0.22, n) * smoothstep(0.0, 0.08, h);
+          vec3 cc = mix(cloudLit, cloudShade, clamp((n - edge) * 1.6, 0.0, 1.0));
+          cc += sunColour * pow(s, 8.0) * 0.25 * sunUp;   // the side facing the sun is lit
+          col = mix(col, cc, c);
+        }
+        col += sunColour * (pow(s, 600.0) * 2.5 + pow(s, 12.0) * 0.35) * sunUp * (1.0 - c);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -629,13 +672,68 @@ function buildSky() {
   group.add(dome, stars, moon);
   return {
     group,
-    set(sk: SkyState) {
+    set(sk: SkyState, w: Weather) {
+      uniforms.cover.value = w.clouds;
+      const day = Math.max(0.06, Math.min(1, (sk.elevation + 6) / 16));
+      uniforms.cloudLit.value.set('#f6f5f2').lerp(new THREE.Color(sk.horizon), 0.3).multiplyScalar(day * (1 - 0.35 * w.dark));
+      uniforms.cloudShade.value.copy(uniforms.cloudLit.value).multiplyScalar(0.62 - 0.3 * w.dark);
       uniforms.zenith.value.set(sk.zenith); uniforms.horizon.value.set(sk.horizon); uniforms.ground.value.set(sk.ground);
       uniforms.sunDir.value.set(sk.sun.x, sk.sun.z, -sk.sun.y); uniforms.sunColour.value.set(sk.light.colour);
       uniforms.sunUp.value = Math.max(0, Math.min(1, (sk.elevation + 4) / 6));
       starMat.opacity = sk.stars; stars.visible = sk.stars > 0.01;
       const m = sk.light.dir; moon.position.set(m.x * 16000, m.z * 16000, -m.y * 16000);
-      moon.visible = sk.elevation < -4; moonMat.opacity = Math.min(1, (-4 - sk.elevation) / 6);
+      moon.visible = sk.elevation < -4 && w.clouds < 0.9; moonMat.opacity = Math.min(1, (-4 - sk.elevation) / 6) * (1 - w.clouds);
+    },
+    tick(dt: number) { uniforms.time.value += dt; },
+  };
+}
+
+// ---- rain and snow: a box of drops or flakes that travels with the camera ----
+function buildPrecip() {
+  const group = new THREE.Group();
+  const N_RAIN = 2600, N_SNOW = 2400;
+  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const drops = Float32Array.from({ length: N_RAIN * 3 }, rnd), flakes = Float32Array.from({ length: N_SNOW * 3 }, rnd);
+  const phase = Float32Array.from({ length: N_SNOW }, () => rnd() * Math.PI * 2);
+  const rainPos = new Float32Array(N_RAIN * 6), snowPos = new Float32Array(N_SNOW * 3);
+  const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+  const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+  const rainMat = new THREE.LineBasicMaterial({ color: 0xb8c4d0, transparent: true, opacity: 0.42, depthWrite: false });
+  const dot = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 32; const c = cv.getContext('2d')!, g = c.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(cv); })();
+  const snowMat = new THREE.PointsMaterial({ color: 0xffffff, map: dot, size: 3, transparent: true, opacity: 0.95, depthWrite: false });
+  const rain = new THREE.LineSegments(rainGeo, rainMat), snow = new THREE.Points(snowGeo, snowMat);
+  rain.frustumCulled = snow.frustumCulled = false;
+  group.add(rain, snow);
+  let t = 0, w: Weather = weatherOf('clear');
+  return {
+    group,
+    set(next: Weather, night: number) {
+      w = next; rain.visible = w.rain > 0; snow.visible = w.snow > 0;
+      rainMat.opacity = 0.42 - 0.22 * night; snowMat.color.setScalar(1 - 0.45 * night);
+    },
+    get active() { return w.rain > 0 || w.snow > 0; },
+    /** Moves everything on by `dt` seconds, in a box of `size` mm around `c`. */
+    tick(dt: number, c: THREE.Vector3, size: number) {
+      t += dt;
+      const S = size, Hh = size * 0.9;
+      if (w.rain > 0) {
+        const fall = 1.1, len = S * 0.016, wind = 0.18;
+        for (let i = 0; i < N_RAIN; i++) {
+          let y = drops[i * 3 + 1] - dt * fall; if (y < 0) y += 1; drops[i * 3 + 1] = y;
+          const x = c.x + (drops[i * 3] - 0.5) * S, z = c.z + (drops[i * 3 + 2] - 0.5) * S, yy = c.y + (y - 0.35) * Hh;
+          rainPos.set([x, yy, z, x + wind * len, yy + len, z], i * 6);
+        }
+        rainGeo.attributes.position.needsUpdate = true;
+      }
+      if (w.snow > 0) {
+        snowMat.size = S * 0.0045;
+        for (let i = 0; i < N_SNOW; i++) {
+          let y = flakes[i * 3 + 1] - dt * 0.09; if (y < 0) y += 1; flakes[i * 3 + 1] = y;
+          const sway = Math.sin(t * 1.3 + phase[i]) * 0.012;
+          snowPos.set([c.x + (flakes[i * 3] - 0.5 + sway) * S, c.y + (y - 0.35) * Hh, c.z + (flakes[i * 3 + 2] - 0.5 + sway * 0.6) * S], i * 3);
+        }
+        snowGeo.attributes.position.needsUpdate = true;
+      }
     },
   };
 }
@@ -651,6 +749,16 @@ export interface View3D {
   resize(): void;
   /** Time of day, 0–24 hours: sky, sun or moon, lamps. */
   setTime(hour: number): void;
+  /** Weather: clouds, rain, snow or fog. */
+  setWeather(kind: WeatherKind): void;
+  /**
+   * Terrain brush: a ring follows the mouse over the ground, and dragging with the left button
+   * sends strokes (plan mm) to `on`. Right-drag then turns the view, middle-drag moves it.
+   * Null switches the brush off.
+   */
+  setBrush(b: { radius: number; colour: string } | null, on?: (phase: 'start' | 'move' | 'end', x: number, y: number) => void): void;
+  /** Shows a stroke at once, before the full rebuild that follows at the end of the stroke. */
+  previewStroke(kind: 'sculpt' | 'paint', t: Terrain | null, sf: Surface | null, x: number, y: number, r: number): void;
 }
 
 /** Creates the 3D view in `canvas`; returns null if WebGL is not available. */
@@ -685,9 +793,15 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
   scene.fog = new THREE.Fog(0xcfdcea, 6000, 30000);
   // headlights cast light at night: a few spotlights, given to the leading vehicles
   const beams = Array.from({ length: 3 }, () => { const l = new THREE.SpotLight(0xfff0cc, 0, 900, 0.55, 0.65, 1.2); scene.add(l, l.target); return l; });
-  let sk: SkyState = skyAt(14), lastTrains: TrainView[] = [];
+  const precip = buildPrecip();
+  scene.add(precip.group);
+  let clear: SkyState = skyAt(14), sk: SkyState = clear, weather: Weather = weatherOf('clear'), lastTrains: TrainView[] = [];
   function applySky() {
-    sky.set(sk);
+    sk = withWeather(clear, weather);
+    sky.set(sk, weather);
+    precip.set(weather, sk.lamps);
+    snowCover.value = weather.cover; wetness.value = weather.rain;
+    renderer.setAnimationLoop(precip.active ? tick : null);
     hemi.color.set(sk.ambient.sky); hemi.groundColor.set(sk.ambient.ground); hemi.intensity = sk.ambient.intensity;
     sun.color.set(sk.light.colour); sun.intensity = sk.light.intensity;
     (scene.fog as THREE.Fog).color.set(sk.horizon);
@@ -706,6 +820,18 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
 
   const draw = () => renderer.render(scene, camera);
   controls.addEventListener('change', draw);
+  // while it rains or snows the view is drawn continuously; otherwise only when something changes
+  let lastTick = 0;
+  const precipAt = new THREE.Vector3();
+  function tick(now: number) {
+    const dt = Math.min(0.1, lastTick ? (now - lastTick) / 1000 : 0.016); lastTick = now;
+    if (!canvas.clientWidth) return;
+    const target = cab ? look : controls.target, dist = camera.position.distanceTo(target);
+    precipAt.copy(camera.position).lerp(target, cab ? 0.15 : 0.45);
+    precip.tick(dt, precipAt, Math.max(220, Math.min(3200, dist * (cab ? 1.2 : 1.1))));
+    sky.tick(dt);
+    draw();
+  }
 
   function frame() {
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
@@ -713,7 +839,10 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
     sun.position.set(c.x + d.x * span * 1.2, c.y + Math.max(0.15, d.z) * span * 1.2, c.z - d.y * span * 1.2);
     sun.target.position.copy(c);
     sky?.group.position.copy(c);
-    if (scene.fog) { (scene.fog as THREE.Fog).near = span * 3; (scene.fog as THREE.Fog).far = span * 14; }
+    if (scene.fog) {
+      const f = weather?.fog ?? 0, fog = scene.fog as THREE.Fog;
+      fog.near = span * (3 - 2.85 * f); fog.far = span * (14 - 11.8 * f);
+    }
     const s = sun.shadow.camera;
     s.left = -span * 0.8; s.right = span * 0.8; s.top = span * 0.8; s.bottom = -span * 0.8;
     s.near = 10; s.far = span * 3;
@@ -722,7 +851,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
 
   // land, scenery and signals are rebuilt separately: a signal changing colour must not redraw the ground
   let land = new THREE.Group(), deco = new THREE.Group(), sigs = new THREE.Group(), landKey = '', decoKey = '', sigKey = '';
-  let ground: Ground | null = null, barriers: Barrier[] = [];
+  let ground: Ground | null = null, barriers: Barrier[] = [], lastLayout: Layout3D | null = null;
   /** Cab view: which train, where it was last frame, and which end leads (1: first vehicle, -1: last). */
   let cab: { id: number } | null = null;
   const look = new THREE.Vector3();
@@ -739,10 +868,92 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
     camera.lookAt(look);
   }
 
+  // ---- terrain brush: ring, strokes, and a quick preview while dragging ----
+  let brush: { radius: number; colour: string } | null = null, onBrush: ((phase: 'start' | 'move' | 'end', x: number, y: number) => void) | null = null;
+  let brushDown = false, lastTerrain: Terrain | null = null, live: THREE.Mesh | null = null;
+  const ringN = 72, ringPos = new Float32Array(ringN * 3), ringGeo = new THREE.BufferGeometry();
+  ringGeo.setAttribute('position', new THREE.BufferAttribute(ringPos, 3));
+  const ringMat = new THREE.LineBasicMaterial({ color: 0xc2553a, depthTest: false, transparent: true, opacity: 0.95 });
+  const ring = new THREE.LineLoop(ringGeo, ringMat); ring.visible = false; ring.renderOrder = 10; ring.frustumCulled = false;
+  scene.add(ring);
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const groundHit = (e: PointerEvent) => {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const targets: THREE.Object3D[] = [];
+    land.traverse((o) => { if (o.userData.ground && o.visible) targets.push(o); });
+    if (live) targets.push(live);
+    const hit = ray.intersectObjects(targets, false)[0];
+    return hit ? { x: hit.point.x, y: -hit.point.z } : null;
+  };
+  const showRing = (x: number, y: number) => {
+    if (!brush) return;
+    for (let i = 0; i < ringN; i++) {
+      const a = (i / ringN) * Math.PI * 2, px = x + Math.cos(a) * brush.radius, py = y + Math.sin(a) * brush.radius;
+      ringPos.set([px, (lastTerrain ? heightAt(lastTerrain, px, py) : 0) + 2, -py], i * 3);
+    }
+    ringGeo.attributes.position.needsUpdate = true; ringGeo.computeBoundingSphere();
+    ring.visible = true; draw();
+  };
+  canvas.addEventListener('pointermove', (e) => {
+    if (!brush || cab) return;
+    const p = groundHit(e);
+    if (!p) { if (ring.visible) { ring.visible = false; draw(); } return; }
+    showRing(p.x, p.y);
+    if (brushDown) onBrush?.('move', p.x, p.y);
+  });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!brush || cab || e.button !== 0) return;
+    const p = groundHit(e);
+    if (!p) return;
+    brushDown = true; canvas.setPointerCapture(e.pointerId);
+    onBrush?.('start', p.x, p.y);
+  });
+  const endStroke = () => { if (!brushDown) return; brushDown = false; onBrush?.('end', 0, 0); };
+  canvas.addEventListener('pointerup', endStroke);
+  canvas.addEventListener('pointercancel', endStroke);
+  canvas.addEventListener('pointerleave', () => { if (ring.visible && !brushDown) { ring.visible = false; draw(); } });
+  /** The quick hill shown while sculpting: the raw terrain on a fine grid, wearing the ground picture. */
+  function liveHill(t: Terrain) {
+    const P = land.userData.paint as { tex: THREE.Texture; bx: number; by: number; W: number; H: number } | undefined;
+    if (!P || !lastLayout) return null;
+    if (!live) {
+      const step = Math.max(8, Math.sqrt((P.W * P.H) / 60000)), cols = Math.ceil(P.W / step) + 1, rows = Math.ceil(P.H / step) + 1;
+      const pos = new Float32Array(cols * rows * 3), uv = new Float32Array(cols * rows * 2), idx: number[] = [];
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+        const k = j * cols + i, x = P.bx + Math.min(i * step, P.W), y = P.by + Math.min(j * step, P.H);
+        pos.set([x, 0, -y], k * 3); uv.set([(x - P.bx) / P.W, (y - P.by) / P.H], k * 2);
+      }
+      for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) { const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1; idx.push(a, b, c, b, d, c); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
+      live = new THREE.Mesh(geo, snowy(new THREE.MeshStandardMaterial({ map: P.tex, roughness: 1, side: THREE.DoubleSide })));
+      live.receiveShadow = true; live.userData.edge = edgeDistance(lastLayout.table, lastLayout.holes);
+      live.userData.dirty = true;
+      scene.add(live);
+      const hill = land.userData.hill as THREE.Mesh | undefined;
+      if (hill) hill.visible = false;
+    }
+    return live;
+  }
+  function liveHeights(m: THREE.Mesh, t: Terrain, x?: number, y?: number, r?: number) {
+    const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute, edge = m.userData.edge as (x: number, y: number) => number;
+    for (let k = 0; k < pos.count; k++) {
+      const px = pos.getX(k), py = -pos.getZ(k);
+      if (!m.userData.dirty && x !== undefined && (Math.abs(px - x) > r! * 1.3 || Math.abs(py - y!) > r! * 1.3)) continue;
+      const h = edge(px, py) < 0 ? 0 : heightAt(t, px, py);
+      pos.setY(k, h < 0.5 ? -1 : h);
+    }
+    m.userData.dirty = false;
+    pos.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere();
+  }
+
   scene.add(land, deco, sigs);
   applySky();
   const view: View3D = {
     setLayout(l) {
+      lastLayout = l; lastTerrain = l.terrain ?? null;
       const lk = JSON.stringify([l.areas ?? [], l.terrain ?? null, l.surface ?? null, !!l.glass, l.pieces, l.table, l.holes]);
       if (lk !== landKey || !ground) {
         landKey = lk;
@@ -751,6 +962,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
         land = buildLand(l, ground);
         barriers = land.userData.barriers ?? [];
         scene.add(land);
+        if (live) { scene.remove(live); live.geometry.dispose(); (live.material as THREE.Material).dispose(); live = null; }
         decoKey = '';
       }
       const dk = JSON.stringify(l.scenery ?? []);
@@ -853,7 +1065,39 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       draw();
     },
     setTime(hour) {
-      sk = skyAt(hour);
+      clear = skyAt(hour);
+      applySky();
+      view.setTrains(lastTrains);
+    },
+    setBrush(b, on) {
+      brush = b; onBrush = on ?? null;
+      controls.mouseButtons = b ? { LEFT: null as unknown as THREE.MOUSE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE } : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+      if (b) ringMat.color.set(b.colour); else ring.visible = false;
+      canvas.style.cursor = b ? 'crosshair' : '';
+      draw();
+    },
+    previewStroke(kind, t, sf, x, y, r) {
+      lastTerrain = t;
+      if (kind === 'sculpt' && t) { const m = liveHill(t); if (m) liveHeights(m, t, x, y, r); }
+      if (kind === 'paint') {
+        const P = land.userData.paint as { pic: HTMLCanvasElement; tex: THREE.Texture; bx: number; by: number; W: number; H: number; ppm: number; codeWith: (s: Surface | null) => (x: number, y: number) => number } | undefined;
+        if (P) {
+          const cw = P.pic.width, ch = P.pic.height, k = P.ppm, rr = r + 6;
+          const px0 = Math.max(0, Math.floor((x - rr - P.bx) * k)), px1 = Math.min(cw, Math.ceil((x + rr - P.bx) * k));
+          const py0 = Math.max(0, Math.floor((P.by + P.H - (y + rr)) * k)), py1 = Math.min(ch, Math.ceil((P.by + P.H - (y - rr)) * k));
+          if (px1 > px0 && py1 > py0) {
+            const sub = groundCanvas({ x0: P.bx + px0 / k, y0: P.by + P.H - py1 / k, w: (px1 - px0) / k, h: (py1 - py0) / k, ppm: k, code: P.codeWith(sf) });
+            // only the painted patch goes to the graphics card, not the whole ground picture
+            const patch = new THREE.CanvasTexture(sub); patch.colorSpace = THREE.SRGBColorSpace;
+            renderer.copyTextureToTexture(patch, P.tex, null, new THREE.Vector2(px0, ch - py1));
+            patch.dispose();
+          }
+        }
+      }
+      showRing(x, y);
+    },
+    setWeather(kind) {
+      weather = weatherOf(kind);
       applySky();
       view.setTrains(lastTrains);
     },

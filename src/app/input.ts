@@ -10,7 +10,7 @@ import { signalAddress, turnoutAddress } from './digital-panel.ts';
 import { startLoop } from './drive.ts';
 import { dragEnd, flip, remaining, removeSelected, rotateSel, selChain, selectAll, undo } from './editing.ts';
 import { commitGhost, drawCurve, drawGhost, moveCarry, turnoutInto } from './ghost.ts';
-import { finishArea, setBrush, stroke } from './landscape.ts';
+import { finishArea, setBrush, startStroke, stroke } from './landscape.ts';
 import { setPane } from './panels.ts';
 import { render, toWorld } from './plan.ts';
 import { $, edit, save, state, svg, ui } from './state.ts';
@@ -81,9 +81,7 @@ export function init() {
       return render();
     }
     if (state.mode === 'table' && app.brush) {
-      snapshot(true);
-      if (app.brush === 'paint') state.surface = fitSurface(state.surface, state.table);
-      else state.terrain = fitTerrain(state.terrain, state.table);
+      startStroke();
       app.drag = { kind: 'brush' };
       svg.setPointerCapture(e.pointerId);
       return stroke(toWorld(p.x, p.y));
@@ -319,7 +317,12 @@ export function init() {
   }, { passive: false });
   window.addEventListener('keydown', (e) => {
     if ((e.target as Element).matches('input,select')) return;
-    if (app.is3d) { if (e.key === 'Escape' && app.cabId != null) leaveCab(); return; } // 3D is for viewing only
+    if (app.is3d) {
+      // in 3D only the terrain brushes edit: Esc puts the brush away, undo and redo still work
+      if (e.key === 'Escape') { if (app.cabId != null) leaveCab(); if (app.brush) { setBrush(null); app.note = ''; render(); } }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); undo(); }
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
     const key = e.key.toLowerCase();
     if (state.mode === 'table') {

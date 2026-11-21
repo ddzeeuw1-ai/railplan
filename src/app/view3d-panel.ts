@@ -4,10 +4,11 @@ import { createView, type TrainView } from '../view3d.ts';
 import { app, sel, sims, switches } from './context.ts';
 import { colorOf, renderTrains } from './drive.ts';
 import { cancelDrag } from './input.ts';
-import { grownItems, setBrush } from './landscape.ts';
+import { grownItems, setBrush, syncBrush3d } from './landscape.ts';
 import { render } from './plan.ts';
 import { signalPose } from './signals.ts';
 import { clockText } from '../sky.ts';
+import type { WeatherKind } from '../weather.ts';
 import { $, saveUi, state, ui } from './state.ts';
 
 // 3D view: the same track at true height, with viaducts, piers and the trains.
@@ -51,7 +52,8 @@ export function update3d() {
 }
 export function show3d(on: boolean) {
   if (!on && app.cabId != null) leaveCab();
-  if (on) { cancelDrag(); setBrush(null); app.areaTool = null; sel.clear(); app.selConn = null; app.selScenery = null; app.selArea = null; app.selSignal = null; app.note = ''; }
+  if (!on && app.brush) setBrush(null);
+  if (on) { cancelDrag(); app.areaTool = null; sel.clear(); app.selConn = null; app.selScenery = null; app.selArea = null; app.selSignal = null; app.note = ''; }
   if (on && !app.v3) {
     document.body.dataset.view = '3d';
     app.v3 = createView(canvas3d);
@@ -59,8 +61,8 @@ export function show3d(on: boolean) {
   }
   app.is3d = on;
   document.body.dataset.view = on ? '3d' : '2d';
-  if (on) { app.v3!.resize(); app.v3!.setTime(ui.hour); update3d(); }
-  if (location.hash === '#debug') Object.assign(window, { modelspoor: { view: app.v3, tunnels: () => app.tun, state, trains: trainViews, setHour } });
+  if (on) { syncBrush3d(); app.v3!.resize(); app.v3!.setWeather((ui.weather ?? 'clear') as WeatherKind); app.v3!.setTime(ui.hour); update3d(); }
+  if (location.hash === '#debug') Object.assign(window, { modelspoor: { view: app.v3, tunnels: () => app.tun, state, trains: trainViews, setHour, setWeather } });
   render();
 }
 
@@ -80,9 +82,17 @@ function runClock(on: boolean) {
   else saveUi();
 }
 
+const weatherSel = $<HTMLSelectElement>('#weather');
+export function setWeather(k: WeatherKind) {
+  ui.weather = k; weatherSel.value = k; saveUi();
+  app.v3?.setWeather(k);
+}
+
 /** Wires up this part of the interface; called once at start-up. */
 export function init() {
   setHour(ui.hour ?? 14, false);
+  weatherSel.value = ui.weather ?? 'clear';
+  weatherSel.addEventListener('change', () => setWeather(weatherSel.value as WeatherKind));
   daySlider.addEventListener('input', () => setHour(Number(daySlider.value)));
   dayRun.addEventListener('click', () => runClock(clock == null));
   $('#cab-leave').addEventListener('click', leaveCab);
