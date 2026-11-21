@@ -1,0 +1,64 @@
+// Editor state shared between the modules: selection, history, the simulation and other things that change while you work.
+import { Station } from '../digital.ts';
+import { type Drawn } from '../draw.ts';
+import { analyse, type Analysis, type Placed, type WorldConn } from '../layout.ts';
+import { type AreaKind } from '../scenery.ts';
+import { type Network, type Switches, type Train } from '../sim.ts';
+import { type Pt } from '../table.ts';
+import { type Brush, clampTerrain, edgeLimit, fitTerrain, type Tunnels } from '../terrain.ts';
+import { type View3D } from '../view3d.ts';
+import { Drag } from './input.ts';
+import { render } from './plan.ts';
+import { save, state } from './state.ts';
+/** Editor state that several modules change. */
+export const app = {
+  // Selection, last addition and history
+  selConn: null as { piece: number; conn: string } | null,
+  lastReplace: null as { id: number; article: string; idx: number } | null,
+  last: null as { id: number; target: { x: number; y: number; heading: number }; via: string } | null,
+  note: '',
+  ana: analyse(state.pieces, state.table, state.holes, state.rules.clearance) as Analysis,
+  // Simulation
+  net: null as Network | null,
+  v3: null as View3D | null,
+  is3d: false,
+  /** The end of the selected run that is called A; it stays put while you drag B. */
+  aEnd: null as { id: number; conn: string } | null,
+  selSignal: null as number | null,
+  selScenery: null as number | null,
+  selArea: null as number | null,
+  /** An area or line being drawn, and the terrain brush. */
+  areaTool: null as { kind: AreaKind; pts: Pt[] } | null,
+  brush: null as Brush | 'paint' | null,
+  glass: false,
+  paintCode: 1,
+  tun: ({ pieces: new Set(), portals: [], length: 0 }) as Tunnels,
+  lastT: 0,
+  looping: false,
+  /** Last chosen curve direction, for a curve after a straight piece. */
+  turnLeft: true,
+  drag: null as Drag,
+  paletteKey: '',
+  // Preview while drawing and dragging
+  ghost: null as (Drawn & { swap?: Placed }) | null,
+  // Dragging a track piece from the list onto the table
+  carry: null as { article: string; x: number; y: number; cx: number; cy: number; active: boolean; rot: number; snap: { target: WorldConn; via: string } | null } | null,
+  skipClick: false,
+  sceneryBad: { track: new Set<number>(), outside: new Set<number>() },
+  skipAreaClick: false,
+  /** The train whose cab the 3D camera rides in, if any. */
+  cabId: null as number | null,
+  panelsBeforeCab: null as { left: boolean; right: boolean } | null,
+};
+
+export const sel = new Set<number>(); // selected track pieces
+export const one = () => (sel.size === 1 ? [...sel][0] : null);
+export const history: string[] = [];
+export const snapshot = (whole = false) => { history.push(JSON.stringify({ pieces: state.pieces, nextId: state.nextId, signals: state.signals, scenery: state.scenery, areas: state.areas, ...(whole ? { table: state.table, holes: state.holes, trains: state.trains, terrain: state.terrain, surface: state.surface } : {}) })); if (history.length > 200) history.shift(); };
+/** Keeps hills on the table: off the table and in holes there is no terrain, and it slopes down to the edges. */
+export const keepTerrainOnTable = () => { if (state.terrain) { state.terrain = fitTerrain(state.terrain, state.table); clampTerrain(state.terrain, edgeLimit(state.table, state.holes)); } };
+export const changed = () => { keepTerrainOnTable(); app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance); app.net = null; sims.clear(); save(); render(); };
+export const sims = new Map<number, { train: Train; key: string; waiting: boolean; held?: boolean }>();
+export const station = new Station();
+export const runningIds = new Set<number>();
+export const switches: Switches = {};

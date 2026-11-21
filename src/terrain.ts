@@ -1,12 +1,12 @@
-// Terrein: een hoogteraster over de tafel dat je vrij kunt boetseren. Waar het terrein ruim
-// boven het spoor uitkomt, rijdt de trein door een tunnel; anders wordt het spoor ingegraven.
+// Terrain: a height grid over the table that can be sculpted freely. Where the terrain rises well
+// above the track the train runs through a tunnel; otherwise the track is cut in.
 import { C_TRACK } from './c-track.ts';
 import { samplePath } from './render.ts';
 import type { Placed } from './layout.ts';
 import { bbox, distToSegment, pointInPolygon, type Hole, type Pt } from './table.ts';
 
 export interface Terrain { cell: number; x0: number; y0: number; cols: number; rows: number; h: number[] }
-export type Brush = 'op' | 'af' | 'glad';
+export type Brush = 'raise' | 'lower' | 'smooth';
 
 // ---- The table edge: terrain stays on the table and slopes down to its edges and holes ----
 /** Distance from a point to the nearest edge of the table or of a hole; negative when off the table or in a hole. */
@@ -94,7 +94,7 @@ export function makeTerrain(table: Pt[], cell = 50): Terrain {
 }
 export const isFlat = (t: Terrain | null) => !t || t.h.every((v) => v < 0.5);
 
-/** Hoogte op een willekeurig punt (bilineair tussen de rasterpunten); buiten het raster 0. */
+/** Height at any point (bilinear between grid points); 0 outside the grid. */
 export function heightAt(t: Terrain | null, x: number, y: number): number {
   if (!t) return 0;
   const gx = (x - t.x0) / t.cell, gy = (y - t.y0) / t.cell;
@@ -104,7 +104,7 @@ export function heightAt(t: Terrain | null, x: number, y: number): number {
   return at(i, j) * (1 - fx) * (1 - fy) + at(i + 1, j) * fx * (1 - fy) + at(i, j + 1) * (1 - fx) * fy + at(i + 1, j + 1) * fx * fy;
 }
 
-/** Past het raster aan als de tafel van maat is veranderd; de hoogtes blijven op hun plek. */
+/** Adapts the grid when the table has changed size; the heights stay where they were. */
 export function fitTerrain(t: Terrain | null, table: Pt[]): Terrain {
   const fresh = makeTerrain(table, t?.cell ?? 50);
   if (!t) return fresh;
@@ -114,29 +114,29 @@ export function fitTerrain(t: Terrain | null, table: Pt[]): Terrain {
   return fresh;
 }
 
-/** Eén kwaststreek: ophogen, afgraven of gladstrijken rond (x, y), met een zachte rand. */
+/** One brush stroke: raise, lower or smooth around (x, y), with a soft edge. */
 export function sculpt(t: Terrain, x: number, y: number, radius: number, amount: number, brush: Brush, limit?: (x: number, y: number) => number): void {
   const i0 = Math.max(0, Math.floor((x - radius - t.x0) / t.cell)), i1 = Math.min(t.cols - 1, Math.ceil((x + radius - t.x0) / t.cell));
   const j0 = Math.max(0, Math.floor((y - radius - t.y0) / t.cell)), j1 = Math.min(t.rows - 1, Math.ceil((y + radius - t.y0) / t.cell));
-  const before = brush === 'glad' ? t.h.slice() : t.h;
+  const before = brush === 'smooth' ? t.h.slice() : t.h;
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const d = Math.hypot(t.x0 + i * t.cell - x, t.y0 + j * t.cell - y) / radius;
     if (d >= 1) continue;
     const w = (1 + Math.cos(Math.PI * d)) / 2, k = j * t.cols + i;
-    if (brush === 'glad') {
+    if (brush === 'smooth') {
       let sum = 0, n = 0;
       for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1], [i, j]]) if (a >= 0 && b >= 0 && a < t.cols && b < t.rows) { sum += before[b * t.cols + a]; n++; }
       t.h[k] += (sum / n - t.h[k]) * w * Math.min(1, amount / 20);
-    } else t.h[k] = Math.max(0, Math.min(MAX_HEIGHT, t.h[k] + (brush === 'op' ? amount : -amount) * w));
+    } else t.h[k] = Math.max(0, Math.min(MAX_HEIGHT, t.h[k] + (brush === 'raise' ? amount : -amount) * w));
     if (limit) t.h[k] = Math.min(t.h[k], limit(t.x0 + i * t.cell, t.y0 + j * t.cell));
   }
 }
 
 export interface TrackSample { x: number; y: number; z: number; heading: number; piece: number; tunnel: boolean }
-/** Vrije hoogte boven het spoor die een tunnel minstens nodig heeft. */
+/** Minimum cover above the track for it to count as a tunnel. */
 export const TUNNEL_COVER = 60;
 
-/** Punten langs al het spoor, met of ze onder het terrein door gaan. */
+/** Points along all track, with whether they pass under the terrain. */
 export function trackSamples(pieces: Placed[], t: Terrain | null, step = 20): TrackSample[] {
   const out: TrackSample[] = [];
   for (const p of pieces) {
@@ -181,7 +181,7 @@ const portalAt = (out: TrackSample, inn: TrackSample): Portal => ({
   x: (out.x + inn.x) / 2, y: (out.y + inn.y) / 2, z: (out.z + inn.z) / 2, heading: out.heading,
   inward: (Math.atan2(inn.y - out.y, inn.x - out.x) * 180) / Math.PI,
 });
-/** Tunnels: welke stukken (deels) onder het terrein liggen, waar de tunnelmonden staan en de totale lengte. */
+/** Tunnels: which pieces lie (partly) under the terrain, where the mouths are and the total length. */
 export function tunnels(pieces: Placed[], t: Terrain | null, step = 20): Tunnels {
   const out: Tunnels = { pieces: new Set(), portals: [], length: 0 };
   if (isFlat(t)) return out;
@@ -191,7 +191,7 @@ export function tunnels(pieces: Placed[], t: Terrain | null, step = 20): Tunnels
     const prev = samples[i - 1];
     if (prev && prev.piece === s.piece && prev.tunnel !== s.tunnel && Math.hypot(prev.x - s.x, prev.y - s.y) < step * 1.6) out.portals.push(s.tunnel ? portalAt(prev, s) : portalAt(s, prev));
   });
-  // een tunnel die precies op een naad begint: het eerste punt van een stuk is binnen, het aansluitende stuk is buiten
+  // a tunnel starting exactly at a joint: the first point of a piece is inside, the joining piece is outside
   const ends = samples.filter((s, i) => s.tunnel && (samples[i - 1]?.piece !== s.piece || samples[i + 1]?.piece !== s.piece));
   for (const e of ends) {
     const outside = samples.find((q) => q.piece !== e.piece && !q.tunnel && Math.hypot(q.x - e.x, q.y - e.y) < step * 1.2);
@@ -202,8 +202,8 @@ export function tunnels(pieces: Placed[], t: Terrain | null, step = 20): Tunnels
 }
 
 /**
- * Hoogte van het terrein zoals het getoond wordt: naast open spoor is het afgegraven tot
- * spoorhoogte, zodat de trein vrij ligt; boven een tunnel blijft het staan.
+ * Terrain height as shown: beside open track it is cut down to track level so the train runs
+ * clear; above a tunnel it stays.
  */
 export function shownHeight(t: Terrain, x: number, y: number, samples: TrackSample[], reach = 62): number {
   const h0 = heightAt(t, x, y);

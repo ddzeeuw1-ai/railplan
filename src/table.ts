@@ -1,4 +1,4 @@
-// Tafelvorm als polygoon. Eenheden: millimeters, zelfde assen als de meetkundekern.
+// Table shape as a polygon. Units: millimetres, same axes as the geometry core.
 export type Pt = { x: number; y: number };
 
 export const signedArea = (poly: Pt[]) =>
@@ -20,8 +20,8 @@ export const bbox = (poly: Pt[]) => {
 export const snap = (v: number, step: number) => (step > 0 ? Math.round(v / step) * step : v);
 
 /**
- * Geeft zijde i een nieuwe lengte. Alle hoekpunten die in de richting van de zijde
- * op of voorbij het eindpunt liggen schuiven mee, zodat haakse vormen haaks blijven.
+ * Gives side i a new length. All corners at or beyond its end, in the side's direction,
+ * move with it, so right-angled shapes stay right-angled.
  */
 export function resizeEdge(poly: Pt[], i: number, newLength: number): Pt[] {
   const a = poly[i], b = poly[(i + 1) % poly.length];
@@ -37,7 +37,7 @@ const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) *
 const properlyIntersect = (a: Pt, b: Pt, c: Pt, d: Pt) =>
   cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0;
 
-/** Waar als geen twee zijden elkaar kruisen. */
+/** True if no two sides cross. */
 export function isSimple(poly: Pt[]): boolean {
   const n = poly.length;
   for (let i = 0; i < n; i++)
@@ -47,7 +47,7 @@ export function isSimple(poly: Pt[]): boolean {
 }
 
 export const presets = {
-  rechthoek: (w: number, h: number): Pt[] => [
+  rect: (w: number, h: number): Pt[] => [
     { x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h },
   ],
   l: (w: number, h: number): Pt[] => [
@@ -59,7 +59,7 @@ export const presets = {
   ],
 };
 
-/** Gat in de tafel (om in te staan). x en y zijn het midden. */
+/** A hole in the table (to stand in). x and y are its centre. */
 export type Hole =
   | { id: number; kind: 'rect'; x: number; y: number; w: number; h: number }
   | { id: number; kind: 'circle'; x: number; y: number; r: number };
@@ -80,7 +80,7 @@ export function distToSegment(p: Pt, a: Pt, b: Pt): number {
   return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }
 
-/** Waar als punt p op de tafel ligt, minstens `margin` van elke rand en elk gat. */
+/** True if point p is on the table, at least `margin` from every edge and hole. */
 export function clearOf(p: Pt, table: Pt[], holes: Hole[], margin: number): boolean {
   if (!pointInPolygon(p, table)) return false;
   for (let i = 0; i < table.length; i++) if (distToSegment(p, table[i], table[(i + 1) % table.length]) < margin) return false;

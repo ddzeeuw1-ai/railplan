@@ -1,4 +1,4 @@
-// Simulatie: het baannetwerk en een trein die erover rijdt.
+// Simulation: the track network and a train running over it.
 import { C_TRACK } from './c-track.ts';
 import { advance, type Pose, type Route } from './geometry.ts';
 import { mates, worldConnectors, type Placed } from './layout.ts';
@@ -6,12 +6,12 @@ import { mates, worldConnectors, type Placed } from './layout.ts';
 export interface NetRoute { piece: number; from: string; to: string; length: number; placed: Placed; route: Route }
 export interface Network {
   routes: NetRoute[];
-  /** "stuk:aansluitpunt" -> routes die daar beginnen of eindigen */
+  /** "piece:connector" -> routes that start or end there */
   byConn: Map<string, number[]>;
-  /** "stuk:aansluitpunt" -> het aansluitpunt van het buurstuk */
+  /** "piece:connector" -> the neighbouring piece's connector */
   mate: Map<string, string>;
 }
-/** Wisselstand per railstuk: index in de routes die vanaf het binnenkomende uiteinde mogelijk zijn. */
+/** Turnout setting per piece: index into the routes possible from the entry end. */
 export type Switches = Record<number, number>;
 
 export function buildNetwork(pieces: Placed[]): Network {
@@ -35,7 +35,7 @@ export function buildNetwork(pieces: Placed[]): Network {
   return { routes, byConn, mate };
 }
 
-/** Wereldpositie op afstand s vanaf het begin van een route (rijrichting van begin naar eind). */
+/** World pose at distance s from the start of a route (travelling from start to end). */
 export function poseAt(nr: NetRoute, s: number): Pose {
   let p = nr.route.start, left = Math.max(0, Math.min(nr.length, s));
   for (const seg of nr.route.segments) {
@@ -50,7 +50,7 @@ export function poseAt(nr: NetRoute, s: number): Pose {
   return { x: nr.placed.x + c * p.x - sn * p.y, y: nr.placed.y + sn * p.x + c * p.y, heading: (p.heading + nr.placed.rot) % 360 };
 }
 
-/** Hoogte boven de tafel op afstand s langs een route (lineair tussen de aansluitpunten). */
+/** Height above the table at distance s along a route (linear between the connectors). */
 export function zAt(nr: NetRoute, s: number): number {
   const z = nr.placed.z;
   if (!z) return 0;
@@ -60,7 +60,7 @@ export function zAt(nr: NetRoute, s: number): number {
 
 export interface Head { route: number; s: number; forward: boolean }
 
-/** Verplaatst een punt over het netwerk; `blocked` als het spoor ophoudt. */
+/** Moves a point over the network; `blocked` if the track runs out. */
 export function advanceHead(net: Network, head: Head, ds: number, switches: Switches): { head: Head; blocked: boolean } {
   let h = { ...head }, remaining = ds;
   for (let guard = 0; guard < 1000; guard++) {
@@ -99,7 +99,7 @@ export function createTrain(net: Network, route = 0, vehicles: Vehicle[] = VEHIC
   return { head, trail: [trailPt(net, head, 0)], reversals: 0, vehicles, length: lengthOf(vehicles) };
 }
 
-/** Rijdt de trein ds millimeter verder; aan het eind van het spoor keert hij om. */
+/** Moves the train ds millimetres on; at the end of the track it reverses. */
 export function stepTrain(net: Network, train: Train, ds: number, switches: Switches): void {
   let left = ds;
   while (left > 1e-9) {
@@ -117,7 +117,7 @@ export function stepTrain(net: Network, train: Train, ds: number, switches: Swit
   if (i) train.trail.splice(0, i);
 }
 
-/** Keert de trein om: de staart wordt de kop. */
+/** Reverses the train: the tail becomes the head. */
 export function reverse(train: Train): void {
   const end = train.trail[train.trail.length - 1].cum;
   const body = train.trail.filter((p) => p.cum >= end - train.length).reverse();
@@ -136,26 +136,26 @@ function pointBehind(train: Train, d: number) {
   return { x: t[0].x, y: t[0].y, z: t[0].z };
 }
 
-/** Midden, hoek en lengte van elk voertuig, voor de tekening. */
+/** Centre, angle and length of every vehicle, for drawing. */
 export function vehiclePoses(train: Train) {
   let front = 0;
   return train.vehicles.map((v) => {
-    // Een voertuig rust op twee draaipunten (assen of draaistellen), elk op 15% van het eind.
-    // Daardoor steken in een bocht de uiteinden naar buiten en het midden naar binnen, zoals in het echt.
+    // A vehicle rests on two pivots (axles or bogies), each 15% from its end.
+    // On a curve the ends therefore stick out and the middle cuts in, as in reality.
     const a = pointBehind(train, front + 0.15 * v.len), b = pointBehind(train, front + 0.85 * v.len);
     front += v.len + GAP;
     const run = Math.hypot(a.x - b.x, a.y - b.y) || 1;
     return {
       x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2,
       angle: (Math.atan2(a.y - b.y, a.x - b.x) * 180) / Math.PI,
-      /** Helling van het voertuig (graden, positief = voorkant hoger). */
+      /** Pitch of the vehicle (degrees, positive = front higher). */
       pitch: (Math.atan2(a.z - b.z, run) * 180) / Math.PI,
       len: v.len, loc: v.loc, model: v.model,
     };
   });
 }
 
-/** Punten langs de hele trein, om de `spacing` millimeter. */
+/** Points along the whole train, every `spacing` millimetres. */
 export function bodyPoints(train: Train, spacing = 30): { x: number; y: number; z: number }[] {
   const out = [];
   for (let d = 0; d <= train.length; d += spacing) out.push(pointBehind(train, d));
@@ -163,21 +163,21 @@ export function bodyPoints(train: Train, spacing = 30): { x: number; y: number; 
   return out;
 }
 
-/** Waar als er binnen `lookahead` mm voor de kop van de trein een andere trein staat. */
+/** True if another train stands within `lookahead` mm ahead of this train's head. */
 export function blockedBy(net: Network, train: Train, others: { x: number; y: number; z?: number }[], switches: Switches, lookahead = 140): boolean {
   if (!others.length) return false;
   for (let d = 35; d <= lookahead; d += 35) {
     const h = advanceHead(net, train.head, d, switches).head;
     const r = net.routes[h.route], p = poseAt(r, h.s), z = zAt(r, h.s);
-    // een trein op een brug erboven of eronder staat niet in de weg
+    // a train on a bridge above or below is not in the way
     if (others.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < 36 && Math.abs((o.z ?? z) - z) < 40)) return true;
   }
   return false;
 }
 
 /**
- * Geeft een trein een nieuwe samenstelling zonder hem te verplaatsen: de kop blijft waar hij
- * is, en het spoor achter de trein wordt zo nodig verder terug opgezocht voor extra wagens.
+ * Gives a train a new formation without moving it: the head stays where it is, and the track
+ * behind the train is followed further back if extra wagons need room.
  */
 export function recompose(net: Network, train: Train, vehicles: Vehicle[], switches: Switches): void {
   train.vehicles = vehicles;

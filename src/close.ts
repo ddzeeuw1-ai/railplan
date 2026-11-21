@@ -1,9 +1,9 @@
-// Sluithulp: zoekt een korte reeks railstukken die twee open uiteinden verbindt.
+// Closing aid: finds a short run of track pieces that joins two open ends.
 import { C_TRACK } from './c-track.ts';
 import { analyse, attach, exitOf, mates, worldConnectors, TOLERANCE, type Placed, type WorldConn } from './layout.ts';
 import type { Hole, Pt } from './table.ts';
 
-/** Een railstuk in een bepaalde stand, als verplaatsing van de rijpositie. */
+/** A track piece in a given orientation, as a move of the running position. */
 export interface Move { article: string; via: string; dx: number; dy: number; dh: number; len: number }
 type Pose = { x: number; y: number; heading: number };
 
@@ -11,7 +11,7 @@ export function movesFor(articles: string[]): Move[] {
   const out: Move[] = [];
   for (const article of articles) {
     const piece = C_TRACK[article];
-    const vias = piece.category === 'bocht' ? ['a', 'b'] : ['a'];
+    const vias = piece.category === 'curve' ? ['a', 'b'] : ['a'];
     for (const via of vias) {
       const p = attach({ x: 0, y: 0, heading: 0 }, article, via, 0);
       const exit = worldConnectors(p).find((c) => c.conn === exitOf(article, via))!;
@@ -21,7 +21,7 @@ export function movesFor(articles: string[]): Move[] {
   return out;
 }
 export const CLOSING_ARTICLES = Object.values(C_TRACK)
-  .filter((p) => p.category === 'recht' || (p.category === 'bocht' && p.article !== '24912'))
+  .filter((p) => p.category === 'straight' || (p.category === 'curve' && p.article !== '24912'))
   .map((p) => p.article);
 
 export const step = (p: Pose, m: Move): Pose => {
@@ -38,7 +38,7 @@ function reach(start: Pose, moves: Move[], depth: number, target: Pt, maxStep: n
     if (seq.length === depth) return;
     for (let i = 0; i < moves.length; i++) {
       const q = step(p, moves[i]);
-      // te ver weg om met de resterende stukken nog bij het doel te komen
+      // too far away to reach the target with the pieces that are left
       if (Math.hypot(q.x - target.x, q.y - target.y) > (depth - seq.length - 1 + other) * maxStep + 5) continue;
       walk(q, [...seq, i]);
     }
@@ -49,7 +49,7 @@ function reach(start: Pose, moves: Move[], depth: number, target: Pt, maxStep: n
 
 export interface RawClosure { fromA: Move[]; fromB: Move[]; error: number; count: number }
 
-/** Reeksen (vanaf A en vanaf B gebouwd) die de twee open uiteinden op elkaar laten aansluiten. */
+/** Runs (built from A and from B) that make the two open ends meet. */
 export function findClosures(a: Pose, b: Pose, moves: Move[], depth = 3, limit = 12): RawClosure[] {
   const maxStep = Math.max(...moves.map((m) => Math.hypot(m.dx, m.dy)));
   const fa = reach(a, moves, depth, b, maxStep, depth);
@@ -71,7 +71,7 @@ export function findClosures(a: Pose, b: Pose, moves: Move[], depth = 3, limit =
   return [...best.values()].sort((p, q) => p.count - q.count || p.error - q.error).slice(0, limit);
 }
 
-/** Bouwt de stukken van een sluiting; ids lopen op vanaf `id0`. */
+/** Builds the pieces of a closure; ids count up from `id0`. */
 export function buildClosure(a: Pose, b: Pose, c: RawClosure, id0: number): Placed[] {
   const out: Placed[] = [];
   for (const [start, seq] of [[a, c.fromA], [b, c.fromB]] as const) {
@@ -84,8 +84,8 @@ export function buildClosure(a: Pose, b: Pose, c: RawClosure, id0: number): Plac
 export interface Suggestion { removed: number; added: string[]; error: number; pieces: Placed[] }
 
 /**
- * Voorstellen om de baan te sluiten vanaf het gekozen open uiteinde naar het dichtstbijzijnde
- * andere open uiteinde. Probeert ook varianten waarin de laatste 1 of 2 stukken vervallen.
+ * Proposals to close the track from the chosen open end to the nearest other open end.
+ * Also tries variants in which the last 1 or 2 pieces are dropped.
  */
 export function suggestClosures(
   pieces: Placed[], sel: { piece: number; conn: string }, table: Pt[], holes: Hole[],
@@ -115,7 +115,7 @@ export function suggestClosures(
       if (extra.some((p) => after.collisions.has(p.id) || after.outside.has(p.id))) continue;
       out.push({ removed, added: extra.map((p) => p.article), error: raw.error, pieces: all });
     }
-    // volgende variant: het stuk aan dit uiteinde laten vervallen
+    // next variant: drop the piece at this end
     const owner = current.find((p) => p.id === end!.piece)!;
     const mine: WorldConn[] = worldConnectors(owner);
     if (mine.length !== 2) break;

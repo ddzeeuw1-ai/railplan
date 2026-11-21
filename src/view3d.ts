@@ -1,6 +1,6 @@
-// 3D-weergave van tafel, spoor, viaducten en treinen met three.js.
-// Wereld in mm: x naar rechts, y naar achter, z omhoog. In three.js is y omhoog,
-// dus een punt (x, y, z) wordt (x, z, -y).
+// 3D view of the table, track, viaducts and trains with three.js.
+// World in mm: x to the right, y to the back, z up. In three.js y is up,
+// so a point (x, y, z) becomes (x, z, -y).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { C_TRACK, RENDER } from './c-track.ts';
@@ -16,7 +16,7 @@ import type { Placed } from './layout.ts';
 import { samplePath } from './render.ts';
 import type { Hole, Pt } from './table.ts';
 
-/** Doorsnede van C-rails (geschat): bedding, bielzen en spoorstaven, hoogtes boven de onderkant. */
+/** Cross-section of C track (estimated): roadbed, sleepers and rails, heights above the base. */
 export const PROFILE = {
   beddingBottom: RENDER.beddingWidth, beddingTop: 32, beddingHeight: 6,
   sleeper: { length: 29, width: 2.6, height: 0.9, pitch: 7.4 },
@@ -43,7 +43,7 @@ const COL = {
 
 interface Sample { x: number; y: number; z: number; h: number }
 
-/** Monsters langs elke route van een geplaatst stuk, met hoogte lineair tussen de aansluitpunten. */
+/** Samples along every route of a placed piece, with height linear between the connectors. */
 function routeSamples(p: Placed): Sample[][] {
   const piece = C_TRACK[p.article];
   const r = (p.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
@@ -61,8 +61,8 @@ function routeSamples(p: Placed): Sample[][] {
 }
 
 /**
- * Trekt een open doorsnede (dwars, hoogte) langs een reeks monsters en voegt de driehoeken toe aan `out`.
- * Dwars is positief naar links van de rijrichting.
+ * Sweeps an open cross-section (across, height) along a run of samples and adds the triangles to `out`.
+ * Across is positive to the left of the direction of travel.
  */
 function sweep(out: number[], pts: Sample[], profile: [number, number][], dz = 0) {
   const at = (q: Sample, [lat, up]: [number, number]) => {
@@ -76,7 +76,7 @@ function sweep(out: number[], pts: Sample[], profile: [number, number][], dz = 0
       out.push(...a, ...c, ...b, ...b, ...c, ...d);
     }
 }
-/** Dekseltjes op de uiteinden van een doorsnede, zodat losse einden dicht zijn. */
+/** Caps on the ends of a cross-section, so loose ends are closed. */
 function cap(out: number[], q: Sample, profile: [number, number][], flip: boolean, dz = 0) {
   const at = ([lat, up]: [number, number]) => [q.x - lat * Math.sin(q.h), q.z + up + dz, -(q.y + lat * Math.cos(q.h))];
   const base = at([0, profile[0][1]]);
@@ -151,7 +151,7 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
         sweep(decks, pts, deckProf);
         cap(decks, pts[0], deckProf, false); cap(decks, pts[pts.length - 1], deckProf, true);
       }
-      // bielzen; bij wissels lopen ze van de eerste route door onder de andere
+      // sleepers; on turnouts they run on from the first route under the others
       const every = Math.max(1, Math.round(SL.pitch / 4));
       for (let i = 1; i < pts.length; i += every) {
         const q = pts[i];
@@ -376,8 +376,8 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   const paint = new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.8 });
   for (const a of l.areas ?? []) {
     const def = AREAS[a.kind], pts = outlineOf(a);
-    if (a.kind === 'meer' && pts.length > 2) { const m = new THREE.Mesh(flatShape(new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, p.y))), 0.8), wet); m.receiveShadow = true; g.add(m); }
-    if (a.kind === 'rivier' && pts.length > 1) {
+    if (a.kind === 'lake' && pts.length > 2) { const m = new THREE.Mesh(flatShape(new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, p.y))), 0.8), wet); m.receiveShadow = true; g.add(m); }
+    if (a.kind === 'river' && pts.length > 1) {
       const half = (a.width ?? def.width) / 2;
       const m = new THREE.Mesh(ribbon(pts.map((p) => ({ ...p, z: 0 })), half, 0.8), wet); m.receiveShadow = true; g.add(m);
       for (const q of [pts[0], pts[pts.length - 1]]) { const dot = new THREE.Shape(); dot.absarc(q.x, q.y, half, 0, Math.PI * 2, false); g.add(new THREE.Mesh(flatShape(dot, 0.75), wet)); }
@@ -396,7 +396,7 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   const steel = new THREE.MeshStandardMaterial({ color: 0x4a5258, roughness: 0.6, metalness: 0.3 });
   const barriers: Barrier[] = [];
   for (const c of crossings(l.areas ?? [], l.pieces)) {
-    if (c.kind === 'overweg') { const x = levelCrossing(c, gr); g.add(x.group); barriers.push(...x.barriers); continue; }
+    if (c.kind === 'level') { const x = levelCrossing(c, gr); g.add(x.group); barriers.push(...x.barriers); continue; }
     const h = (c.heading * Math.PI) / 180;
     for (const side of [-1, 1]) {
       const beam = new THREE.Mesh(new THREE.BoxGeometry(c.span + 20, 14, 3), steel);
@@ -506,7 +506,7 @@ function nearestEdge(table: Pt[], holes: Hole[], x: number, y: number): Pt {
   return best;
 }
 
-/** Decor: bomen als stam met kruin, gebouwen als blok met zadeldak; alles staat op de grond. */
+/** Scenery: trees as a trunk with a crown, buildings as a block with a gable roof; all standing on the ground. */
 function buildScenery(items: SceneryItem[], ground: (x: number, y: number) => number): THREE.Group {
   const g = new THREE.Group();
   const trunk = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 1 }), roofMat = new THREE.MeshStandardMaterial({ color: 0x5a3a32, roughness: 0.9 });
@@ -515,23 +515,23 @@ function buildScenery(items: SceneryItem[], ground: (x: number, y: number) => nu
     if (!k) continue;
     const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(k.colour), roughness: 1 });
     const one = new THREE.Group();
-    if (k.group === 'perron') {
+    if (k.group === 'platform') {
       const w = widthOf(it), grey = new THREE.MeshStandardMaterial({ color: new THREE.Color(k.colour), roughness: 0.9 });
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, k.id === 'perroneind' ? 6 : 12, k.d), grey);
-      slab.position.y = k.id === 'perroneind' ? 3 : 6;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, k.id === 'platform-end' ? 6 : 12, k.d), grey);
+      slab.position.y = k.id === 'platform-end' ? 3 : 6;
       one.add(slab);
-      if (k.id === 'perronkap') {
+      if (k.id === 'platform-canopy') {
         for (const sx of [-w / 2 + 14, w / 2 - 14]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 58, 8), trunk); post.position.set(sx, 12 + 29, 0); one.add(post); }
         const cap = new THREE.Mesh(new THREE.BoxGeometry(w, 3, k.d + 10), roofMat);
         cap.position.y = 72;
         one.add(cap);
       }
-    } else if (k.shape === 'rond') {
-      const stem = k.height * (k.id === 'struik' ? 0 : 0.3), r = k.w / 2;
+    } else if (k.shape === 'round') {
+      const stem = k.height * (k.id === 'shrub' ? 0 : 0.3), r = k.w / 2;
       if (stem) { const t = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.12, r * 0.16, stem, 8), trunk); t.position.y = stem / 2; one.add(t); }
-      const crown = k.id === 'naaldboom' ? new THREE.Mesh(new THREE.ConeGeometry(r, k.height - stem, 12), mat) : new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), mat);
-      crown.position.y = k.id === 'naaldboom' ? stem + (k.height - stem) / 2 : stem + (k.height - stem) / 2;
-      if (k.id !== 'naaldboom') crown.scale.y = (k.height - stem) / (2 * r);
+      const crown = k.id === 'conifer' ? new THREE.Mesh(new THREE.ConeGeometry(r, k.height - stem, 12), mat) : new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), mat);
+      crown.position.y = k.id === 'conifer' ? stem + (k.height - stem) / 2 : stem + (k.height - stem) / 2;
+      if (k.id !== 'conifer') crown.scale.y = (k.height - stem) / (2 * r);
       one.add(crown);
     } else {
       const wall = k.height * 0.62, rise = k.height - wall;
@@ -551,7 +551,7 @@ function buildScenery(items: SceneryItem[], ground: (x: number, y: number) => nu
   return g;
 }
 
-/** Lichtseinen: een mast met een kastje en een lamp die rood of groen brandt. */
+/** Colour-light signals: a mast with a head and a lamp that shows red or green. */
 function buildSignals(signals: Signal3D[]): THREE.Group {
   const g = new THREE.Group();
   const dark = new THREE.MeshStandardMaterial({ color: 0x22272b, roughness: 0.7 });
@@ -580,7 +580,7 @@ export interface View3D {
   resize(): void;
 }
 
-/** Maakt de 3D-weergave in `canvas`; geeft null als WebGL niet beschikbaar is. */
+/** Creates the 3D view in `canvas`; returns null if WebGL is not available. */
 export function createView(canvas: HTMLCanvasElement): View3D | null {
   let renderer: THREE.WebGLRenderer;
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }); }
@@ -688,7 +688,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       if (!placedOnce) { placedOnce = true; view.resetView(); } else draw();
     },
     setTrains(trains) {
-      // voertuigen hergebruiken: alleen bijmaken wat ontbreekt
+      // reuse vehicles: only build what is missing
       const all = trains.flatMap((t) => t.vehicles.map((v) => ({ ...v, color: t.color })));
       while (trainGroup.children.length < all.length) trainGroup.add(new THREE.Group());
       trainGroup.children.forEach((g, i) => {
@@ -737,7 +737,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
     },
     resetView() {
       const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-      // afstand waarop de hele tafel in beeld past, schuin van voren onder 38°
+      // distance at which the whole table fits in view, from the front at 38°
       const fovV = (camera.fov * Math.PI) / 360, fovH = Math.atan(Math.tan(fovV) * camera.aspect);
       const dist = Math.max(400, 1.1 * Math.max(size.x / 2 / Math.tan(fovH), size.z / Math.tan(fovV)));
       const tilt = (38 * Math.PI) / 180;

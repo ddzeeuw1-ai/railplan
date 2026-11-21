@@ -1,4 +1,4 @@
-// Tekenen en slepen: spoor trekken vanaf een open uiteinde, en een los stuk laten vastklikken.
+// Drawing and dragging: pulling track from an open end, and snapping a loose piece into place.
 import { C_TRACK } from './c-track.ts';
 import { CLOSING_ARTICLES, buildClosure, findClosures, movesFor, step, type Move } from './close.ts';
 import { analyse, attach, replacements, worldConnectors, type Placed, type WorldConn } from './layout.ts';
@@ -6,18 +6,18 @@ import type { Hole, Pt } from './table.ts';
 
 type Pose = { x: number; y: number; heading: number };
 
-/** Bochten van dezelfde straal, van groot naar klein (30°, 15°, 7,5°). */
+/** Curves of the same radius, from large to small (30°, 15°, 7.5°). */
 export const CURVE_FAMILY: Record<string, string[]> = {
   '24130': ['24130', '24115', '24107'], '24230': ['24230', '24215', '24207'], '24330': ['24330', '24315'],
   '24430': ['24430'], '24530': ['24530'],
 };
-/** De 30°-bocht van de straal waar dit artikel bij hoort; R1 als het geen bocht is. */
+/** The 30° curve of this article's radius; R1 if it is not a curve. */
 export function familyOf(article: string | undefined): string {
   for (const [base, list] of Object.entries(CURVE_FAMILY)) if (article && list.includes(article)) return base;
   return '24130';
 }
 
-const STRAIGHT_MOVES = movesFor(Object.values(C_TRACK).filter((p) => p.category === 'recht').map((p) => p.article))
+const STRAIGHT_MOVES = movesFor(Object.values(C_TRACK).filter((p) => p.category === 'straight').map((p) => p.article))
   .sort((a, b) => b.len - a.len);
 const CLOSE_MOVES = movesFor(CLOSING_ARTICLES);
 const offTo = (p: Pose, t: Pt) => {
@@ -26,21 +26,21 @@ const offTo = (p: Pose, t: Pt) => {
 };
 
 /**
- * Stuurt vanaf `start` naar het punt `target`: rechtdoor als de neus goed staat, anders
- * bijdraaien met bochten van de gekozen straal. Stopt vlak bij het doel.
+ * Steers from `start` towards the point `target`: straight on if the heading is right, otherwise
+ * turning with curves of the chosen radius. Stops close to the target.
  */
-/** Hoeveel er van elk artikel nog over is; null betekent: alles mag. */
+/** How many of each article are left; null means anything goes. */
 export type Left = Record<string, number> | null;
 
 export function greedyPath(start: Pose, target: Pt, curve = '24130', coarse = false, left: Left = null): Move[] {
   const used = new Map<string, number>();
   const free = (m: Move) => !left || (left[m.article] ?? 0) - (used.get(m.article) ?? 0) > 0;
-  // coarse: alleen bochten van 30°, zodat het vervolg makkelijk precies te sluiten is
-  const family = CURVE_FAMILY[familyOf(curve)].slice(0, coarse ? 1 : 3).map((a) => movesFor([a])); // per hoek: [links, rechts]
+  // coarse: only 30° curves, so what follows is easy to close exactly
+  const family = CURVE_FAMILY[familyOf(curve)].slice(0, coarse ? 1 : 3).map((a) => movesFor([a])); // per angle: [left, right]
   const radius = C_TRACK[familyOf(curve)].routes[0].length / (Math.PI / 6);
   const out: Move[] = [];
   let pose = start, sameWay = 0, lastTurn = 0, turned = 0;
-  // afstand tot het doel na elk stuk; het pad eindigt waar het er het dichtst bij was
+  // distance to the target after each piece; the path ends where it came closest
   const reach: number[] = [];
   const d0 = Math.hypot(target.x - start.x, target.y - start.y);
   for (let i = 0; i < 60; i++) {
@@ -50,12 +50,12 @@ export function greedyPath(start: Pose, target: Pt, curve = '24130', coarse = fa
     let move: Move | undefined, forced = false;
     if (abs <= (coarse ? 15 : 4)) move = STRAIGHT_MOVES.find((m) => m.len <= d + 20 && free(m));
     else {
-      // ligt het doel binnen de draaicirkel, dan eerst een stukje rechtdoor om ruimte te maken
+      // if the target lies inside the turning circle, first go straight a little to make room
       const h = ((pose.heading + (off > 0 ? 90 : -90)) * Math.PI) / 180;
       const centre = { x: pose.x + radius * Math.cos(h), y: pose.y + radius * Math.sin(h) };
       if (Math.hypot(target.x - centre.x, target.y - centre.y) < radius - 25 && abs < 100) { move = STRAIGHT_MOVES.find((m) => m.len <= 190 && free(m)); forced = true; }
       else {
-        // de bocht waarvan de hoek het best past, uit wat er (nog) is
+        // the curve whose angle fits best, from what is (still) available
         const usable = family.filter((f) => free(f[0]));
         const ang = (f: Move[]) => Math.min(f[0].dh, 360 - f[0].dh);
         const best = usable.sort((p, q) => Math.abs(ang(p) - Math.min(abs, 30)) - Math.abs(ang(q) - Math.min(abs, 30)))[0];
@@ -65,27 +65,27 @@ export function greedyPath(start: Pose, target: Pt, curve = '24130', coarse = fa
     if (!move) break;
     const next = step(pose, move);
     if (move.dh === 0 && !forced && Math.hypot(target.x - next.x, target.y - next.y) > d) break;
-    // niet eindeloos rondjes draaien om een doel dat binnen de bocht ligt
+    // do not keep circling a target that lies inside the curve
     const way = move.dh === 0 ? 0 : move.via === 'a' ? 1 : -1;
     sameWay = way !== 0 && way === lastTurn ? sameWay + 1 : way !== 0 ? 1 : sameWay;
     if (way !== 0) lastTurn = way;
     if (sameWay > 12) break;
-    // meer dan een halve draai is geen route meer maar een lus om een doel dat niet te halen is
+    // more than half a turn is no longer a route but a loop around a target that cannot be reached
     turned += way * Math.min(move.dh, 360 - move.dh);
     if (Math.abs(turned) > 270) break;
     out.push(move);
-    // ver doordraaien telt als omweg: 1,2 mm per graad boven de 120°
+    // turning far counts as a detour: 1.2 mm per degree beyond 120°
     reach.push(Math.hypot(target.x - next.x, target.y - next.y) + Math.max(0, Math.abs(turned) - 120) * 1.2);
     used.set(move.article, (used.get(move.article) ?? 0) + 1);
     pose = next;
   }
-  // ligt het doel binnen de draaicirkel, dan cirkelt de bocht eromheen: knip af op het dichtste punt
+  // if the target lies inside the turning circle the curve circles it: cut at the closest point
   let best = -1, bd = d0;
   reach.forEach((r, i) => { if (r < bd - 1) { bd = r; best = i; } });
   const path = out.slice(0, best + 1);
   const off0 = offTo(start, target);
   if (d0 >= 45 && Math.abs(off0) > 15 && path.every((m) => m.dh === 0)) {
-    // niet te halen met deze straal: één bocht die kant op, zodat het spoor de cursor toch volgt
+    // out of reach with this radius: one curve that way, so the track still follows the cursor
     const first = family.find((f) => !left || (left[f[0].article] ?? 0) > 0);
     return first ? [first[off0 > 0 ? 0 : 1]] : [];
   }
@@ -102,8 +102,8 @@ const build = (start: Pose, moves: Move[], id0: number): Placed[] => {
 export interface Drawn { pieces: Placed[]; connected: boolean; clean: boolean }
 
 /**
- * Spoor vanaf het open uiteinde `from` naar de cursor. Hangt de cursor boven een ander open
- * uiteinde (`to`), dan wordt een reeks gezocht die daar precies op aansluit.
+ * Track from the open end `from` to the cursor. If the cursor hovers over another open end
+ * (`to`), a run is searched for that joins it exactly.
  */
 export function drawPath(
   pieces: Placed[], from: WorldConn, cursor: Pt, to: WorldConn | null,
@@ -123,8 +123,8 @@ export function drawPath(
     const extra = build(from, greedyPath(from, cursor, curve, false, left), id0);
     return { pieces: extra, connected: false, clean: check(extra) };
   }
-  // Eerst naar een punt recht voor het doel sturen, dan het laatste stuk precies sluiten.
-  // Er worden meerdere aanlopen geprobeerd: direct, en met eerst een recht stuk.
+  // First steer to a point straight in front of the target, then close the last bit exactly.
+  // Several approaches are tried: direct, and with a straight piece first.
   const h = (to.heading * Math.PI) / 180;
   const aim = { x: to.x + 260 * Math.cos(h), y: to.y + 260 * Math.sin(h) };
   const base = familyOf(curve);
@@ -144,7 +144,7 @@ export function drawPath(
     }
     return null;
   };
-  // korte gaten en scheve hoeken: alle rechte stukken en bochten proberen
+  // short gaps and odd angles: try every straight and curve
   const direct = attempt([], all);
   if (direct) return direct;
   for (const lead of leads)
@@ -164,9 +164,9 @@ export function drawPath(
 export interface Snapped { placed: Placed; target: WorldConn | null; via: string }
 
 /**
- * Plaats voor een stuk dat boven de tafel zweeft. Dicht bij een open uiteinde klikt het daarop
- * vast, in de stand waarbij het stuk het dichtst onder de cursor ligt (zo kies je de kant van
- * een bocht door de cursor naar die kant te bewegen). Anders ligt het los onder de cursor.
+ * Placement for a piece hovering over the table. Near an open end it snaps onto it, in the
+ * orientation that puts the piece closest under the cursor (so you choose a curve's side by
+ * moving the cursor that way). Otherwise it lies loose under the cursor.
  */
 export function snapPlacement(article: string, cursor: Pt, rot: number, open: WorldConn[], reach: number, id: number): Snapped {
   const centreOf = (p: Placed) => {
@@ -179,7 +179,7 @@ export function snapPlacement(article: string, cursor: Pt, rot: number, open: Wo
     let best: Snapped | null = null, bestD = Infinity;
     for (const c of C_TRACK[article].connectors) {
       const placed = attach(near, article, c.id, id), m = centreOf(placed);
-      // het midden van een stuk met één aansluitpunt ligt op dat punt: neem dan de afstand tot het eind
+      // a piece with one connector has its middle on that point: use the distance to its end instead
       const d = Math.hypot(m.x - cursor.x, m.y - cursor.y);
       if (d < bestD) { bestD = d; best = { placed, target: near, via: c.id }; }
     }
@@ -192,19 +192,19 @@ export function snapPlacement(article: string, cursor: Pt, rot: number, open: Wo
 export const TURNOUTS = ['24611', '24612', '24671', '24672', '24711', '24712'];
 
 const turning = (pieces: Placed[]) =>
-  pieces.reduce((sum, p) => sum + (C_TRACK[p.article].category === 'bocht' ? C_TRACK[p.article].routes[0].length / (C_TRACK[familyOf(p.article)].routes[0].length / 30) : 0), 0);
+  pieces.reduce((sum, p) => sum + (C_TRACK[p.article].category === 'curve' ? C_TRACK[p.article].routes[0].length / (C_TRACK[familyOf(p.article)].routes[0].length / 30) : 0), 0);
 
 /**
- * Tekenen naar een bestaand spoor: zet een wissel in het spoor bij de cursor (het aangewezen
- * stuk of een buurstuk, waar de aftakking het best uitkomt) en tekent het spoor tot die
- * aftakking. Geeft null als er in de buurt geen wissel past waarop het spoor aansluit.
+ * Drawing onto existing track: puts a turnout into the track near the cursor (the piece pointed
+ * at or a neighbour, wherever the branch lines up best) and draws the track up to that branch.
+ * Returns null if no turnout nearby fits for the track to join.
  */
 export function turnoutConnect(
   pieces: Placed[], over: Placed, from: WorldConn, cursor: Pt,
   table: Pt[], holes: Hole[], curve: string, left: Left = null, clearance = 75,
 ): (Drawn & { swap: Placed }) | null {
   const centre = (p: Placed) => { const c = worldConnectors(p); return { x: c.reduce((s, k) => s + k.x, 0) / c.length, y: c.reduce((s, k) => s + k.y, 0) / c.length }; };
-  // het aangewezen stuk en de stukken eromheen, dichtstbijzijnde eerst
+  // the piece pointed at and the pieces around it, nearest first
   const near = pieces.filter((p) => p.id !== from.piece && Math.hypot(centre(p).x - cursor.x, centre(p).y - cursor.y) < 650)
     .sort((a, b) => (a.id === over.id ? -1 : b.id === over.id ? 1 : Math.hypot(centre(a).x - cursor.x, centre(a).y - cursor.y) - Math.hypot(centre(b).x - cursor.x, centre(b).y - cursor.y)));
   const options: { target: Placed; swap: Placed; to: WorldConn; score: number }[] = [];
@@ -214,8 +214,8 @@ export function turnoutConnect(
       if (left && !(left[article] > 0)) continue;
       for (const swap of replacements(target, pieces, article))
         for (const c of worldConnectors(swap)) {
-          if (others.some((o) => Math.hypot(o.x - c.x, o.y - c.y) < 3)) continue; // dit uiteinde zit al vast
-          // de aftakking moet naar het begin van de nieuwe lijn wijzen, en die naar de aftakking
+          if (others.some((o) => Math.hypot(o.x - c.x, o.y - c.y) < 3)) continue; // this end is already joined
+          // the branch must point at the start of the new line, and the line at the branch
           const dx = from.x - c.x, dy = from.y - c.y, d = Math.hypot(dx, dy) || 1;
           const hc = (c.heading * Math.PI) / 180, hf = (from.heading * Math.PI) / 180;
           const a1 = (dx * Math.cos(hc) + dy * Math.sin(hc)) / d, a2 = -(dx * Math.cos(hf) + dy * Math.sin(hf)) / d;
@@ -227,14 +227,14 @@ export function turnoutConnect(
   options.sort((a, b) => a.score - b.score);
   let best: (Drawn & { swap: Placed; cost: number }) | null = null;
   const owned = CLOSE_MOVES.filter((m) => !left || (left[m.article] ?? 0) > 0);
-  // bij voorkeur alleen recht spoor, bochten van de straal waarmee je bouwt en de tegenboog van de wissel
+  // preferably only straight track, curves of the radius being built and the turnout's counter-curve
   const family = new Set([...CURVE_FAMILY[familyOf(curve)], '24224', '24206']);
-  const tidy = owned.filter((m) => C_TRACK[m.article].category === 'recht' || family.has(m.article));
+  const tidy = owned.filter((m) => C_TRACK[m.article].category === 'straight' || family.has(m.article));
   for (const [moves, n] of [[tidy, 10], [owned, 6]] as const) {
   if (best?.clean) break;
   for (const o of options.slice(0, n)) {
     const with_ = pieces.map((p) => (p.id === o.target.id ? o.swap : p));
-    // snel: direct sluiten met hooguit 6 stukken, of eerst grof richting de aftakking en dan sluiten
+    // fast: close directly with at most 6 pieces, or first roughly towards the branch and then close
     const ways: Move[][] = [[]];
     const dist = Math.hypot(o.to.x - from.x, o.to.y - from.y);
     if (dist > 700) {
@@ -249,7 +249,7 @@ export function turnoutConnect(
       if (!raw) continue;
       const head = build(from, prefix, 900000);
       const extra = [...head, ...buildClosure(end, o.to, raw, 900000 + head.length)];
-      if (turning(extra) > 200) continue; // geen lussen
+      if (turning(extra) > 200) continue; // no loops
       if (left) {
         const n = new Map<string, number>();
         for (const p of [...extra, o.swap]) n.set(p.article, (n.get(p.article) ?? 0) + 1);

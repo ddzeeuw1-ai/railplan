@@ -1,12 +1,12 @@
-// Maakt preview/catalogus.html: alle railstukken op dezelfde schaal getekend.
+// Writes preview/catalogue.html: every track piece drawn at the same scale.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { C_TRACK } from '../src/c-track.ts';
 import { bounds, renderPiece } from '../src/render.ts';
 
 const PX_PER_MM = 1.4;
 const groups: [string, string][] = [
-  ['recht', 'Rechte stukken'], ['bocht', 'Bochten'], ['wissel', 'Wissels'],
-  ['kruising', 'Kruisingen'], ['stootblok', 'Stootblokken'],
+  ['straight', 'Straight pieces'], ['curve', 'Curves'], ['turnout', 'Turnouts'],
+  ['crossing', 'Crossings'], ['buffer', 'Stootblokken'],
 ];
 const figure = (article: string) => {
   const piece = C_TRACK[article];
@@ -18,7 +18,7 @@ const sections = groups.map(([cat, title]) => {
   return `<section><h2>${title} <span>${items.length}</span></h2><div class="row">${items.map((p) => figure(p.article)).join('')}</div></section>`;
 }).join('');
 
-const html = `<!doctype html><html lang="nl"><meta charset="utf-8"><title>Catalogus C-rails</title>
+const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Märklin C track catalogue</title>
 <style>
 body{margin:0;padding:40px 48px;background:#f3f0e8;color:#1d2a35;font:14px/1.4 "Helvetica Neue",Arial,sans-serif;
 background-image:linear-gradient(#1d2a3510 1px,transparent 1px),linear-gradient(90deg,#1d2a3510 1px,transparent 1px);background-size:${10 * PX_PER_MM}px ${10 * PX_PER_MM}px}
@@ -33,8 +33,8 @@ figure{margin:0}
 figcaption{font-size:12px;margin-top:6px}
 figcaption b{font-family:ui-monospace,Menlo,monospace;margin-right:6px}
 </style>
-<header><h1>Catalogus Märklin C-rails</h1><div class="meta">H0 · maten in mm · raster 10 mm<br>100 mm <span class="scale"></span></div></header>
+<header><h1>Märklin C track catalogue</h1><div class="meta">H0 · sizes in mm · grid 10 mm<br>100 mm <span class="scale"></span></div></header>
 ${sections}</html>`;
 mkdirSync(new URL('../preview/', import.meta.url), { recursive: true });
-writeFileSync(new URL('../preview/catalogus.html', import.meta.url), html);
-console.log('preview/catalogus.html geschreven', (html.length / 1024).toFixed(0) + ' kB');
+writeFileSync(new URL('../preview/catalogue.html', import.meta.url), html);
+console.log('preview/catalogue.html written', (html.length / 1024).toFixed(0) + ' kB');

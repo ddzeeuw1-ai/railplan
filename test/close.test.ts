@@ -15,9 +15,9 @@ function chain(steps: [string, string?][], start = { x: 1020, y: 240, heading: 0
   return pieces;
 }
 const curves = (n: number) => Array.from({ length: n }, () => ['24130'] as [string]);
-const table = presets.rechthoek(2400, 1200);
+const table = presets.rect(2400, 1200);
 
-test('sluithulp vult een gat van twee stukken', () => {
+test('closing aid fills a gap of two pieces', () => {
   const open = chain([['24188'], ['24172'], ...curves(6), ['24188'], ['24172'], ...curves(4)]);
   const s = suggestClosures(open, { piece: open.at(-1)!.id, conn: 'b' }, table, [], null, 1000);
   assert.ok(s.length > 0);
@@ -26,24 +26,24 @@ test('sluithulp vult een gat van twee stukken', () => {
   assert.equal(analyse(s[0].pieces, table).open.length, 0);
 });
 
-test('sluithulp herstelt een verkeerd laatste stuk door het te vervangen', () => {
-  // ovaal waarvan het laatste stuk een R2-bocht is: sluit niet, moet vervangen worden
+test('closing aid fixes a wrong last piece by replacing it', () => {
+  // oval whose last piece is an R2 curve: does not close, must be replaced
   const wrong = chain([['24188'], ['24172'], ...curves(6), ['24188'], ['24172'], ...curves(5), ['24230']]);
   assert.equal(analyse(wrong, table).open.length, 2);
   const s = suggestClosures(wrong, { piece: wrong.at(-1)!.id, conn: 'b' }, table, [], null, 1000);
-  assert.ok(s.length > 0, 'geen voorstel');
+  assert.ok(s.length > 0, 'no proposal');
   for (const x of s) assert.equal(analyse(x.pieces, table).open.length, 0);
   assert.ok(s.some((x) => x.removed === 1 && x.added.join() === '24130'));
 });
 
-test('sluithulp houdt rekening met de voorraad', () => {
+test('closing aid respects the stock', () => {
   const open = chain([['24188'], ['24172'], ...curves(6), ['24188'], ['24172'], ...curves(4)]);
   const s = suggestClosures(open, { piece: open.at(-1)!.id, conn: 'b' }, table, [], { '24130': 10, '24188': 2, '24172': 2, '24115': 4 }, 1000);
   assert.ok(s.length > 0);
   assert.ok(s.every((x) => x.pieces.filter((p) => p.article === '24130').length <= 10));
 });
 
-test('gaten in de tafel: punt in of te dicht bij een gat ligt niet vrij', () => {
+test('holes in the table: a point in or too close to a hole is not free', () => {
   const holes: Hole[] = [{ id: 1, kind: 'rect', x: 1200, y: 600, w: 600, h: 400 }, { id: 2, kind: 'circle', x: 400, y: 600, r: 200 }];
   assert.equal(clearOf({ x: 1200, y: 600 }, table, holes, 20), false);
   assert.equal(clearOf({ x: 1510, y: 600 }, table, holes, 20), false);

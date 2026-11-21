@@ -4,34 +4,34 @@ import { area, bbox, isSimple, perimeter, presets, resizeEdge } from '../src/tab
 import { C_TRACK } from '../src/c-track.ts';
 import { place, traverse } from '../src/geometry.ts';
 
-test('oppervlak en omtrek van de standaardvormen', () => {
-  assert.equal(area(presets.rechthoek(2400, 1200)), 2400 * 1200);
-  assert.equal(perimeter(presets.rechthoek(2400, 1200)), 7200);
+test('area and perimeter of the standard shapes', () => {
+  assert.equal(area(presets.rect(2400, 1200)), 2400 * 1200);
+  assert.equal(perimeter(presets.rect(2400, 1200)), 7200);
   assert.equal(area(presets.l(2400, 1200)), 2400 * 1200 * 0.75);
   assert.equal(area(presets.u(2400, 1200)), 2400 * 1200 - 800 * 600);
 });
 
-test('zijde verlengen houdt een rechthoek haaks, ook de onderzijde', () => {
+test('lengthening a side keeps a rectangle square, the bottom side too', () => {
   for (const i of [0, 1, 2, 3]) {
-    const r = resizeEdge(presets.rechthoek(2000, 1000), i, i % 2 ? 1500 : 2600);
+    const r = resizeEdge(presets.rect(2000, 1000), i, i % 2 ? 1500 : 2600);
     const b = bbox(r);
     assert.equal(area(r), b.w * b.h);
     assert.deepEqual([b.w, b.h], i % 2 ? [2000, 1500] : [2600, 1000]);
   }
 });
 
-test('zijde van een L-vorm aanpassen houdt de vorm haaks', () => {
-  const l = resizeEdge(presets.l(2400, 1200), 2, 900); // binnenzijde, liep naar links
+test('changing a side of an L shape keeps it square', () => {
+  const l = resizeEdge(presets.l(2400, 1200), 2, 900); // inner side, ran to the left
   assert.ok(l.every((p, i) => { const q = l[(i + 1) % l.length]; return p.x === q.x || p.y === q.y; }));
   assert.ok(isSimple(l));
 });
 
-test('zelfkruising wordt herkend', () => {
+test('self-intersection is detected', () => {
   assert.ok(isSimple(presets.u(2400, 1200)));
   assert.equal(isSimple([{ x: 0, y: 0 }, { x: 100, y: 100 }, { x: 100, y: 0 }, { x: 0, y: 100 }]), false);
 });
 
-test('plaatsing klopt met doorrijden: het uitgaande punt ligt waar traverse het zegt', () => {
+test('placement matches traversal: the exit point lies where traverse says', () => {
   const start = { x: 120, y: -40, heading: 75 };
   const piece = C_TRACK['24611'];
   const pl = place(start, piece, 'a');
