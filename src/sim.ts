@@ -143,6 +143,10 @@ export function vehiclePoses(train: Train) {
     // A vehicle rests on two pivots (axles or bogies), each 15% from its end.
     // On a curve the ends therefore stick out and the middle cuts in, as in reality.
     const a = pointBehind(train, front + 0.15 * v.len), b = pointBehind(train, front + 0.85 * v.len);
+    // the track's heading at each pivot, for bogies that turn on curves
+    const heading = (d: number) => { const p = pointBehind(train, Math.max(0, d - 4)), q = pointBehind(train, d + 4); return Math.atan2(p.y - q.y, p.x - q.x); };
+    let turn = ((heading(front + 0.15 * v.len) - heading(front + 0.85 * v.len)) * 180) / Math.PI;
+    turn = ((turn + 540) % 360) - 180;
     front += v.len + GAP;
     const run = Math.hypot(a.x - b.x, a.y - b.y) || 1;
     return {
@@ -150,6 +154,8 @@ export function vehiclePoses(train: Train) {
       angle: (Math.atan2(a.y - b.y, a.x - b.x) * 180) / Math.PI,
       /** Pitch of the vehicle (degrees, positive = front higher). */
       pitch: (Math.atan2(a.z - b.z, run) * 180) / Math.PI,
+      /** How far the track bends between the two pivots (degrees, positive = to the left); the pivots are `span` mm apart. */
+      turn, span: 0.7 * v.len,
       len: v.len, loc: v.loc, model: v.model,
     };
   });

@@ -217,3 +217,12 @@ body[data-view="3d"] .viewbar .glass{display:flex}
 #shared-bar[hidden]{display:none}
 #shared-bar button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 #shared-bar button{font-size:12px;width:auto;padding:5px 10px}
+
+/* time of day in the 3D view */
+.viewbar .daytime{display:inline-flex;align-items:center;gap:6px;margin-left:6px}
+.viewbar .daytime input{width:130px;accent-color:var(--accent)}
+.viewbar .daytime output{font:12px var(--mono, monospace);min-width:38px}
+.viewbar .daytime button{width:26px;padding:3px 0;text-align:center}
+.viewbar .daytime button.on{background:var(--ink);color:#fff}
+
+.decal-preview img{height:22px;max-width:80px;object-fit:contain;background:#f0b400;padding:2px 4px;border-radius:3px;vertical-align:middle}

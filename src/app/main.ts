@@ -1,3 +1,5 @@
+// The editor: wires up every part of the interface in a fixed order, then draws the plan.
+// Each module keeps its own event handlers in an init() function, so importing has no side effects.
 import { app, keepTerrainOnTable } from './context.ts';
 import { setName } from './designs.ts';
 import { renderTrains } from './drive.ts';
@@ -23,6 +25,7 @@ import { init as initDesigns } from './designs.ts';
 import { init as initStart } from './start.ts';
 import { init as initView3dPanel } from './view3d-panel.ts';
 import { init as initSharePanel, openFromAddress } from './share-panel.ts';
+import { init as initDecals } from './decals-panel.ts';
 
 // Entry point: wires up every part of the interface, then draws the saved layout.
 initInput();
@@ -41,6 +44,7 @@ initDesigns();
 initStart();
 initView3dPanel();
 initSharePanel();
+initDecals();
 document.body.dataset.view = '2d';
 
 renderStock();
