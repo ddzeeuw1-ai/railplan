@@ -26,6 +26,7 @@ import { init as initStart } from './start.ts';
 import { init as initView3dPanel } from './view3d-panel.ts';
 import { init as initSharePanel, openFromAddress } from './share-panel.ts';
 import { init as initDecals } from './decals-panel.ts';
+import { init as initMotifs } from './motifs-panel.ts';
 
 // Entry point: wires up every part of the interface, then draws the saved layout.
 initInput();
@@ -45,6 +46,7 @@ initStart();
 initView3dPanel();
 initSharePanel();
 initDecals();
+initMotifs();
 document.body.dataset.view = '2d';
 
 renderStock();
@@ -59,3 +61,4 @@ fit(); render();
 if (state.mode === 'drive') renderTrains();
 if (shared) void openFromAddress().then((ok) => { if (!ok) { app.note = 'This link does not hold a layout the app can read.'; render(); } });
 window.addEventListener('hashchange', () => { if (location.hash.includes('layout=')) void openFromAddress(); });
+if (location.hash === '#debug') Object.assign(window, { modelspoor: { state, app } });

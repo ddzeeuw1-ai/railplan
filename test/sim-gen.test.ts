@@ -165,8 +165,9 @@ test('two-train layout closes, has no collisions and lets a train reverse', asyn
     assert.equal(a.open.length, 0);
     assert.equal(a.collisions.size, 0);
   }
-  const first = generate(presets.rect(2400, 1720), null)[0];
-  assert.match(first.name, /^Two-train layout/);
+  // proposals are sorted by what they offer; the two-train layout is among them
+  const first = generate(presets.rect(2400, 1720), null).find((p) => p.name.startsWith('Two-train layout'))!;
+  assert.ok(first);
   assert.equal(analyse(first.pieces, presets.rect(2400, 1720)).outside.size, 0);
   // four left turnouts, two right: exactly what the crossovers and the diagonal need
   assert.deepEqual([first.counts.get('24611'), first.counts.get('24612')], [4, 2]);

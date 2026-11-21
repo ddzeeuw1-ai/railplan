@@ -1,0 +1,144 @@
+// Motifs: ready-made track arrangements (a passing loop, a station, a yard ladder …) that can be
+// dropped onto a layout in one go, and that the generator builds layouts from.
+//
+// A built-in motif is data: a list of steps that lay pieces one after another, like laying real
+// track. `{ from: [i, 'c'] }` continues from connector c of the i-th piece laid; `{ article, via }`
+// lays a piece entering at `via` (default a); a step may carry platforms or a building beside it.
+// User motifs are saved selections, kept as placed pieces.
+import { C_TRACK } from './c-track.ts';
+import { analyse, attach, exitOf, worldConnectors, type Placed, type WorldConn } from './layout.ts';
+import { snapPlatform, type SceneryItem } from './scenery.ts';
+
+export type MotifCategory = 'stations' | 'loops' | 'sidings' | 'junctions';
+type Step =
+  | string // an article, laid on from the current end
+  | { a: string; via?: string; exit?: string; n?: number; platform?: 'left' | 'right'; building?: { kind: string; side: 'left' | 'right'; off?: number } }
+  | { from: [number, string] };
+export interface MotifDef {
+  id: string; name: string; category: MotifCategory; note: string;
+  steps: Step[];
+  /** The motif runs on along a through track: entry at one end, exit at the other. */
+  inline?: boolean;
+}
+export interface Motif {
+  id: string; name: string; category: MotifCategory | 'mine'; note: string;
+  pieces: Placed[]; scenery: SceneryItem[];
+  /** Open ends of the motif, the first one being where it is normally attached. */
+  ends: WorldConn[];
+  inline: boolean;
+  /** Length along the through track (inline motifs), in mm. */
+  span: number;
+}
+
+const L = '24611', R = '24612', CC = '24224', S = '24188', BUF = '24977';
+/** A siding off a left (L) or right (R) turnout: counter-curve, straights, buffer stop. */
+const siding = (left: boolean, n: number, extra: Partial<Extract<Step, { a: string }>> = {}): Step[] =>
+  [{ a: CC, via: left ? 'b' : 'a' }, ...Array.from({ length: n }, (_, i) => (i === Math.floor(n / 2) ? { a: S, ...extra } : S)), BUF];
+
+export const BUILT_IN: MotifDef[] = [
+  { id: 'passing-loop', name: 'Passing loop', category: 'loops', inline: true,
+    note: 'Two tracks side by side, so trains can pass or wait for each other.',
+    steps: [{ a: L, exit: 'b' }, S, '24172', S, { a: R, via: 'b', exit: 'a' }, { from: [0, 'c'] }, { a: CC, via: 'b' }, S, { a: CC, via: 'b' }] },
+  { id: 'station-2', name: 'Through station, 2 tracks', category: 'stations', inline: true,
+    note: 'A passing loop with a platform beside each track.',
+    steps: [{ a: L, exit: 'b' }, '24172', { a: S, platform: 'right' }, S, { a: R, via: 'b', exit: 'a' }, { from: [0, 'c'] }, { a: CC, via: 'b' }, { a: S, platform: 'left' }, { a: CC, via: 'b' }] },
+  { id: 'station-long', name: 'Long through station', category: 'stations', inline: true,
+    note: 'A longer passing loop for longer trains, with platforms on both sides.',
+    steps: [{ a: L, exit: 'b' }, '24172', { a: S, platform: 'right' }, { a: S, platform: 'right' }, { a: S, platform: 'right' }, S, { a: R, via: 'b', exit: 'a' },
+      { from: [0, 'c'] }, { a: CC, via: 'b' }, { a: S, platform: 'left' }, { a: S, platform: 'left' }, { a: S, platform: 'left' }, { a: CC, via: 'b' }] },
+  { id: 'terminus-2', name: 'Terminus, 2 tracks', category: 'stations',
+    note: 'A dead-end station: two tracks with buffer stops and a platform between them on the outside.',
+    steps: [{ a: L, exit: 'b' }, S, { a: S, platform: 'right' }, { a: S, platform: 'right' }, BUF, { from: [0, 'c'] }, { a: CC, via: 'b' }, S, { a: S, platform: 'left' }, BUF] },
+  { id: 'siding-left', name: 'Siding, left', category: 'sidings', inline: true,
+    note: 'A stub track with a buffer stop, to park a train or a few wagons.',
+    steps: [{ a: L, exit: 'b' }, { from: [0, 'c'] }, ...siding(true, 2)] },
+  { id: 'siding-right', name: 'Siding, right', category: 'sidings', inline: true,
+    note: 'A stub track with a buffer stop, to park a train or a few wagons.',
+    steps: [{ a: R, exit: 'b' }, { from: [0, 'c'] }, ...siding(false, 2)] },
+  { id: 'industry', name: 'Industry siding', category: 'sidings', inline: true,
+    note: 'A siding with a warehouse beside it, for wagons to be set out and picked up.',
+    steps: [{ a: R, exit: 'b' }, { from: [0, 'c'] }, ...siding(false, 3, { building: { kind: 'warehouse', side: 'right' } })] },
+  { id: 'yard-3', name: 'Yard, 3 sidings', category: 'sidings', inline: true,
+    note: 'A ladder of three sidings with buffer stops, to sort and store wagons.',
+    steps: [{ a: L, exit: 'b' }, { from: [0, 'c'] }, { a: CC, via: 'b' }, { a: L, exit: 'b' }, S, S, S, BUF,
+      { from: [2, 'c'] }, { a: CC, via: 'b' }, { a: L, exit: 'b' }, S, S, BUF, { from: [8, 'c'] }, ...siding(true, 2)] },
+  { id: 'crossover', name: 'Crossover', category: 'junctions', inline: true,
+    note: 'Two turnouts that let a train change between two parallel tracks.',
+    steps: [{ a: L, exit: 'b' }, S, { from: [0, 'c'] }, { a: L, via: 'c', exit: 'a' }] },
+  { id: 'double-crossover', name: 'Double crossover', category: 'junctions', inline: true,
+    note: 'Crossovers in both directions between two parallel tracks.',
+    steps: [{ a: L, exit: 'b' }, S, S, { a: R, via: 'b', exit: 'a' }, { from: [0, 'c'] }, { a: L, via: 'c', exit: 'a' }, { from: [3, 'c'] }, { a: R, via: 'c', exit: 'a' }, { from: [5, 'b'] }, S] },
+  { id: 'branch-left', name: 'Branch line, left', category: 'junctions', inline: true,
+    note: 'A turnout where a branch line leaves at a right angle.',
+    steps: [{ a: L, exit: 'b' }, { from: [0, 'c'] }, '24206', '24230', '24230'] },
+  { id: 'branch-right', name: 'Branch line, right', category: 'junctions', inline: true,
+    note: 'A turnout where a branch line leaves at a right angle.',
+    steps: [{ a: R, exit: 'b' }, { from: [0, 'c'] }, { a: '24206', via: 'b' }, { a: '24230', via: 'b' }, { a: '24230', via: 'b' }] },
+  { id: 'double-to-single', name: 'Double to single track', category: 'junctions', inline: true,
+    note: 'Where a double track joins into a single one.',
+    steps: [{ a: R, via: 'b', exit: 'a' }, { from: [0, 'c'] }, { a: CC, via: 'a' }] },
+];
+
+/** Lays out a built-in motif from its steps, entry at (0, 0) heading 0 (running towards +x). */
+export function buildMotif(def: MotifDef): Motif {
+  const pieces: Placed[] = [], scenery: SceneryItem[] = [];
+  let cursor = { x: 0, y: 0, heading: 0 }; // as if laid onto a track that ends at the origin, running towards +x
+  const conn = (p: Placed, c: string) => worldConnectors(p).find((x) => x.conn === c)!;
+  for (const st of def.steps) {
+    if (typeof st !== 'string' && 'from' in st) { cursor = conn(pieces[st.from[0]], st.from[1]); continue; }
+    const s = typeof st === 'string' ? { a: st } : st;
+    const via = s.via ?? 'a', p = attach(cursor, s.a, via, pieces.length + 1);
+    pieces.push(p);
+    cursor = conn(p, s.exit ?? exitOf(s.a, via)!);
+    const side = (dir: 'left' | 'right', off: number) => {
+      const r = (p.rot * Math.PI) / 180, len = C_TRACK[s.a].routes[0].length, k = dir === 'left' ? 1 : -1;
+      return { x: p.x + Math.cos(r) * len / 2 - Math.sin(r) * off * k, y: p.y + Math.sin(r) * len / 2 + Math.cos(r) * off * k };
+    };
+    if (s.platform) { const at = snapPlatform('platform', side(s.platform, 60), [p]); if (at) scenery.push({ id: scenery.length + 1, kind: 'platform', ...at }); }
+    if (s.building) { const at = side(s.building.side, s.building.off ?? 110), r = p.rot; scenery.push({ id: scenery.length + 1, kind: s.building.kind, x: at.x, y: at.y, rot: r }); }
+  }
+  const a = analyse(pieces, [{ x: -1e5, y: -1e5 }, { x: 1e5, y: -1e5 }, { x: 1e5, y: 1e5 }, { x: -1e5, y: 1e5 }]);
+  // the entry first, then the through exit, then the other open ends
+  const ends = [...a.open].sort((p, q) => rank(p) - rank(q));
+  const span = def.inline ? Math.max(...ends.filter((e) => Math.abs(e.y) < 1).map((e) => e.x)) : 0;
+  return { id: def.id, name: def.name, category: def.category, note: def.note, pieces, scenery, ends, inline: !!def.inline, span };
+}
+const rank = (e: WorldConn) => (Math.hypot(e.x, e.y) < 1 ? 0 : Math.abs(e.y) < 1 ? 1 : 2);
+
+let library: Motif[] | null = null;
+export const motifs = (): Motif[] => (library ??= BUILT_IN.map(buildMotif));
+export const motifById = (id: string) => motifs().find((m) => m.id === id);
+
+/**
+ * Places a motif so that its open end `end` joins the end `target` of the layout (or sits at
+ * `target` facing that way, if nothing is there). Returns new pieces and scenery in world axes.
+ */
+export function placeMotif(m: Pick<Motif, 'pieces' | 'scenery' | 'ends'>, end: number, target: { x: number; y: number; heading: number }, idFrom: number, flipTurn = 0) {
+  const e = m.ends[end % m.ends.length];
+  const turn = (((target.heading + 180 - e.heading + flipTurn) % 360) + 360) % 360, t = (turn * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+  const move = (x: number, y: number) => ({ x: c * (x - e.x) - s * (y - e.y) + target.x, y: s * (x - e.x) + c * (y - e.y) + target.y });
+  const ids = new Map(m.pieces.map((p, i) => [p.id, idFrom + i]));
+  const pieces = m.pieces.map((p) => ({ ...p, ...move(p.x, p.y), rot: (p.rot + turn) % 360, id: ids.get(p.id)! }));
+  const scenery = m.scenery.map((q) => ({ ...q, ...move(q.x, q.y), rot: (q.rot + turn) % 360 }));
+  return { pieces, scenery };
+}
+
+/** A user motif from a selection: the pieces moved so that one open end sits at the origin. */
+export function motifFrom(name: string, pieces: Placed[], scenery: SceneryItem[] = []): Motif | null {
+  if (!pieces.length) return null;
+  const a = analyse(pieces, [{ x: -1e6, y: -1e6 }, { x: 1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: -1e6, y: 1e6 }]);
+  const open = a.open.length ? a.open : [worldConnectors(pieces[0])[0]];
+  const e = open[0];
+  const local = placeMotif({ pieces, scenery, ends: open }, 0, { x: 0, y: 0, heading: 180 }, 1);
+  const shifted = { pieces: local.pieces, scenery: local.scenery };
+  const b = analyse(shifted.pieces, [{ x: -1e6, y: -1e6 }, { x: 1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: -1e6, y: 1e6 }]);
+  void e;
+  return { id: `mine-${Date.now().toString(36)}`, name, category: 'mine', note: `${pieces.length} pieces, saved from a layout.`, pieces: shifted.pieces, scenery: shifted.scenery, ends: [...b.open].sort((p, q) => rank(p) - rank(q)), inline: false, span: 0 };
+}
+
+/** Pieces of a motif per article. */
+export const motifCounts = (m: Motif) => {
+  const out = new Map<string, number>();
+  for (const p of m.pieces) out.set(p.article, (out.get(p.article) ?? 0) + 1);
+  return out;
+};
