@@ -1,0 +1,346 @@
+// Mouse and keyboard on the plan: selecting, drawing, dragging, panning and zooming, and typing a length on a side.
+import { C_TRACK } from '../c-track.ts';
+import { drawPath } from '../draw.ts';
+import { analyse, snapGroup, type WorldConn, worldSamples } from '../layout.ts';
+import { AREAS, snapPlatform } from '../scenery.ts';
+import { type Pt, resizeEdge, snap } from '../table.ts';
+import { fitSurface, fitTerrain } from '../terrain.ts';
+import { app, changed, sel, snapshot, station, switches } from './context.ts';
+import { signalAddress, turnoutAddress } from './digital-panel.ts';
+import { startLoop } from './drive.ts';
+import { dragEnd, flip, remaining, removeSelected, rotateSel, selChain, selectAll, undo } from './editing.ts';
+import { commitGhost, drawCurve, drawGhost, moveCarry, turnoutInto } from './ghost.ts';
+import { finishArea, setBrush, stroke } from './landscape.ts';
+import { setPane } from './panels.ts';
+import { render, toWorld } from './plan.ts';
+import { $, edit, save, state, svg, ui } from './state.ts';
+import { renderTableForm } from './table-panel.ts';
+import { leaveCab } from './view3d-panel.ts';
+
+// Mouse and keys
+export type Drag =
+  | { kind: 'pan'; x: number; y: number }
+  | { kind: 'vertex'; i: number }
+  | { kind: 'layout'; x: number; y: number; moved: boolean }
+  | { kind: 'hole'; id: number; dx: number; dy: number }
+  | { kind: 'holeSize'; id: number }
+  | { kind: 'marquee'; x0: number; y0: number }
+  | { kind: 'end'; which: 'A' | 'B'; fixed: { id: number; conn: string } }
+  | { kind: 'scenery'; id: number; dx: number; dy: number; moved: boolean }
+  | { kind: 'area'; id: number; x: number; y: number; moved: boolean }
+  | { kind: 'apt'; id: number; i: number; moved: boolean }
+  | { kind: 'brush' }
+  | { kind: 'draw'; from: WorldConn; x: number; y: number; moved: boolean; key: string }
+  | null;
+let lastClick = { i: -1, t: 0 };
+const local = (e: PointerEvent | WheelEvent) => {
+  const r = svg.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+};
+/** Cancels any drag in progress and removes the preview. */
+export function cancelDrag() {
+  app.drag = null; app.ghost = null; app.carry = null;
+  document.body.classList.remove('dragging');
+  svg.classList.remove('pan');
+  $<HTMLElement>('#marquee').style.display = 'none';
+  render();
+}
+
+// Typing a length on a side
+let editing = -1;
+function startEdit(i: number) {
+  const a = state.table[i], b = state.table[(i + 1) % state.table.length];
+  const el = svg.querySelector(`[data-edge="${i}"]`)!.getBoundingClientRect();
+  const host = svg.getBoundingClientRect();
+  editing = i;
+  edit.value = String(Math.round(Math.hypot(b.x - a.x, b.y - a.y) * 10) / 10);
+  edit.style.left = `${el.left + el.width / 2 - host.left}px`;
+  edit.style.top = `${el.top + el.height / 2 - host.top}px`;
+  edit.style.display = 'block';
+  setTimeout(() => { edit.focus(); edit.select(); });
+}
+export function commitEdit() {
+  if (editing < 0) return;
+  const v = Number(edit.value.replace(',', '.'));
+  if (v > 0) state.table = resizeEdge(state.table, editing, v);
+  editing = -1; edit.style.display = 'none'; renderTableForm(); changed();
+}
+
+/** Wires up this part of the interface; called once at start-up. */
+export function init() {
+  svg.addEventListener('pointerdown', (e) => {
+    commitEdit();
+    const el = e.target as Element;
+    const p = local(e);
+    const pieceEl = el.closest('[data-piece]');
+    if (state.mode === 'table' && app.areaTool) {
+      const w = toWorld(p.x, p.y), pts = app.areaTool.pts, lastPt = pts[pts.length - 1], min = AREAS[app.areaTool.kind].line ? 2 : 3;
+      const close = (q: Pt | undefined) => !!q && Math.hypot(q.x - w.x, q.y - w.y) * state.view.s < 12;
+      if (pts.length >= min && (close(lastPt) || (!AREAS[app.areaTool.kind].line && close(pts[0])))) return finishArea();
+      if (!close(lastPt)) pts.push({ x: Math.round(w.x), y: Math.round(w.y) });
+      return render();
+    }
+    if (state.mode === 'table' && app.brush) {
+      snapshot(true);
+      if (app.brush === 'paint') state.surface = fitSurface(state.surface, state.table);
+      else state.terrain = fitTerrain(state.terrain, state.table);
+      app.drag = { kind: 'brush' };
+      svg.setPointerCapture(e.pointerId);
+      return stroke(toWorld(p.x, p.y));
+    }
+    if (el.hasAttribute('data-edge')) return startEdit(Number(el.getAttribute('data-edge')));
+    const sigEl = el.closest('[data-signal]');
+    if (sigEl) {
+      const sg = state.signals.find((x) => x.id === Number(sigEl.getAttribute('data-signal')));
+      if (sg && state.mode === 'drive') { sg.red = !sg.red; station.send({ kind: 'accessory', protocol: 'mm2', address: signalAddress(sg), position: sg.red ? 0 : 1 }); save(); startLoop(); }
+      else if (sg && state.mode === 'track') { app.selSignal = sg.id; sel.clear(); app.selConn = null; }
+      return render();
+    }
+    app.selSignal = null;
+    const scEl = el.closest('[data-scenery]');
+    if (scEl && state.mode === 'table') {
+      const it = state.scenery.find((x) => x.id === Number(scEl.getAttribute('data-scenery')));
+      if (!it) return;
+      const w = toWorld(p.x, p.y);
+      app.selScenery = it.id; sel.clear(); app.selConn = null;
+      app.drag = { kind: 'scenery', id: it.id, dx: it.x - w.x, dy: it.y - w.y, moved: false };
+      svg.setPointerCapture(e.pointerId);
+      return render();
+    }
+    app.selScenery = null;
+    if (state.mode === 'table' && app.selArea != null && (el.hasAttribute('data-apt') || el.hasAttribute('data-amid'))) {
+      const a = state.areas.find((x) => x.id === app.selArea)!;
+      const w = toWorld(p.x, p.y), min = AREAS[a.kind].line ? 2 : 3;
+      if (el.hasAttribute('data-amid')) {
+        snapshot();
+        const i = Number(el.getAttribute('data-amid')) + 1;
+        a.pts.splice(i, 0, { x: Math.round(w.x), y: Math.round(w.y) });
+        app.drag = { kind: 'apt', id: a.id, i, moved: true };
+      } else {
+        const i = Number(el.getAttribute('data-apt')), now = performance.now();
+        // double-click a point to remove it (pointer capture swallows the browser's own dblclick)
+        if (lastClick.i === 1000 + i && now - lastClick.t < 400 && a.pts.length > min) {
+          snapshot(); a.pts.splice(i, 1); lastClick = { i: -1, t: 0 }; save(); return render();
+        }
+        lastClick = { i: 1000 + i, t: now };
+        app.drag = { kind: 'apt', id: a.id, i, moved: false };
+      }
+      svg.setPointerCapture(e.pointerId);
+      return render();
+    }
+    const arEl = el.closest('[data-area]');
+    if (arEl && state.mode === 'table' && !pieceEl) {
+      const w = toWorld(p.x, p.y);
+      app.selArea = Number(arEl.getAttribute('data-area')); sel.clear(); app.selConn = null;
+      app.drag = { kind: 'area', id: app.selArea, x: w.x, y: w.y, moved: false };
+      svg.setPointerCapture(e.pointerId);
+      return render();
+    }
+    app.selArea = null;
+    if (el.hasAttribute('data-end')) {
+      const chain = selChain();
+      if (!chain) return;
+      const which = el.getAttribute('data-end') as 'A' | 'B', n = chain.length - 1;
+      app.aEnd = { id: chain[0].id, conn: chain[0].entry };
+      app.drag = { kind: 'end', which, fixed: which === 'B' ? { id: chain[0].id, conn: chain[0].entry } : { id: chain[n].id, conn: chain[n].exit } };
+      svg.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (el.hasAttribute('data-conn')) {
+      const [piece, conn] = el.getAttribute('data-conn')!.split(':');
+      app.selConn = { piece: Number(piece), conn }; sel.clear(); app.last = null;
+      const from = app.ana.open.find((c) => c.piece === Number(piece) && c.conn === conn);
+      render();
+      if (from) { app.drag = { kind: 'draw', from, x: p.x, y: p.y, moved: false, key: '' }; svg.setPointerCapture(e.pointerId); }
+      return;
+    }
+    if (el.hasAttribute('data-hole-size')) app.drag = { kind: 'holeSize', id: Number(el.getAttribute('data-hole-size')) };
+    else if (el.hasAttribute('data-hole')) {
+      const h = state.holes.find((x) => x.id === Number(el.getAttribute('data-hole')))!, w = toWorld(p.x, p.y);
+      app.drag = { kind: 'hole', id: h.id, dx: h.x - w.x, dy: h.y - w.y };
+    } else if (el.hasAttribute('data-v')) {
+      // Detect a double click ourselves: with pointer capture no dblclick reaches the corner.
+      const i = Number(el.getAttribute('data-v')), now = performance.now();
+      if (lastClick.i === i && now - lastClick.t < 400 && state.table.length > 3) {
+        state.table.splice(i, 1); lastClick = { i: -1, t: 0 }; return changed();
+      }
+      lastClick = { i, t: now };
+      app.drag = { kind: 'vertex', i };
+    } else if (el.hasAttribute('data-mid')) {
+      const i = Number(el.getAttribute('data-mid'));
+      const w = toWorld(p.x, p.y);
+      state.table.splice(i + 1, 0, { x: snap(w.x, state.grid), y: snap(w.y, state.grid) });
+      app.drag = { kind: 'vertex', i: i + 1 };
+      render();
+    } else if (pieceEl && state.mode === 'drive') {
+      const id = Number(pieceEl.getAttribute('data-piece'));
+      if (C_TRACK[state.pieces.find((q) => q.id === id)!.article].category === 'turnout') {
+        switches[id] = (switches[id] ?? 0) + 1;
+        station.send({ kind: 'accessory', protocol: 'mm2', address: turnoutAddress(id), position: switches[id] % 2 === 0 ? 1 : 0 });
+        render();
+      }
+      return;
+    } else if (pieceEl && state.mode === 'track') {
+      const id = Number(pieceEl.getAttribute('data-piece'));
+      if (ui.pane !== 'parts') setPane('parts');
+      if (e.shiftKey) { if (sel.has(id)) sel.delete(id); else sel.add(id); return render(); }
+      if (!sel.has(id)) { sel.clear(); sel.add(id); }
+      app.drag = { kind: 'layout', x: p.x, y: p.y, moved: false };
+      render();
+    } else {
+      if (state.mode === 'track' && e.shiftKey) app.drag = { kind: 'marquee', x0: p.x, y0: p.y };
+      else {
+        if (sel.size || app.selScenery != null || app.selArea != null) { sel.clear(); render(); }
+        app.drag = { kind: 'pan', x: p.x, y: p.y }; svg.classList.add('pan');
+      }
+    }
+    svg.setPointerCapture(e.pointerId);
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (!app.drag) return;
+    if (e.buttons === 0) return cancelDrag(); // the button was released without us noticing
+    const p = local(e);
+    if (app.drag.kind === 'end') return dragEnd(app.drag.which, app.drag.fixed, toWorld(p.x, p.y));
+    if (app.drag.kind === 'brush') return stroke(toWorld(p.x, p.y));
+    if (app.drag.kind === 'apt') {
+      const d = app.drag, a = state.areas.find((x) => x.id === d.id), w = toWorld(p.x, p.y);
+      if (!a) return;
+      if (!d.moved) { snapshot(); d.moved = true; }
+      a.pts[d.i] = { x: Math.round(w.x), y: Math.round(w.y) };
+      return render();
+    }
+    if (app.drag.kind === 'area') {
+      const d = app.drag, a = state.areas.find((x) => x.id === d.id), w = toWorld(p.x, p.y);
+      if (a && Math.hypot(w.x - d.x, w.y - d.y) * state.view.s > 3) {
+        if (!d.moved) snapshot();
+        d.moved = true;
+        a.pts = a.pts.map((q) => ({ x: Math.round(q.x + w.x - d.x), y: Math.round(q.y + w.y - d.y) }));
+        d.x = w.x; d.y = w.y; render();
+      }
+      return;
+    }
+    if (app.drag.kind === 'scenery') {
+      const d = app.drag, it = state.scenery.find((x) => x.id === d.id), w = toWorld(p.x, p.y);
+      if (it) {
+        if (!d.moved) snapshot();
+        d.moved = true;
+        const sn = snapPlatform(it.kind, w, state.pieces);
+        if (sn) Object.assign(it, sn); else { it.x = Math.round(w.x + d.dx); it.y = Math.round(w.y + d.dy); }
+        render();
+      }
+      return;
+    }
+    if (app.drag.kind === 'draw') {
+      if (!app.drag.moved && Math.hypot(p.x - app.drag.x, p.y - app.drag.y) < 5) return;
+      app.drag.moved = true;
+      const w = toWorld(p.x, p.y), from = app.drag.from, reach = 28 / state.view.s;
+      // if the cursor hovers over another open end, join it exactly
+      const to = app.ana.open.filter((c) => c !== from && Math.hypot(c.x - w.x, c.y - w.y) <= reach)
+        .sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y))[0] ?? null;
+      // if the cursor hovers over existing track, put a turnout in there and join its branch
+      const over = to ? undefined : state.pieces.find((q) => q.id !== from.piece && worldSamples(q).some((m) => Math.hypot(m.x - w.x, m.y - w.y) < 24));
+      const key = to ? `${to.piece}:${to.conn}` : over ? `turnout:${over.id}` : '';
+      if (over && key !== app.drag.key) app.ghost = turnoutInto(over, from, w);
+      if (over && app.ghost?.swap) { app.drag.key = key; return drawGhost(); }
+      if (!to || key !== app.drag.key) {
+        const left = remaining(), curve = drawCurve(from, left);
+        app.ghost = drawPath(state.pieces, from, w, to, state.table, state.holes, curve, 900000, left);
+      }
+      app.drag.key = key;
+      return drawGhost();
+    }
+    if (app.drag.kind === 'pan') {
+      state.view.cx -= (p.x - app.drag.x) / state.view.s;
+      state.view.cy += (p.y - app.drag.y) / state.view.s;
+      app.drag.x = p.x; app.drag.y = p.y;
+      render();
+    } else if (app.drag.kind === 'vertex') {
+      const w = toWorld(p.x, p.y);
+      state.table[app.drag.i] = { x: snap(w.x, state.grid), y: snap(w.y, state.grid) };
+      app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance);
+      render();
+    } else if (app.drag.kind === 'hole' || app.drag.kind === 'holeSize') {
+      const w = toWorld(p.x, p.y), id = app.drag.id, g = state.grid;
+      const h = state.holes.find((x) => x.id === id)!;
+      if (app.drag.kind === 'hole') { h.x = snap(w.x + app.drag.dx, g); h.y = snap(w.y + app.drag.dy, g); }
+      else if (h.kind === 'rect') { h.w = Math.max(100, snap(2 * (w.x - h.x), g)); h.h = Math.max(100, snap(2 * (w.y - h.y), g)); }
+      else h.r = Math.max(50, snap(Math.hypot(w.x - h.x, w.y - h.y), g));
+      app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance);
+      render();
+    } else if (app.drag.kind === 'marquee') {
+      const k = $<HTMLElement>('#marquee');
+      Object.assign(k.style, { display: 'block', left: `${Math.min(p.x, app.drag.x0)}px`, top: `${Math.min(p.y, app.drag.y0)}px`, width: `${Math.abs(p.x - app.drag.x0)}px`, height: `${Math.abs(p.y - app.drag.y0)}px` });
+    } else {
+      if (!app.drag.moved && Math.hypot(p.x - app.drag.x, p.y - app.drag.y) < 4) return;
+      if (!app.drag.moved) { snapshot(); app.drag.moved = true; app.last = null; }
+      const dx = (p.x - app.drag.x) / state.view.s, dy = -(p.y - app.drag.y) / state.view.s;
+      state.pieces = state.pieces.map((q) => (sel.has(q.id) ? { ...q, x: q.x + dx, y: q.y + dy } : q));
+      app.drag.x = p.x; app.drag.y = p.y;
+      app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance);
+      render();
+    }
+  });
+  svg.addEventListener('pointercancel', cancelDrag);
+  window.addEventListener('pointercancel', () => { if (app.carry) cancelDrag(); });
+  window.addEventListener('blur', () => { if (app.drag || app.carry || app.ghost) cancelDrag(); });
+  svg.addEventListener('pointerup', (e) => {
+    if (app.drag?.kind === 'draw') {
+      const done = app.drag.moved ? app.ghost : null;
+      app.drag = null; app.ghost = null;
+      if (done?.pieces.length) commitGhost(done.pieces, null, done.swap);
+      else drawGhost();
+      return;
+    }
+    if (app.drag?.kind === 'end') { app.drag = null; return render(); }
+    if (app.drag?.kind === 'scenery' || app.drag?.kind === 'area' || app.drag?.kind === 'brush' || app.drag?.kind === 'apt') { app.drag = null; save(); return render(); }
+    if (app.drag?.kind === 'marquee') {
+      const p = local(e), a = toWorld(Math.min(p.x, app.drag.x0), Math.max(p.y, app.drag.y0)), b = toWorld(Math.max(p.x, app.drag.x0), Math.min(p.y, app.drag.y0));
+      for (const q of state.pieces) if (worldSamples(q).some((w) => w.x >= a.x && w.x <= b.x && w.y >= a.y && w.y <= b.y)) sel.add(q.id);
+      $<HTMLElement>('#marquee').style.display = 'none';
+      app.drag = null; app.selConn = null;
+      return render();
+    }
+    if (app.drag?.kind === 'layout' && app.drag.moved) {
+      // a moved group snaps onto an open end nearby
+      if (sel.size < state.pieces.length) state.pieces = snapGroup(state.pieces, sel, Math.max(25, 14 / state.view.s));
+      app.drag = null;
+      return changed();
+    }
+    if (app.drag && app.drag.kind !== 'pan' && app.drag.kind !== 'layout') { save(); renderTableForm(); }
+    app.drag = null; svg.classList.remove('pan');
+  });
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const p = local(e), before = toWorld(p.x, p.y);
+    state.view.s = Math.min(6, Math.max(0.05, state.view.s * Math.exp(-e.deltaY * 0.0015)));
+    const after = toWorld(p.x, p.y);
+    state.view.cx += before.x - after.x; state.view.cy += before.y - after.y;
+    render();
+  }, { passive: false });
+  window.addEventListener('keydown', (e) => {
+    if ((e.target as Element).matches('input,select')) return;
+    if (app.is3d) { if (e.key === 'Escape' && app.cabId != null) leaveCab(); return; } // 3D is for viewing only
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
+    const key = e.key.toLowerCase();
+    if (state.mode === 'table') {
+      if (key === 'q' && app.selScenery != null) rotateSel(15);
+      if (key === 'e' && app.selScenery != null) rotateSel(-15);
+      if ((e.key === 'Delete' || e.key === 'Backspace') && (app.selScenery != null || app.selArea != null)) { e.preventDefault(); removeSelected(); }
+      if (e.key === 'Enter' && app.areaTool) finishArea();
+      if (e.key === 'Escape') { cancelDrag(); app.areaTool = null; setBrush(null); app.selScenery = null; app.selArea = null; app.note = ''; render(); }
+      return;
+    }
+    if (state.mode !== 'track') return;
+    if ((e.metaKey || e.ctrlKey) && key === 'a') { e.preventDefault(); return selectAll(); }
+    if (key === 'r') { if (app.carry) { app.carry.rot = (app.carry.rot + 30) % 360; return moveCarry(); } flip(); }
+    if (key === 'q') rotateSel(15);
+    if (key === 'e') rotateSel(-15);
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelected(); }
+    if (e.key === 'Escape') { sel.clear(); cancelDrag(); app.note = ''; render(); }
+  });
+  edit.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') commitEdit();
+    if (e.key === 'Escape') { editing = -1; edit.style.display = 'none'; }
+  });
+  edit.addEventListener('blur', commitEdit);
+}

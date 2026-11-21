@@ -108,7 +108,7 @@ export function buildGround(inp: GroundInput): Ground {
   // roads follow the raw hill, smoothed along their length, so they climb evenly
   const roads: RoadLine[] = [];
   for (const a of inp.areas) {
-    if (a.kind !== 'weg') continue;
+    if (a.kind !== 'road') continue;
     const line = outlineOf(a);
     if (line.length < 2) continue;
     const pts = densify(line, 8).map((p) => ({ ...p, z: flat ? 0 : heightAt(t, p.x, p.y) }));
@@ -120,10 +120,10 @@ export function buildGround(inp: GroundInput): Ground {
         p.z = s / n;
       });
     }
-    roads.push({ pts, half: (a.width ?? AREAS.weg.width) / 2 });
+    roads.push({ pts, half: (a.width ?? AREAS.road.width) / 2 });
   }
   // at a level crossing the road rises to the rails, with a short ramp on either side
-  const level = crossings(inp.areas, inp.pieces).filter((c) => c.kind === 'overweg');
+  const level = crossings(inp.areas, inp.pieces).filter((c) => c.kind === 'level');
   for (const r of roads) for (const p of r.pts) for (const c of level) {
     const h = (c.heading * Math.PI) / 180, dx = p.x - c.x, dy = p.y - c.y;
     const along = Math.abs(dx * Math.cos(h) + dy * Math.sin(h)), across = Math.abs(-dx * Math.sin(h) + dy * Math.cos(h));
@@ -139,8 +139,8 @@ export function buildGround(inp: GroundInput): Ground {
 
   const samples = new Buckets<TrackSample>(trackSamples(inp.pieces, t, 20));
   const roadPts = new Buckets(roads.flatMap((r) => r.pts.map((p) => ({ ...p, half: r.half }))));
-  const rivers = new Buckets(inp.areas.filter((a) => a.kind === 'rivier').flatMap((a) => densify(outlineOf(a), 8).map((p) => ({ ...p, half: (a.width ?? AREAS.rivier.width) / 2 }))));
-  const lakes = inp.areas.filter((a) => a.kind === 'meer' && a.pts.length > 2).map((a) => {
+  const rivers = new Buckets(inp.areas.filter((a) => a.kind === 'river').flatMap((a) => densify(outlineOf(a), 8).map((p) => ({ ...p, half: (a.width ?? AREAS.river.width) / 2 }))));
+  const lakes = inp.areas.filter((a) => a.kind === 'lake' && a.pts.length > 2).map((a) => {
     const poly = outlineOf(a), b = { x0: Math.min(...poly.map((p) => p.x)), x1: Math.max(...poly.map((p) => p.x)), y0: Math.min(...poly.map((p) => p.y)), y1: Math.max(...poly.map((p) => p.y)) };
     return { poly, b, edge: new Buckets(densify([...poly, poly[0]], 8)) };
   });

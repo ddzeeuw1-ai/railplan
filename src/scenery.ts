@@ -1,37 +1,37 @@
-// Decor: losse objecten naast het spoor (bomen, gebouwen). Voorlopig algemene vormen,
-// geen maten van bestaande bouwpakketten.
+// Scenery: loose objects beside the track (trees, buildings). Generic shapes for now,
+// not the sizes of real kits.
 import { worldSamples, type Placed } from './layout.ts';
 import { C_TRACK } from './c-track.ts';
 import { trackSamples } from './terrain.ts';
 import { bbox, clearOf, distToSegment, pointInPolygon, type Hole, type Pt } from './table.ts';
 
-export interface SceneryKind { id: string; name: string; group: 'boom' | 'gebouw' | 'perron'; shape: 'rond' | 'recht'; w: number; d: number; height: number; colour: string }
+export interface SceneryKind { id: string; name: string; group: 'tree' | 'building' | 'platform'; shape: 'round' | 'rect'; w: number; d: number; height: number; colour: string }
 export const SCENERY: SceneryKind[] = [
-  { id: 'loofboom', name: 'Deciduous tree', group: 'boom', shape: 'rond', w: 70, d: 70, height: 110, colour: '#5f9a4e' },
-  { id: 'naaldboom', name: 'Conifer', group: 'boom', shape: 'rond', w: 46, d: 46, height: 130, colour: '#2f6b47' },
-  { id: 'struik', name: 'Shrub', group: 'boom', shape: 'rond', w: 34, d: 34, height: 30, colour: '#7fae5a' },
-  { id: 'huis', name: 'House', group: 'gebouw', shape: 'recht', w: 110, d: 80, height: 70, colour: '#c9a27a' },
-  { id: 'schuur', name: 'Shed', group: 'gebouw', shape: 'recht', w: 70, d: 50, height: 40, colour: '#a8825f' },
-  { id: 'station', name: 'Station building', group: 'gebouw', shape: 'recht', w: 240, d: 90, height: 80, colour: '#c2553a' },
-  { id: 'perron', name: 'Platform', group: 'perron', shape: 'recht', w: 188.3, d: 50, height: 12, colour: '#b9b4a6' },
-  { id: 'perronkap', name: 'Platform with canopy', group: 'perron', shape: 'recht', w: 188.3, d: 50, height: 75, colour: '#b9b4a6' },
-  { id: 'perroneind', name: 'Platform end (ramp)', group: 'perron', shape: 'recht', w: 94.2, d: 50, height: 12, colour: '#a39d8d' },
-  { id: 'loods', name: 'Warehouse', group: 'gebouw', shape: 'recht', w: 200, d: 120, height: 75, colour: '#8f9aa3' },
+  { id: 'deciduous', name: 'Deciduous tree', group: 'tree', shape: 'round', w: 70, d: 70, height: 110, colour: '#5f9a4e' },
+  { id: 'conifer', name: 'Conifer', group: 'tree', shape: 'round', w: 46, d: 46, height: 130, colour: '#2f6b47' },
+  { id: 'shrub', name: 'Shrub', group: 'tree', shape: 'round', w: 34, d: 34, height: 30, colour: '#7fae5a' },
+  { id: 'house', name: 'House', group: 'building', shape: 'rect', w: 110, d: 80, height: 70, colour: '#c9a27a' },
+  { id: 'shed', name: 'Shed', group: 'building', shape: 'rect', w: 70, d: 50, height: 40, colour: '#a8825f' },
+  { id: 'station', name: 'Station building', group: 'building', shape: 'rect', w: 240, d: 90, height: 80, colour: '#c2553a' },
+  { id: 'platform', name: 'Platform', group: 'platform', shape: 'rect', w: 188.3, d: 50, height: 12, colour: '#b9b4a6' },
+  { id: 'platform-canopy', name: 'Platform with canopy', group: 'platform', shape: 'rect', w: 188.3, d: 50, height: 75, colour: '#b9b4a6' },
+  { id: 'platform-end', name: 'Platform end (ramp)', group: 'platform', shape: 'rect', w: 94.2, d: 50, height: 12, colour: '#a39d8d' },
+  { id: 'warehouse', name: 'Warehouse', group: 'building', shape: 'rect', w: 200, d: 120, height: 75, colour: '#8f9aa3' },
 ];
 export const kindOf = (id: string) => SCENERY.find((k) => k.id === id);
 
-export interface SceneryItem { id: number; kind: string; x: number; y: number; rot: number; /** afwijkende lengte, voor een perron dat naast een railstuk is geklikt */ w?: number }
-/** Lengte van het object langs zijn eigen as. */
+export interface SceneryItem { id: number; kind: string; x: number; y: number; rot: number; /** a different length, for a platform snapped beside a track piece */ w?: number }
+/** Length of the object along its own axis. */
 export const widthOf = (item: { kind: string; w?: number }) => item.w ?? kindOf(item.kind)?.w ?? 0;
 
-/** Vrije ruimte die naast het hart van het spoor nodig is (halve bedding plus speling voor de trein). */
+/** Clearance needed beside the track centre line (half the roadbed plus room for the train). */
 export const TRACK_CLEARANCE = 28;
 
-/** Punten op de omtrek van het object, in tafelcoördinaten. */
+/** Points on the object's outline, in table coordinates. */
 export function outline(item: SceneryItem): Pt[] {
   const k = kindOf(item.kind);
   if (!k) return [];
-  if (k.shape === 'rond') return Array.from({ length: 12 }, (_, i) => ({ x: item.x + (k.w / 2) * Math.cos((i * Math.PI) / 6), y: item.y + (k.w / 2) * Math.sin((i * Math.PI) / 6) }));
+  if (k.shape === 'round') return Array.from({ length: 12 }, (_, i) => ({ x: item.x + (k.w / 2) * Math.cos((i * Math.PI) / 6), y: item.y + (k.w / 2) * Math.sin((i * Math.PI) / 6) }));
   const r = (item.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r), out: Pt[] = [];
   const n = 5, w = widthOf(item);
   for (let i = 0; i < n; i++) {
@@ -41,7 +41,7 @@ export function outline(item: SceneryItem): Pt[] {
   return out;
 }
 
-/** Objecten die te dicht op het spoor staan of buiten de tafel vallen. */
+/** Objects that stand too close to the track or fall off the table. */
 export function sceneryProblems(items: SceneryItem[], pieces: Placed[], table: Pt[], holes: Hole[]): { track: Set<number>; outside: Set<number> } {
   const track = new Set<number>(), outside = new Set<number>();
   const samples = pieces.flatMap(worldSamples);
@@ -62,31 +62,31 @@ export const sceneryCounts = (items: SceneryItem[]) => {
   return m;
 };
 
-// ---- Perrons: modules die naast een recht railstuk klikken ----
-/** Afstand van het hart van het spoor tot de perronrand. */
+// ---- Platforms: modules that snap beside a straight track piece ----
+/** Distance from the track centre line to the platform edge. */
 export const PLATFORM_EDGE = TRACK_CLEARANCE + 1;
-/** Plek voor een perronmodule naast het dichtstbijzijnde rechte railstuk, aan de kant van de cursor. */
+/** Spot for a platform module beside the nearest straight track piece, on the cursor's side. */
 export function snapPlatform(kind: string, at: Pt, pieces: Placed[], reach = 110): { x: number; y: number; rot: number; w: number } | null {
   const k = kindOf(kind);
-  if (!k || k.group !== 'perron') return null;
+  if (!k || k.group !== 'platform') return null;
   let best: { x: number; y: number; rot: number; w: number } | null = null, bd = reach;
   for (const p of pieces) {
     const def = C_TRACK[p.article];
-    if (def.category !== 'recht') continue;
+    if (def.category !== 'straight') continue;
     const len = def.routes[0].length, r = (p.rot * Math.PI) / 180, ux = Math.cos(r), uy = Math.sin(r);
     const dx = at.x - p.x, dy = at.y - p.y, along = dx * ux + dy * uy, side = -dx * uy + dy * ux;
     if (along < -20 || along > len + 20 || Math.abs(side) > bd) continue;
     bd = Math.abs(side);
     const off = (PLATFORM_EDGE + k.d / 2) * (side >= 0 ? 1 : -1);
-    // een perroneinde houdt zijn eigen lengte en schuift naar het dichtstbijzijnde uiteinde
-    const w = kind === 'perroneind' ? Math.min(k.w, len) : len, mid = kind === 'perroneind' ? (along < len / 2 ? w / 2 : len - w / 2) : len / 2;
+    // a platform end keeps its own length and slides to the nearest end
+    const w = kind === 'platform-end' ? Math.min(k.w, len) : len, mid = kind === 'platform-end' ? (along < len / 2 ? w / 2 : len - w / 2) : len / 2;
     best = { x: p.x + ux * mid - uy * off, y: p.y + uy * mid + ux * off, rot: (((p.rot + (side >= 0 ? 0 : 180)) % 360) + 360) % 360, w };
   }
   return best;
 }
 
-// ---- Vlakken en lijnen: bos, dorp, meer, rivier, weg ----
-export type AreaKind = 'bos' | 'dorp' | 'meer' | 'rivier' | 'weg';
+// ---- Areas and lines: forest, village, lake, river, road ----
+export type AreaKind = 'forest' | 'village' | 'lake' | 'river' | 'road';
 export interface Area { id: number; kind: AreaKind; pts: Pt[]; width?: number; /** smooth curves through the points instead of corners */ round?: boolean }
 
 /** Smooth curve through the points (centripetal Catmull-Rom), as a dense polyline. */
@@ -116,32 +116,32 @@ export const outlineOf = (a: Area): Pt[] => (a.round ? smooth(a.pts, !AREAS[a.ki
 /** A ready-made shape around a point, for dropping an area or line from the list. */
 export function defaultArea(kind: AreaKind, at: Pt): Pt[] {
   const r = (dx: number, dy: number) => ({ x: Math.round(at.x + dx), y: Math.round(at.y + dy) });
-  if (kind === 'rivier') return [r(-320, -60), r(-110, 50), r(110, -50), r(320, 60)];
-  if (kind === 'weg') return [r(-300, 0), r(0, 0), r(300, 0)];
-  const [rx, ry] = kind === 'meer' ? [160, 110] : kind === 'dorp' ? [210, 150] : [240, 170];
+  if (kind === 'river') return [r(-320, -60), r(-110, 50), r(110, -50), r(320, 60)];
+  if (kind === 'road') return [r(-300, 0), r(0, 0), r(300, 0)];
+  const [rx, ry] = kind === 'lake' ? [160, 110] : kind === 'village' ? [210, 150] : [240, 170];
   return Array.from({ length: 7 }, (_, i) => { const a = (i / 7) * Math.PI * 2, w = 1 + 0.12 * Math.sin(i * 2.3); return r(Math.cos(a) * rx * w, Math.sin(a) * ry * w); });
 }
 export const AREAS: Record<AreaKind, { name: string; line: boolean; width: number; colour: string; hint: string }> = {
-  bos: { name: 'Forest', line: false, width: 0, colour: '#5f9a4e', hint: 'area with trees' },
-  dorp: { name: 'Village', line: false, width: 0, colour: '#c9a27a', hint: 'area with houses' },
-  meer: { name: 'Lake', line: false, width: 0, colour: '#6fa8c9', hint: 'water area' },
-  rivier: { name: 'River', line: true, width: 70, colour: '#6fa8c9', hint: 'line, 70 mm wide' },
-  weg: { name: 'Road', line: true, width: 45, colour: '#8d8f92', hint: 'line, 45 mm wide' },
+  forest: { name: 'Forest', line: false, width: 0, colour: '#5f9a4e', hint: 'area with trees' },
+  village: { name: 'Village', line: false, width: 0, colour: '#c9a27a', hint: 'area with houses' },
+  lake: { name: 'Lake', line: false, width: 0, colour: '#6fa8c9', hint: 'water area' },
+  river: { name: 'River', line: true, width: 70, colour: '#6fa8c9', hint: 'line, 70 mm wide' },
+  road: { name: 'Road', line: true, width: 45, colour: '#8d8f92', hint: 'line, 45 mm wide' },
 };
 const rand = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
-/** De bomen of huizen die een bos of dorp vullen; ze wijken voor het spoor en zijn elke keer dezelfde. */
+/** The trees or houses that fill a forest or village; they keep clear of the track and are the same every time. */
 export function populate(area: Area, pieces: Placed[], holes: Hole[] = []): SceneryItem[] {
-  if (area.kind !== 'bos' && area.kind !== 'dorp') return [];
+  if (area.kind !== 'forest' && area.kind !== 'village') return [];
   if (area.pts.length < 3) return [];
   const shape = outlineOf(area);
   const b = bbox(shape), rnd = rand(area.id * 7919 + 13), out: SceneryItem[] = [];
   const samples = pieces.flatMap(worldSamples).filter((q) => q.x > b.x - 150 && q.x < b.x + b.w + 150 && q.y > b.y - 150 && q.y < b.y + b.h + 150);
-  const step = area.kind === 'bos' ? 62 : 170;
+  const step = area.kind === 'forest' ? 62 : 170;
   for (let y = b.y + step / 2; y < b.y + b.h; y += step) for (let x = b.x + step / 2; x < b.x + b.w; x += step) {
     const r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
-    const kind = area.kind === 'bos' ? (r3 < 0.5 ? 'loofboom' : r3 < 0.85 ? 'naaldboom' : 'struik') : r3 < 0.7 ? 'huis' : 'schuur';
-    const item: SceneryItem = { id: -(area.id * 100000 + out.length + 1), kind, x: Math.round(x + (r1 - 0.5) * step * 0.7), y: Math.round(y + (r2 - 0.5) * step * 0.7), rot: area.kind === 'bos' ? 0 : r4 < 0.5 ? 0 : 90 };
+    const kind = area.kind === 'forest' ? (r3 < 0.5 ? 'deciduous' : r3 < 0.85 ? 'conifer' : 'shrub') : r3 < 0.7 ? 'house' : 'shed';
+    const item: SceneryItem = { id: -(area.id * 100000 + out.length + 1), kind, x: Math.round(x + (r1 - 0.5) * step * 0.7), y: Math.round(y + (r2 - 0.5) * step * 0.7), rot: area.kind === 'forest' ? 0 : r4 < 0.5 ? 0 : 90 };
     const pts = [...outline(item), { x: item.x, y: item.y }];
     if (!pts.every((p) => pointInPolygon(p, shape) && clearOf(p, [{ x: -1e6, y: -1e6 }, { x: 1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: -1e6, y: 1e6 }], holes, 0))) continue;
     if (samples.some((q) => pts.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < TRACK_CLEARANCE + 8))) continue;
@@ -150,17 +150,17 @@ export function populate(area: Area, pieces: Placed[], holes: Hole[] = []): Scen
   return out;
 }
 
-export interface Crossing { x: number; y: number; z: number; heading: number; kind: 'brug' | 'overweg'; span: number }
-/** Waar het spoor een rivier, meer of weg kruist: een brug over water, een overweg over een weg. */
+export interface Crossing { x: number; y: number; z: number; heading: number; kind: 'bridge' | 'level'; span: number }
+/** Where the track crosses a river, lake or road: a bridge over water, a level crossing over a road. */
 export function crossings(areas: Area[], pieces: Placed[]): Crossing[] {
   const out: Crossing[] = [];
   for (const a of areas) {
-    if (a.kind === 'bos' || a.kind === 'dorp') continue;
+    if (a.kind === 'forest' || a.kind === 'village') continue;
     const def = AREAS[a.kind], half = (a.width ?? def.width) / 2;
     const shape = outlineOf(a);
     const inside = (p: Pt) => def.line ? shape.some((q, i) => i > 0 && distToSegment(p, shape[i - 1], q) < half) : shape.length > 2 && pointInPolygon(p, shape);
     let run: { x: number; y: number; z: number; heading: number; piece: number }[] = [];
-    const flush = () => { if (run.length) { const m = run[Math.floor(run.length / 2)]; out.push({ x: m.x, y: m.y, z: m.z, heading: m.heading, kind: a.kind === 'weg' ? 'overweg' : 'brug', span: Math.hypot(run[0].x - run[run.length - 1].x, run[0].y - run[run.length - 1].y) + 30 }); run = []; } };
+    const flush = () => { if (run.length) { const m = run[Math.floor(run.length / 2)]; out.push({ x: m.x, y: m.y, z: m.z, heading: m.heading, kind: a.kind === 'road' ? 'level' : 'bridge', span: Math.hypot(run[0].x - run[run.length - 1].x, run[0].y - run[run.length - 1].y) + 30 }); run = []; } };
     for (const s of trackSamples(pieces, null, 10)) {
       const prev = run[run.length - 1];
       if (prev && Math.hypot(prev.x - s.x, prev.y - s.y) > 30) flush();
@@ -168,6 +168,6 @@ export function crossings(areas: Area[], pieces: Placed[]): Crossing[] {
     }
     flush();
   }
-  // één markering per kruising, ook als die over een naad tussen twee stukken valt
+  // one mark per crossing, even when it falls over a joint between two pieces
   return out.filter((c, i) => !out.some((d, j) => j < i && d.kind === c.kind && Math.hypot(c.x - d.x, c.y - d.y) < 90));
 }

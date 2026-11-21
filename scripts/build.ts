@@ -11,9 +11,9 @@ const js = out.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
 const css = readFileSync(new URL('src/app/style.css', root), 'utf8');
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Model railway – layout designer</title><style>${css}</style></head><body>
-<svg id="blad" xmlns="http://www.w3.org/2000/svg"></svg>
-<canvas id="drie"></canvas>
-<div class="weergave"><button id="v2d">2D</button><button id="v3d">3D</button><button id="passend" title="Fit the layout to the window">Fit</button><label class="alleen3d glas"><input type="checkbox" id="terrein-glas"> See-through terrain</label><span class="alleen3d vrij">drag: rotate · right-drag: pan · scroll: zoom</span><button id="cab-leave" class="alleen-cab">Leave cab</button></div>
+<svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
+<canvas id="view3d"></canvas>
+<div class="viewbar"><button id="v2d">2D</button><button id="v3d">3D</button><button id="fit" title="Fit the layout to the window">Fit</button><label class="only-3d glass"><input type="checkbox" id="terrain-glass"> See-through terrain</label><span class="only-3d orbit-hint">drag: rotate · right-drag: pan · scroll: zoom</span><button id="cab-leave" class="only-cab">Leave cab</button></div>
 <input id="edit" type="text" inputmode="decimal">
 
 <aside class="side left" id="left">
@@ -22,19 +22,19 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 
   <section class="t-project">
     <details class="sec" id="sec-project" open><summary>Project</summary>
-      <div class="row"><input id="ontwerp-naam" type="text" placeholder="Project name" style="flex:1;min-width:0" aria-label="Project name"><button id="ontwerp-bewaar">Save</button></div>
+      <div class="row"><input id="design-name" type="text" placeholder="Project name" style="flex:1;min-width:0" aria-label="Project name"><button id="design-save">Save</button></div>
       <div class="hint" style="margin:0 0 6px">Saved designs stay in this browser, with table, track, heights, signals, scenery and trains.</div>
-      <div id="ontwerpen"></div>
-      <div class="row wrap" style="margin-top:6px"><button id="ontwerp-nieuw">New project…</button><button id="start-open">Start page</button></div>
+      <div id="designs"></div>
+      <div class="row wrap" style="margin-top:6px"><button id="design-new">New project…</button><button id="start-open">Start page</button></div>
     </details>
     <details class="sec" id="sec-files" open><summary>Files and print</summary>
-      <div class="row wrap"><button id="opslaan">Save as file</button><button id="openen">Open file</button><button id="afdrukken">Print / PDF</button></div>
+      <div class="row wrap"><button id="save-file">Save as file</button><button id="open-file">Open file</button><button id="print-sheet">Print / PDF</button></div>
       <div class="hint" style="margin-top:2px">A file takes a design to another computer or serves as a backup. Print gives a scale drawing with the parts and shopping list.</div>
-      <input id="bestand" type="file" accept=".json,application/json" hidden>
+      <input id="design-file" type="file" accept=".json,application/json" hidden>
     </details>
     <details class="sec" id="sec-overview"><summary>Overview</summary>
       <h3>Table</h3><dl id="info"></dl>
-      <h3>Track</h3><dl id="baan-info"></dl>
+      <h3>Track</h3><dl id="track-info"></dl>
     </details>
     <details class="sec" id="sec-sheet"><summary>Sheet</summary>
       <dl class="sheet"><dt>Project</dt><dd id="sheet-name">Untitled</dd><dt>Sheet</dt><dd>01 · layout design</dd><dt>System</dt><dd id="sheet-system">Märklin H0 · C track</dd><dt>Control</dt><dd id="sheet-control">digital</dd><dt>Units</dt><dd>millimetres</dd></dl>
@@ -44,27 +44,27 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   <section class="t-table">
     <div class="note3d"><b>3D is for viewing.</b> Editing the table, terrain and objects happens in the 2D view.<div class="row" style="margin-top:6px"><button class="to2d">Back to 2D</button></div></div>
     <div class="warn" id="warn"></div>
-    <div id="obj-sel" class="keuze" hidden></div>
+    <div id="obj-sel" class="choice" hidden></div>
     <details class="sec" id="sec-shape" open><summary>Table shape</summary>
-      <div class="row"><label for="breedte">Width</label><input id="breedte" type="number" value="2400" step="10" min="100"><span class="mm">mm</span></div>
-      <div class="row"><label for="diepte">Depth</label><input id="diepte" type="number" value="1200" step="10" min="100"><span class="mm">mm</span></div>
-      <div class="row"><button id="vorm-rechthoek">Rectangle</button><button id="vorm-l">L-shape</button><button id="vorm-u">U-shape</button></div>
-      <div class="row"><label for="raster">Snap grid</label><select id="raster"><option value="1">1 mm</option><option value="5">5 mm</option><option value="10">10 mm</option><option value="50">50 mm</option></select></div>
+      <div class="row"><label for="table-w">Width</label><input id="table-w" type="number" value="2400" step="10" min="100"><span class="mm">mm</span></div>
+      <div class="row"><label for="table-d">Depth</label><input id="table-d" type="number" value="1200" step="10" min="100"><span class="mm">mm</span></div>
+      <div class="row"><button id="shape-rect">Rectangle</button><button id="shape-l">L-shape</button><button id="shape-u">U-shape</button></div>
+      <div class="row"><label for="grid-size">Snap grid</label><select id="grid-size"><option value="1">1 mm</option><option value="5">5 mm</option><option value="10">10 mm</option><option value="50">50 mm</option></select></div>
     </details>
-    <details class="sec" id="sec-sides"><summary>Sides (exact dimensions)</summary><div id="zijden"></div></details>
+    <details class="sec" id="sec-sides"><summary>Sides (exact dimensions)</summary><div id="sides"></div></details>
     <details class="sec" id="sec-holes" open><summary>Holes in the table</summary>
-      <div class="row"><button id="gat-vierkant">+ Square hole</button><button id="gat-rond">+ Round hole</button></div>
-      <div id="gaten"></div>
+      <div class="row"><button id="hole-square">+ Square hole</button><button id="hole-round">+ Round hole</button></div>
+      <div id="holes"></div>
     </details>
     <details class="sec" id="sec-ground" open><summary>Ground surface</summary>
       <div class="swatches" id="swatches"></div>
       <div class="hint" style="margin:4px 0 0">Pick a surface and drag over the table or the hills to paint it; Erase brings back the bare table. The brush size is shared with the terrain brushes.</div>
-      <div class="row wrap" style="margin-top:6px"><button id="grond-wis">Clear painted ground</button></div>
+      <div class="row wrap" style="margin-top:6px"><button id="ground-clear">Clear painted ground</button></div>
     </details>
     <details class="sec" id="sec-terrain" open><summary>Terrain</summary>
       <div class="hint" style="margin:0 0 6px">Pick Raise, Lower or Smooth on the tool wheel and drag over the table.</div>
       <div class="row"><label for="brush-r">Brush size</label><input id="brush-r" type="range" min="80" max="450" step="10" value="200" style="flex:1;min-width:0"></div>
-      <div class="row wrap"><button id="terrein-wis" title="Removes hills and painted ground">Clear terrain</button></div>
+      <div class="row wrap"><button id="terrain-clear" title="Removes hills and painted ground">Clear terrain</button></div>
     </details>
     <details class="sec" id="sec-table-help"><summary>Help</summary>
       <div class="hint"><b>Shape:</b> type a dimension here, or click a red dimension on the drawing. Drag a corner to change the shape; click a small circle to add a corner, double-click a corner to remove it. Drag a hole to move it; its red square resizes it.</div>
@@ -76,7 +76,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 
   <section class="t-track">
     <div class="note3d"><b>3D is for viewing.</b> Editing the track happens in the 2D view.<div class="row" style="margin-top:6px"><button class="to2d">Back to 2D</button></div></div>
-    <div class="warn" id="baan-warn"></div>
+    <div class="warn" id="track-warn"></div>
     <details class="sec" id="sec-draw" open><summary>Drawing</summary>
       <label class="check" style="font-weight:400;margin:0 0 4px"><input type="checkbox" id="own-build"> Suggest own pieces only</label>
       <label class="check" style="font-weight:400;margin:0 0 4px"><input type="checkbox" id="parts"> Show separate pieces</label>
@@ -86,11 +86,11 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <div class="row"><button id="gen">Generate proposals</button></div>
     </details>
     <details class="sec" id="sec-height" open><summary>Height</summary>
-      <div class="row"><label for="h-doel">Clearance</label><select id="h-doel" style="width:128px"><option value="75">75 mm (steam, diesel)</option><option value="105">105 mm (catenary)</option></select></div>
+      <div class="row"><label for="h-clearance">Clearance</label><select id="h-clearance" style="width:128px"><option value="75">75 mm (steam, diesel)</option><option value="105">105 mm (catenary)</option></select></div>
       <div class="row"><label for="h-max">Warn above</label><select id="h-max" style="width:128px"><option value="3">3% (normal)</option><option value="5">5% (short trains)</option></select></div>
-      <div id="h-keuze">
-        <div class="row"><label for="h-a"><span class="eind">A</span> Height at A</label><input id="h-a" type="number" step="1" min="0" value="0"><span class="mm">mm</span></div>
-        <div class="row"><label for="h-b"><span class="eind">B</span> Height at B</label><input id="h-b" type="number" step="1" min="0" value="0"><span class="mm">mm</span></div>
+      <div id="h-choice">
+        <div class="row"><label for="h-a"><span class="end-tag">A</span> Height at A</label><input id="h-a" type="number" step="1" min="0" value="0"><span class="mm">mm</span></div>
+        <div class="row"><label for="h-b"><span class="end-tag">B</span> Height at B</label><input id="h-b" type="number" step="1" min="0" value="0"><span class="mm">mm</span></div>
         <div class="row"><label for="h-top">Top (viaduct)</label><input id="h-top" type="number" step="1" min="0" value="75"><span class="mm">mm</span></div>
         <div class="row wrap"><button id="h-ramp">Ramp A → B</button><button id="h-viaduct">Viaduct A – top – B</button><button id="h-zero">Back to table</button></div>
       </div>
@@ -106,16 +106,16 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 
   <section class="t-drive">
     <details class="sec" id="sec-run" open><summary>Run</summary>
-      <div class="row wrap"><button id="rij-start">Start all</button><button id="rij-pauze">Pause all</button><button id="rij-reset">Place again</button></div>
+      <div class="row wrap"><button id="drive-start">Start all</button><button id="drive-pause">Pause all</button><button id="drive-reset">Place again</button></div>
       <label class="check" style="font-weight:400;margin:4px 0 0"><input type="checkbox" id="own-trains"> Own rolling stock only</label>
-      <div class="warn" id="rij-info"></div>
+      <div class="warn" id="drive-info"></div>
     </details>
     <details class="sec" id="sec-digital" open><summary>Digital control</summary>
       <div class="row"><span style="flex:1">Status</span><b id="dig-status">simulation</b></div>
-      <div class="row"><input id="dig-url" type="text" value="ws://localhost:8731" style="flex:1;min-width:0" aria-label="Bridge address"><button id="dig-verbind">Connect</button></div>
+      <div class="row"><input id="dig-url" type="text" value="ws://localhost:8731" style="flex:1;min-width:0" aria-label="Bridge address"><button id="dig-connect">Connect</button></div>
       <div class="row wrap"><button id="dig-stop">Emergency stop</button><button id="dig-go">Track power on</button></div>
     </details>
-    <details class="sec" id="sec-addr"><summary>Decoder addresses</summary><div id="dig-adressen"></div></details>
+    <details class="sec" id="sec-addr"><summary>Decoder addresses</summary><div id="dig-addresses"></div></details>
     <details class="sec" id="sec-log"><summary>Command log</summary><div id="dig-log" class="log"></div></details>
     <details class="sec" id="sec-drive-help"><summary>Help</summary>
       <div class="hint"><b>Trains:</b> build each train on the right: locomotive, wagons and speed. With "Own rolling stock only" you choose from your own locomotives and wagons, and each item can be in only one train. A train waits when another runs just ahead of it, and reverses at the end of a track.</div>
@@ -130,16 +130,16 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <aside class="side right" id="right">
 <div class="side-body" id="right-body">
   <section class="t-project">
-    <details class="sec" id="sec-parts"><summary id="stuk-kop">Parts list</summary><dl id="stuklijst"></dl></details>
-    <details class="sec" id="sec-inv"><summary>Inventory</summary><div id="voorraad"></div></details>
+    <details class="sec" id="sec-parts"><summary id="parts-head">Parts list</summary><dl id="parts-list"></dl></details>
+    <details class="sec" id="sec-inv"><summary>Inventory</summary><div id="stock"></div></details>
   </section>
   <section class="t-table"><div id="assets"></div></section>
   <section class="t-track">
     <div class="seg"><button id="pane-parts">Parts</button><button id="pane-props">Proposals</button></div>
-    <div id="palet"></div>
-    <div id="voorstellen" hidden><div class="hint">No proposals yet. Click "Generate proposals" on the left.</div></div>
+    <div id="palette"></div>
+    <div id="proposals" hidden><div class="hint">No proposals yet. Click "Generate proposals" on the left.</div></div>
   </section>
-  <section class="t-drive"><div id="treinen"></div></section>
+  <section class="t-drive"><div id="trains"></div></section>
 </div>
 <button class="handle" id="toggle-right" title="Hide panel" aria-label="Hide right panel">›</button>
 </aside>
@@ -193,7 +193,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Peco Streamline</b>2-rail DC · flexible track</span><em>coming later</em></label>
     </fieldset>
     <div class="field">Control<div class="seg2"><label><input type="radio" name="np-ctl" value="digital" checked> Digital (Central Station)</label><label><input type="radio" name="np-ctl" value="analog"> Analog (transformer)</label></div></div>
-    <div class="field">Table<div class="row"><select id="np-shape" style="width:110px"><option value="rechthoek">Rectangle</option><option value="l">L-shape</option><option value="u">U-shape</option></select><input id="np-w" type="number" value="2400" min="300" step="10" aria-label="Width"><span class="mm">×</span><input id="np-d" type="number" value="1200" min="300" step="10" aria-label="Depth"><span class="mm">mm</span></div></div>
+    <div class="field">Table<div class="row"><select id="np-shape" style="width:110px"><option value="rect">Rectangle</option><option value="l">L-shape</option><option value="u">U-shape</option></select><input id="np-w" type="number" value="2400" min="300" step="10" aria-label="Width"><span class="mm">×</span><input id="np-d" type="number" value="1200" min="300" step="10" aria-label="Depth"><span class="mm">mm</span></div></div>
     <div class="field">Start with<div class="seg2"><label><input type="radio" name="np-begin" value="empty" checked> Empty table</label><label><input type="radio" name="np-begin" value="oval"> Example oval</label></div></div>
     <button type="button" id="np-create" class="primary">Create project</button>
    </div>
@@ -216,7 +216,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   <button id="mode-track"><svg viewBox="0 0 24 24"><path d="M6 21C6 12 18 12 18 3M9 20.5l-3-1M10 16.5l-3.5-.5M12 13.5l-3-1.5M15 10.5l-2.5-2M17 7l-2.8-1.4M18 3.5h-3"/></svg>Track</button>
   <button id="mode-drive"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 21l2-4M16 21l-2-4"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/></svg>Drive</button>
 </nav>
-<div id="kader"></div>
+<div id="marquee"></div>
 <div id="print"></div>
 <div class="scalebar" id="scale"></div>
 <script>${js}</script></body></html>`;

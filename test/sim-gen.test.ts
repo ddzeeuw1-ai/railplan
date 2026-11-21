@@ -20,7 +20,7 @@ const curves = Array.from({ length: 6 }, () => ['24130'] as [string]);
 const oval = chain([['24188'], ['24172'], ...curves, ['24188'], ['24172'], ...curves]);
 const lap = 720 + 2 * Math.PI * 360;
 
-test('een rondje over de ovaal eindigt op het beginpunt', () => {
+test('a lap of the oval ends at the start point', () => {
   const net = buildNetwork(oval);
   const start = poseAt(net.routes[0], 0);
   const { head, blocked } = advanceHead(net, { route: 0, s: 0, forward: true }, lap, {});
@@ -29,7 +29,7 @@ test('een rondje over de ovaal eindigt op het beginpunt', () => {
   assert.ok(Math.hypot(end.x - start.x, end.y - start.y) < 0.01);
 });
 
-test('trein rijdt rond zonder om te keren en blijft op lengte', () => {
+test('a train runs round without reversing and keeps its length', () => {
   const net = buildNetwork(oval), train = createTrain(net);
   for (let i = 0; i < 500; i++) stepTrain(net, train, 13, {});
   assert.equal(train.reversals, 0);
@@ -38,7 +38,7 @@ test('trein rijdt rond zonder om te keren en blijft op lengte', () => {
   assert.ok(Math.hypot(v[0].x - v[2].x, v[0].y - v[2].y) < TRAIN_LENGTH);
 });
 
-test('wisselstand bepaalt de tak', () => {
+test('turnout setting decides the branch', () => {
   const pieces = chain([['24188'], ['24611', 'a', 'b'], ['24188']], { x: 0, y: 0, heading: 0 });
   const toe = worldConnectors(pieces[1]).find((c) => c.conn === 'c')!;
   const all = [...pieces, ...chain([['24224', 'b']], toe, 10)];
@@ -49,17 +49,17 @@ test('wisselstand bepaalt de tak', () => {
   assert.equal(net.routes[branch.route].piece, 10);
 });
 
-test('aan het eind van het spoor keert de trein om', () => {
+test('at the end of the track the train reverses', () => {
   const net = buildNetwork(chain([['24360'], ['24360'], ['24360'], ['24977']], { x: 0, y: 0, heading: 0 }));
   const train = createTrain(net);
   for (let i = 0; i < 300; i++) stepTrain(net, train, 10, {});
   assert.ok(train.reversals >= 2);
 });
 
-test('generator: voorstellen op 2400 x 1200 sluiten en passen', () => {
-  const table = presets.rechthoek(2400, 1200);
+test('generator: proposals on 2400 x 1200 close and fit', () => {
+  const table = presets.rect(2400, 1200);
   const list = generate(table, null);
-  assert.ok(list.length >= 4, `kreeg ${list.length}`);
+  assert.ok(list.length >= 4, `got ${list.length}`);
   assert.ok(list.some((p) => p.name.includes('passing loop')) && list.some((p) => p.name.startsWith('Double oval')));
   for (const p of list) {
     const a = analyse(p.pieces, table);
@@ -67,29 +67,29 @@ test('generator: voorstellen op 2400 x 1200 sluiten en passen', () => {
   }
 });
 
-test('generator: met alleen startset C1 blijft elk voorstel binnen de voorraad', () => {
+test('generator: with only starter set C1 every proposal stays within stock', () => {
   const stock: Record<string, number> = { '24130': 12, '24188': 2, '24172': 2 };
-  const list = generate(presets.rechthoek(2400, 1200), stock);
+  const list = generate(presets.rect(2400, 1200), stock);
   assert.ok(list.some((p) => p.name === 'Oval R1'));
   for (const p of list) for (const [a, n] of p.counts) assert.ok(n <= (stock[a] ?? 0), `${p.name}: ${n}x ${a}`);
 });
 
-test('generator: L-tafel en te kleine tafel', () => {
+test('generator: L table and a table that is too small', () => {
   const l = presets.l(2400, 1800);
   for (const p of generate(l, null)) assert.equal(analyse(p.pieces, l).outside.size, 0, p.name);
   assert.ok(generate(l, null).length > 0);
-  assert.equal(generate(presets.rechthoek(600, 600), null).length, 0);
+  assert.equal(generate(presets.rect(600, 600), null).length, 0);
 });
 
-test('generator: lus volgt een U-tafel en een tafel met gat, dubbelspoor krijgt overloopwissels', () => {
+test('generator: the loop follows a U table and a table with a hole, double track gets crossovers', () => {
   const u = presets.u(2400, 1200);
   const onU = generate(u, null, [], { seed: 3 });
   const edge = onU.find((p) => p.name === 'Along the table edge');
-  assert.ok(edge, 'geen lus langs de rand van de U-tafel');
+  assert.ok(edge, 'no loop along the edge of the U table');
   assert.ok(edge!.length > 6000);
   for (const p of onU) { const a = analyse(p.pieces, u); assert.deepEqual([a.open.length, a.collisions.size, a.outside.size], [0, 0, 0], p.name); }
 
-  const table = presets.rechthoek(2400, 1400);
+  const table = presets.rect(2400, 1400);
   const holes = [{ id: 1, kind: 'circle' as const, x: 1200, y: 700, r: 300 }];
   const list = generate(table, null, holes, { seed: 5 });
   assert.ok(list.length >= 4);
@@ -99,16 +99,16 @@ test('generator: lus volgt een U-tafel en een tafel met gat, dubbelspoor krijgt 
   assert.ok(list.some((p) => p.name.includes('siding') && p.counts.has('24977')));
 });
 
-test('trein samenstellen: lengte volgt uit locomotief en aantal wagens', () => {
+test('making up a train: length follows from the locomotive and the wagons', () => {
   const spec = { ...newTrain(1), loco: 'br89', cars: Array(4).fill('p264') };
   const v = composition(spec);
   assert.equal(v.length, 5);
   const net = buildNetwork(oval), t = createTrain(net, 0, v);
   assert.equal(t.length, 110 + 4 * 264 + 4 * 8);
-  assert.equal(composition({ ...spec, loco: 'eigen', customLen: 150, cars: [] })[0].len, 150);
+  assert.equal(composition({ ...spec, loco: 'custom', customLen: 150, cars: [] })[0].len, 150);
 });
 
-test('twee treinen op een ovaal: de achterste wacht en ze raken elkaar niet', () => {
+test('two trains on an oval: the one behind waits and they never touch', () => {
   const net = buildNetwork(oval);
   const fast = createTrain(net, 0, composition({ ...newTrain(1), cars: ['g115'] }));
   const slow = createTrain(net, 8, composition({ ...newTrain(2), cars: ['g115'] }));
@@ -120,26 +120,26 @@ test('twee treinen op een ovaal: de achterste wacht en ze raken elkaar niet', ()
     const head = bodyPoints(fast)[0];
     closest = Math.min(closest, ...bodyPoints(slow).map((p) => Math.hypot(p.x - head.x, p.y - head.y)));
   }
-  assert.ok(waited > 0, 'de snelle trein heeft nooit hoeven wachten');
-  assert.ok(closest > 30, `te dichtbij: ${closest.toFixed(0)} mm`);
+  assert.ok(waited > 0, 'the fast train never had to wait');
+  assert.ok(closest > 30, `too close: ${closest.toFixed(0)} mm`);
 });
 
-test('samenstelling wijzigen laat de trein staan waar hij is', () => {
+test('changing the formation leaves the train where it is', () => {
   const net = buildNetwork(oval), t = createTrain(net, 0, composition({ ...newTrain(1), cars: ['g115'] }));
   for (let i = 0; i < 180; i++) stepTrain(net, t, 11, {});
   const before = vehiclePoses(t)[0];
   recompose(net, t, composition({ ...newTrain(1), loco: 'br01', cars: Array(5).fill('p282') }), {});
   const after = vehiclePoses(t);
-  // kop op dezelfde plek (het midden van de langere loc ligt iets verder naar achteren)
+  // head in the same place (the middle of the longer loco is a little further back)
   assert.ok(Math.hypot(bodyPoints(t)[0].x - before.x, bodyPoints(t)[0].y - before.y) < 120);
   assert.equal(after.length, 6);
-  // alle wagens liggen uitgespreid achter de loc, niet op een hoop
+  // all wagons are spread out behind the loco, not in a heap
   for (let i = 1; i < after.length; i++) assert.ok(Math.hypot(after[i].x - after[i - 1].x, after[i].y - after[i - 1].y) > 200);
   stepTrain(net, t, 50, {});
   assert.equal(t.reversals, 0);
 });
 
-test('lange wagen in een bocht: midden naar binnen, uiteinden naar buiten', () => {
+test('a long wagon on a curve: middle in, ends out', () => {
   const circle = chain(Array.from({ length: 12 }, () => ['24130'] as [string]), { x: 1200, y: 240, heading: 0 });
   const net = buildNetwork(circle), t = createTrain(net, 0, [{ len: 282, loc: false }]);
   stepTrain(net, t, 600, {});
@@ -147,27 +147,27 @@ test('lange wagen in een bocht: midden naar binnen, uiteinden naar buiten', () =
   const mid = Math.hypot(v.x - centre.x, v.y - centre.y);
   const a = (v.angle * Math.PI) / 180;
   const end = Math.hypot(v.x + 141 * Math.cos(a) - centre.x, v.y + 141 * Math.sin(a) - centre.y);
-  assert.ok(mid < 360 && mid > 340, `midden op ${mid.toFixed(0)}`);
-  assert.ok(end > 360 && end < 385, `uiteinde op ${end.toFixed(0)}`);
+  assert.ok(mid < 360 && mid > 340, `middle at ${mid.toFixed(0)}`);
+  assert.ok(end > 360 && end < 385, `end at ${end.toFixed(0)}`);
 });
 
-test('eigen treinen gebruiken alleen materieel dat we hebben, elk stuk hooguit eenmaal', () => {
+test('our own trains only use rolling stock we have, each item at most once', () => {
   const use = gearUse(ownedTrains());
   for (const [id, n] of use) assert.ok(n <= (OWNED_GEAR[id] ?? 0), id);
   assert.equal(composition(ownedTrains()[0]).length, 4);
 });
 
-test('tweetreinenbaan sluit, botst niet en laat een trein keren', async () => {
+test('two-train layout closes, has no collisions and lets a train reverse', async () => {
   const { twoTrain, generate } = await import('../src/generator.ts');
   for (const outer of [undefined, Array(6).fill(['24224', '24206']).flat()]) {
     const pieces = twoTrain(['24188'], outer);
-    const a = analyse(pieces, presets.rechthoek(5000, 3000));
+    const a = analyse(pieces, presets.rect(5000, 3000));
     assert.equal(a.open.length, 0);
     assert.equal(a.collisions.size, 0);
   }
-  const first = generate(presets.rechthoek(2400, 1720), null)[0];
+  const first = generate(presets.rect(2400, 1720), null)[0];
   assert.match(first.name, /^Two-train layout/);
-  assert.equal(analyse(first.pieces, presets.rechthoek(2400, 1720)).outside.size, 0);
-  // vier wissels links, twee rechts: precies wat de wisselverbindingen en de diagonaal vragen
+  assert.equal(analyse(first.pieces, presets.rect(2400, 1720)).outside.size, 0);
+  // four left turnouts, two right: exactly what the crossovers and the diagonal need
   assert.deepEqual([first.counts.get('24611'), first.counts.get('24612')], [4, 2]);
 });

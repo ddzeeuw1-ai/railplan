@@ -1,7 +1,7 @@
-// Digitale besturing: één set opdrachten voor rijden, wissels en seinen, los van wie ze uitvoert.
-// De app simuleert zelf; dezelfde opdrachten kunnen ook als CAN-berichten naar een Märklin
-// Central Station (CS2/CS3) via een brug. De codering volgt Märklins gepubliceerde
-// "CS2 CAN-protocol"; zij is NIET op echte apparatuur getest.
+// Digital control: one set of commands for driving, turnouts and signals, whoever carries them out.
+// The app simulates them itself; the same commands can also go as CAN messages to a Märklin
+// Central Station (CS2/CS3) through a bridge. The encoding follows Märklin's published
+// "CS2 CAN protocol"; it has NOT been tested on real hardware.
 
 export type Protocol = 'mm2' | 'dcc' | 'mfx';
 export interface LocoAddr { protocol: Protocol; address: number }
@@ -11,28 +11,28 @@ export type Command =
   | { kind: 'speed'; loco: LocoAddr; speed: number } // 0..1000
   | { kind: 'direction'; loco: LocoAddr; forward: boolean }
   | { kind: 'function'; loco: LocoAddr; fn: number; on: boolean }
-  /** Wissel of sein. position 1 = recht / groen, 0 = afbuigend / rood. */
+  /** Turnout or signal. position 1 = straight / green, 0 = diverging / red. */
   | { kind: 'accessory'; protocol: 'mm2' | 'dcc'; address: number; position: 0 | 1 };
 
 export type Event =
   | { kind: 'power'; on: boolean }
-  /** Terugmelder (S88-contact): een trein rijdt een contact op of af. */
+  /** Feedback contact (S88): a train runs onto or off a contact. */
   | { kind: 'feedback'; device: number; contact: number; occupied: boolean };
 
-/** Snelheid in de app (mm/s) omgerekend naar de schaal 0..1000 van de Central Station. */
+/** Speed in the app (mm/s) converted to the Central Station's 0..1000 scale. */
 export const toCsSpeed = (mmPerSecond: number, top = 600) => Math.max(0, Math.min(1000, Math.round((mmPerSecond / top) * 1000)));
 
 const LOCO_BASE: Record<Protocol, number> = { mm2: 0x0000, mfx: 0x4000, dcc: 0xc000 };
 const ACC_BASE = { mm2: 0x3000, dcc: 0x3800 };
-/** Het adres zoals het op de bus gaat ("Loc-ID"). */
+/** The address as it goes on the bus ("Loc-ID"). */
 export const locoId = (l: LocoAddr) => LOCO_BASE[l.protocol] + l.address;
 export const accessoryId = (protocol: 'mm2' | 'dcc', address: number) => ACC_BASE[protocol] + address - 1;
 
 const CMD = { system: 0x00, speed: 0x04, direction: 0x05, function: 0x06, accessory: 0x0b, s88: 0x11 };
-/** De hash die een deelnemer herkenbaar maakt; bits 7..9 hebben een vast patroon. */
+/** The hash that identifies a participant; bits 7..9 have a fixed pattern. */
 export const makeHash = (uid: number) => ((((uid >>> 16) ^ uid) & 0xff7f) | 0x0300) & 0xffff;
 
-/** Eén CAN-bericht in het netwerkformaat van de Central Station: altijd 13 bytes. */
+/** One CAN message in the Central Station's network format: always 13 bytes. */
 export function frame(command: number, hash: number, data: number[], response = false): Uint8Array {
   const out = new Uint8Array(13);
   out[0] = (command >> 7) & 0x01;
@@ -55,7 +55,7 @@ export function encode(cmd: Command, hash = makeHash(0x4d53504f)): Uint8Array {
   }
 }
 
-/** Leest een binnenkomend bericht; null voor alles wat de app (nog) niet gebruikt. */
+/** Reads an incoming message; null for anything the app does not use (yet). */
 export function decode(f: Uint8Array): Event | null {
   if (f.length < 13) return null;
   const command = ((f[0] & 0x01) << 7) | (f[1] >> 1), d = f.subarray(5, 5 + f[4]);
@@ -76,27 +76,27 @@ export function describe(cmd: Command): string {
   }
 }
 
-export type LinkState = 'simulatie' | 'verbinden' | 'verbonden' | 'fout';
+export type LinkState = 'simulation' | 'connecting' | 'connected' | 'error';
 export interface LogLine { time: number; text: string; hex: string; sent: boolean }
 
 /**
- * Het ene punt waar alle opdrachten langs gaan. Zonder verbinding worden ze alleen gelogd
- * (de app simuleert zelf); met een brug gaan ze ook als CAN-berichten de deur uit.
+ * The one place every command passes through. Without a connection they are only logged
+ * (the app simulates them itself); with a bridge they also go out as CAN messages.
  */
 export class Station {
-  state: LinkState = 'simulatie';
+  state: LinkState = 'simulation';
   log: LogLine[] = [];
   private ws: WebSocket | null = null;
   private listeners: ((e: Event) => void)[] = [];
   onChange: () => void = () => {};
 
   send(cmd: Command): void {
-    const f = encode(cmd), live = this.state === 'verbonden' && !!this.ws;
+    const f = encode(cmd), live = this.state === 'connected' && !!this.ws;
     if (live) this.ws!.send(f.slice().buffer);
     this.note(describe(cmd), hex(f), live);
   }
   onEvent(cb: (e: Event) => void) { this.listeners.push(cb); }
-  /** Verwerkt een binnengekomen bericht (ook bruikbaar om terugmelders na te bootsen). */
+  /** Handles an incoming message (also useful to imitate feedback contacts). */
   receive(f: Uint8Array): void {
     const e = decode(f);
     if (!e) return;
@@ -105,22 +105,22 @@ export class Station {
   }
   connect(url: string): void {
     this.disconnect();
-    this.state = 'verbinden'; this.onChange();
+    this.state = 'connecting'; this.onChange();
     try {
       const ws = new WebSocket(url);
       ws.binaryType = 'arraybuffer';
-      ws.onopen = () => { this.state = 'verbonden'; this.onChange(); };
-      ws.onerror = () => { this.state = 'fout'; this.onChange(); };
-      ws.onclose = () => { if (this.ws === ws) { this.ws = null; if (this.state !== 'fout') this.state = 'simulatie'; this.onChange(); } };
+      ws.onopen = () => { this.state = 'connected'; this.onChange(); };
+      ws.onerror = () => { this.state = 'error'; this.onChange(); };
+      ws.onclose = () => { if (this.ws === ws) { this.ws = null; if (this.state !== 'error') this.state = 'simulation'; this.onChange(); } };
       ws.onmessage = (m) => { const b = new Uint8Array(m.data as ArrayBuffer); for (let i = 0; i + 13 <= b.length; i += 13) this.receive(b.subarray(i, i + 13)); };
       this.ws = ws;
-    } catch { this.state = 'fout'; this.onChange(); }
+    } catch { this.state = 'error'; this.onChange(); }
   }
   disconnect(): void {
     const ws = this.ws;
     this.ws = null;
     ws?.close();
-    this.state = 'simulatie'; this.onChange();
+    this.state = 'simulation'; this.onChange();
   }
   private note(text: string, bytes: string, sent: boolean) {
     this.log.unshift({ time: Date.now(), text, hex: bytes, sent });

@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Station, accessoryId, decode, encode, frame, hex, locoId, makeHash, toCsSpeed } from '../src/digital.ts';
 
-test('berichten zijn 13 bytes en volgen de indeling van de Central Station', () => {
-  // wisseldecoder DCC adres 30: bericht-ID 00 16, Loc-ID 00 00 38 1d (uit een opname van een CS2)
+test('messages are 13 bytes and follow the Central Station layout', () => {
+  // DCC turnout decoder address 30: message ID 00 16, Loc-ID 00 00 38 1d (from a CS2 capture)
   const acc = encode({ kind: 'accessory', protocol: 'dcc', address: 30, position: 1 }, 0x775e);
   assert.equal(hex(acc), '00 16 77 5e 06 00 00 38 1d 01 01 00 00');
   assert.equal(accessoryId('mm2', 1), 0x3000);
-  // snelheid: opdracht 0x04, zes databytes, snelheid 0..1000 in twee bytes
+  // speed: command 0x04, six data bytes, speed 0..1000 in two bytes
   const speed = encode({ kind: 'speed', loco: { protocol: 'mm2', address: 24 }, speed: 500 }, 0x4711);
   assert.equal(hex(speed), '00 08 47 11 06 00 00 00 18 01 f4 00 00');
   assert.equal(locoId({ protocol: 'dcc', address: 3 }), 0xc003);
@@ -18,17 +18,17 @@ test('berichten zijn 13 bytes en volgen de indeling van de Central Station', () 
   assert.deepEqual([toCsSpeed(0), toCsSpeed(300), toCsSpeed(900)], [0, 500, 1000]);
 });
 
-test('binnenkomende berichten: terugmelder en stop', () => {
+test('incoming messages: feedback contact and stop', () => {
   const s88 = frame(0x11, 0x4711, [0, 0, 0, 5, 0, 1, 0, 0], true);
   assert.deepEqual(decode(s88), { kind: 'feedback', device: 0, contact: 5, occupied: true });
   assert.deepEqual(decode(encode({ kind: 'power', on: true })), { kind: 'power', on: true });
   assert.equal(decode(encode({ kind: 'speed', loco: { protocol: 'mm2', address: 1 }, speed: 0 })), null);
 });
 
-test('zonder verbinding logt het station opdrachten en geeft het gebeurtenissen door', () => {
+test('without a connection the station logs commands and passes events on', () => {
   const st = new Station();
   st.send({ kind: 'accessory', protocol: 'mm2', address: 4, position: 0 });
-  assert.equal(st.state, 'simulatie');
+  assert.equal(st.state, 'simulation');
   assert.equal(st.log.length, 1);
   assert.equal(st.log[0].sent, false);
   const seen: unknown[] = [];

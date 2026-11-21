@@ -11,10 +11,10 @@ const line = (n: number, start = { x: 300, y: 600, heading: 0 }): Placed[] => {
   for (let i = 0; i < n; i++) { const p = attach(cur, '24188', 'a', i + 1); out.push(p); cur = worldConnectors(p).find((c) => c.conn === exitOf('24188', 'a'))!; }
   return out;
 };
-const table = presets.rechthoek(2400, 1200);
+const table = presets.rect(2400, 1200);
 const hill = (x: number, y: number, times = 12) => {
   const t = makeTerrain(table);
-  for (let i = 0; i < times; i++) sculpt(t, x, y, 250, 15, 'op');
+  for (let i = 0; i < times; i++) sculpt(t, x, y, 250, 15, 'raise');
   return t;
 };
 
@@ -37,9 +37,9 @@ test('the portal block sits in the hill: ground down in front, up to the block t
 
 test('rivers and lakes carve their bed; roads are levelled and keep their height', () => {
   const t = hill(1200, 600, 10);
-  const river: Area = { id: 1, kind: 'rivier', pts: [{ x: 1200, y: 200 }, { x: 1200, y: 1000 }], width: 70 };
-  const road: Area = { id: 2, kind: 'weg', pts: [{ x: 700, y: 650 }, { x: 1700, y: 650 }], width: 40 };
-  const lake: Area = { id: 3, kind: 'meer', pts: [{ x: 1300, y: 450 }, { x: 1400, y: 450 }, { x: 1400, y: 520 }, { x: 1300, y: 520 }] };
+  const river: Area = { id: 1, kind: 'river', pts: [{ x: 1200, y: 200 }, { x: 1200, y: 1000 }], width: 70 };
+  const road: Area = { id: 2, kind: 'road', pts: [{ x: 700, y: 650 }, { x: 1700, y: 650 }], width: 40 };
+  const lake: Area = { id: 3, kind: 'lake', pts: [{ x: 1300, y: 450 }, { x: 1400, y: 450 }, { x: 1400, y: 520 }, { x: 1300, y: 520 }] };
   const g = buildGround({ terrain: t, pieces: [], areas: [river, road, lake], table, holes: [] });
   assert.ok(heightAt(t, 1200, 560) > 100);
   assert.equal(g.at(1200, 560), 0, 'river bed at the table');
@@ -54,7 +54,7 @@ test('rivers and lakes carve their bed; roads are levelled and keep their height
 });
 
 test('without terrain the ground is the flat table, and tunnels need a hill', () => {
-  const g = buildGround({ terrain: null, pieces: line(4), areas: [{ id: 1, kind: 'weg', pts: [{ x: 100, y: 100 }, { x: 600, y: 100 }] }], table, holes: [] });
+  const g = buildGround({ terrain: null, pieces: line(4), areas: [{ id: 1, kind: 'road', pts: [{ x: 100, y: 100 }, { x: 600, y: 100 }] }], table, holes: [] });
   assert.equal(g.at(500, 500), 0);
   assert.equal(g.gates.length, 0);
   assert.ok(g.roads[0].pts.every((p) => p.z === 0));

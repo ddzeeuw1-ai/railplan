@@ -1,4 +1,4 @@
-// Baanmodel: geplaatste railstukken, aansluitingen, botsingen en tafelrand.
+// Layout model: placed track pieces, connections, collisions and the table edge.
 import { C_TRACK, RENDER } from './c-track.ts';
 import { place, type Placement } from './geometry.ts';
 import { samplePath } from './render.ts';
@@ -6,17 +6,17 @@ import { clearOf, type Hole, type Pt } from './table.ts';
 
 export interface Placed extends Placement {
   id: number;
-  /** Hoogte boven de tafel in mm per aansluitpunt; ontbreekt bij spoor op tafelhoogte. */
+  /** Height above the table in mm per connector; absent for track at table level. */
   z?: Record<string, number>;
 }
-/** Gemiddelde hoogte van een railstuk boven de tafel. */
+/** Average height of a track piece above the table. */
 export const zOf = (p: Placed): number => {
   const v = p.z ? Object.values(p.z) : [];
   return v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0;
 };
 export interface WorldConn { piece: number; conn: string; x: number; y: number; heading: number }
 
-/** Speling waarbinnen twee uiteinden als verbonden gelden (echte rails hebben speling). */
+/** Tolerance within which two ends count as joined (real track has some play). */
 export const TOLERANCE = { mm: 2.5, deg: 2 };
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -36,12 +36,12 @@ export const mates = (a: WorldConn, b: WorldConn) =>
   Math.hypot(a.x - b.x, a.y - b.y) <= TOLERANCE.mm &&
   Math.abs(angDiff(a.heading, b.heading + 180)) <= TOLERANCE.deg;
 
-/** Nieuw railstuk waarvan aansluitpunt `via` op het open uiteinde `target` aansluit. */
+/** A new track piece whose connector `via` joins the open end `target`. */
 export const attach = (target: { x: number; y: number; heading: number }, article: string, via: string, id: number): Placed =>
   ({ ...place({ x: target.x, y: target.y, heading: target.heading }, C_TRACK[article], via), id });
 
 const localSamples = new Map<string, Pt[]>();
-/** Punten op de hartlijnen van een geplaatst railstuk, om de 8 mm. */
+/** Points on the centre lines of a placed track piece, every 8 mm. */
 export function worldSamples(p: Placed): Pt[] {
   if (!localSamples.has(p.article))
     localSamples.set(p.article, C_TRACK[p.article].routes.flatMap((r) => samplePath(r.start, r.segments, 8)));
@@ -52,12 +52,12 @@ export interface Analysis {
   open: WorldConn[];
   collisions: Set<number>;
   outside: Set<number>;
-  /** Totale spoorlengte in mm (hoofdroute per railstuk). */
+  /** Total track length in mm (main route per piece). */
   length: number;
   counts: Map<string, number>;
-  /** Stukken die elkaar kruisen met te weinig hoogteverschil om eronderdoor te rijden. */
+  /** Pieces that cross with too little height difference for one to pass under the other. */
   lowClearance: Set<number>;
-  /** Stukken met een hoogtesprong op een naad. */
+  /** Pieces with a step in height at a joint. */
   steps: Set<number>;
 }
 
@@ -70,7 +70,7 @@ export function analyse(pieces: Placed[], table: Pt[], holes: Hole[] = [], clear
     y0: Math.min(...s.map((p) => p.y)) - half, y1: Math.max(...s.map((p) => p.y)) + half,
   }));
   const n = pieces.length;
-  // joints[i][j]: punten waar stuk i en j op elkaar aansluiten
+  // joints[i][j]: points where pieces i and j join
   const joints: Pt[][][] = pieces.map(() => pieces.map(() => []));
   const mated = new Set<string>();
   const steps = new Set<number>(), lowClearance = new Set<number>();
@@ -87,16 +87,16 @@ export function analyse(pieces: Placed[], table: Pt[], holes: Hole[] = [], clear
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const A = boxes[i], B = boxes[j];
     if (A.x1 < B.x0 || B.x1 < A.x0 || A.y1 < B.y0 || B.y1 < A.y0) continue;
-    // genoeg hoogteverschil: het ene spoor gaat met een brug over het andere
+    // enough height difference: one track crosses the other on a bridge
     const dz = Math.abs(zOf(pieces[i]) - zOf(pieces[j]));
     if (dz >= clearance - 0.5) continue;
-    // Vrijgesteld: vlak bij de onderlinge aansluiting, en bij twee stukken die aan
-    // dezelfde wissel of kruising zitten (daar overlappen de beddingen ook in het echt).
+    // Exempt: close to where the two join, and two pieces on the same turnout or
+    // crossing (their roadbeds overlap in reality too).
     const exempt: { p: Pt; r: number }[] = joints[i][j].map((p) => ({ p, r: 45 }));
     for (let k = 0; k < n; k++) {
       if (k === i || k === j || !joints[i][k].length || !joints[j][k].length) continue;
       const cat = C_TRACK[pieces[k].article].category;
-      if (cat !== 'wissel' && cat !== 'kruising') continue;
+      if (cat !== 'turnout' && cat !== 'crossing') continue;
       for (const p of [...joints[i][k], ...joints[j][k]]) exempt.push({ p, r: 130 });
     }
     const free = (q: Pt) => !exempt.some((e) => Math.hypot(q.x - e.p.x, q.y - e.p.y) < e.r);
@@ -122,27 +122,27 @@ export function analyse(pieces: Placed[], table: Pt[], holes: Hole[] = [], clear
   return { open, collisions, outside, length, counts, lowClearance, steps };
 }
 
-/** Het uiteinde waar je uitkomt als je een railstuk via `via` binnenrijdt (hoofdroute eerst). */
+/** The end you come out at when you enter a piece through `via` (main route first). */
 export function exitOf(article: string, via: string): string | undefined {
   const r = C_TRACK[article].routes.find((x) => (x.from === via && x.to) || x.to === via);
   return r ? (r.from === via ? r.to : r.from) : undefined;
 }
 
-// ---- Vervangen, spiegelen en verplaatsen van (groepen) railstukken ----
+// ---- Replacing, mirroring and moving (groups of) track pieces ----
 
 type Target = { x: number; y: number; heading: number };
 const sameSpot = (a: Target, b: Target) =>
   Math.hypot(a.x - b.x, a.y - b.y) <= 1 && Math.abs(angDiff(a.heading, b.heading)) <= 1;
 
-/** Aansluitpunten van een stuk waar een ander stuk op aansluit. */
+/** Connectors of a piece that another piece is joined to. */
 export function matedConnectors(piece: Placed, pieces: Placed[]): WorldConn[] {
   const others = pieces.filter((p) => p.id !== piece.id).flatMap(worldConnectors);
   return worldConnectors(piece).filter((c) => others.some((o) => mates(c, o)));
 }
 
 /**
- * Alle standen waarin `article` zo geplaatst kan worden dat het op elk van de `targets`
- * (positie en naar buiten wijzende richting) een aansluitpunt heeft.
+ * Every orientation in which `article` can be placed so that it has a connector on each
+ * of the `targets` (position and outward heading).
  */
 export function fitPlacements(article: string, targets: Target[], id: number): Placed[] {
   const out: Placed[] = [];
@@ -157,10 +157,10 @@ export function fitPlacements(article: string, targets: Target[], id: number): P
   return out;
 }
 
-/** Standen waarin `article` het stuk `piece` kan vervangen zonder dat de buren losraken. */
+/** Orientations in which `article` can replace `piece` without its neighbours coming loose. */
 export function replacements(piece: Placed, pieces: Placed[], article: string): Placed[] {
   const mated = matedConnectors(piece, pieces);
-  // zonder buren: elke stand vanaf het eerste aansluitpunt is goed
+  // no neighbours: any orientation from the first connector will do
   if (!mated.length) {
     const a = worldConnectors(piece)[0];
     return C_TRACK[article].connectors.map((c) => attach({ x: a.x, y: a.y, heading: (a.heading + 180) % 360 }, article, c.id, piece.id));
@@ -218,7 +218,7 @@ export function pairReplacements(piece: Placed, pieces: Placed[], articles: stri
 const MIRRORED: Record<string, string> = {
   '24611': '24612', '24612': '24611', '24671': '24672', '24672': '24671', '24711': '24712', '24712': '24711',
 };
-/** Spiegelt de stukken met de gegeven ids om een verticale as door hun midden. */
+/** Mirrors the pieces with the given ids about a vertical axis through their middle. */
 export function mirrorPieces(pieces: Placed[], ids: Set<number>): Placed[] {
   const group = pieces.filter((p) => ids.has(p.id));
   if (!group.length) return pieces;
@@ -238,7 +238,7 @@ export function mirrorPieces(pieces: Placed[], ids: Set<number>): Placed[] {
   });
 }
 
-/** Draait de stukken met de gegeven ids om het punt (cx, cy). */
+/** Rotates the pieces with the given ids about the point (cx, cy). */
 export function rotatePieces(pieces: Placed[], ids: Set<number>, deg: number, cx: number, cy: number): Placed[] {
   const c = Math.cos(rad(deg)), s = Math.sin(rad(deg));
   return pieces.map((p) => (ids.has(p.id)
@@ -247,8 +247,8 @@ export function rotatePieces(pieces: Placed[], ids: Set<number>, deg: number, cx
 }
 
 /**
- * Laat een verplaatste groep vastklikken: komt een open uiteinde van de groep dicht bij een
- * open uiteinde van de rest, dan schuift en draait de groep tot ze precies aansluiten.
+ * Snaps a moved group: if an open end of the group comes close to an open end of the rest,
+ * the group slides and turns until they join exactly.
  */
 export function snapGroup(pieces: Placed[], ids: Set<number>, reach = 25, maxAngle = 12): Placed[] {
   const inside = pieces.filter((p) => ids.has(p.id)), outside = pieces.filter((p) => !ids.has(p.id));

@@ -1,17 +1,17 @@
-// Generator: sluitende baanvoorstellen uit sjablonen, passend op de tafel en binnen de voorraad.
+// Generator: closed layout proposals from templates, fitting the table and the stock.
 import { C_TRACK, RENDER } from './c-track.ts';
 import { analyse, attach, exitOf, worldConnectors, worldSamples, type Placed } from './layout.ts';
 import { bbox, clearOf, signedArea, type Hole, type Pt } from './table.ts';
 import { movesFor, step, type Move } from './close.ts';
 
 export interface Proposal { name: string; note: string; pieces: Placed[]; length: number; counts: Map<string, number> }
-/** Voorraad per artikelnummer; null betekent onbeperkt. */
+/** Stock per article number; null means unlimited. */
 export type Stock = Record<string, number> | null;
 
 const CURVE: [string, string, number][] = [
   ['R1', '24130', 360], ['R2', '24230', 437.5], ['R3', '24330', 515], ['R4', '24430', 579.3], ['R5', '24530', 643.6],
 ];
-const STRAIGHTS = Object.values(C_TRACK).filter((p) => p.category === 'recht').map((p) => ({ a: p.article, len: p.routes[0].length }));
+const STRAIGHTS = Object.values(C_TRACK).filter((p) => p.category === 'straight').map((p) => ({ a: p.article, len: p.routes[0].length }));
 
 class Builder {
   pieces: Placed[] = [];
@@ -29,8 +29,8 @@ class Builder {
 }
 
 /**
- * Haalbare lengtes uit rechte stukken, van lang naar kort. Per stap van 30 mm blijft
- * alleen de combinatie met de minste stukken over, zodat er weinig kandidaten zijn.
+ * Lengths that straight pieces can make, longest first. Per 30 mm step only the combination
+ * with the fewest pieces is kept, so there are few candidates.
  */
 function straightCombos(stock: Stock, perUse: number, minLen: number, maxLen: number, reserved: Record<string, number> = {}): string[][] {
   let sums = new Map<number, string[]>([[0, []]]);
@@ -61,7 +61,7 @@ const count = (pieces: Placed[]) => {
 const inStock = (pieces: Placed[], stock: Stock) =>
   !stock || [...count(pieces)].every(([a, n]) => (stock[a] ?? 0) >= n);
 
-/** Zoekt een plek (en stand: 0° of 90°) waar de baan binnen de tafel past, zo dicht mogelijk bij het midden. */
+/** Finds a spot (and orientation: 0° or 90°) where the layout fits on the table, as close to the middle as possible. */
 function fitOnTable(pieces: Placed[], table: Pt[], holes: Hole[]): Placed[] | null {
   const tb = bbox(table), margin = RENDER.beddingWidth / 2 + 10;
   for (const rot of [0, 90]) {
@@ -88,7 +88,7 @@ function fitOnTable(pieces: Placed[], table: Pt[], holes: Hole[]): Placed[] | nu
 const oval = (b: Builder, curve: string, side: string[]) =>
   b.many(side).many(Array(6).fill(curve)).many(side).many(Array(6).fill(curve));
 
-/** Ovaal met inhaalspoor aan de binnenzijde: wissel links, wissel rechts en twee tegenbogen. */
+/** Oval with a passing loop on the inside: a left turnout, a right turnout and two counter-curves. */
 function passingLoop(curve: string, k: string[], s360: string[] = ['24360']): Placed[] {
   const b = new Builder();
   const t1 = b.add('24611', 'a', 'b');
@@ -103,29 +103,29 @@ function passingLoop(curve: string, k: string[], s360: string[] = ['24360']): Pl
 }
 
 /**
- * Baan voor twee treinen: een dubbele ovaal (R1 binnen, R2 buiten), twee tegengestelde
- * wisselverbindingen om van lus te wisselen, en een keerdiagonaal door de binnenlus.
- * `g` verlengt de lange zijden; `outer` zijn de zes stukken van één buitenbocht.
+ * Layout for two trains: a double oval (R1 inside, R2 outside), two opposed crossovers to change
+ * loops, and a reversing diagonal across the inner loop.
+ * `g` lengthens the long sides; `outer` are the six pieces of one outer curve.
  */
 export function twoTrain(g: string[] = [], outer: string[] = Array(6).fill('24230')): Placed[] {
-  const rest = ['24172', '24077', '24077', '24077', '24077']; // 481,7 mm: maakt de zijden even lang
+  const rest = ['24172', '24077', '24077', '24077', '24077']; // 481.7 mm: makes the sides the same length
   const b = new Builder();
-  // binnenlus, voorzijde: keerwissel, wisselverbinding 1, opvulling
+  // inner loop, front: reversing turnout, crossover 1, filler
   const front = b.add('24611', 'a', 'b');
   b.add('24612', 'a', 'b');
   b.many(['24188', ...rest, ...g]).many(Array(6).fill('24130'));
-  // binnenlus, achterzijde: keerwissel, wisselverbinding 2
+  // inner loop, back: reversing turnout, crossover 2
   b.many(g);
   b.add('24611', 'a', 'b');
   b.add('24188');
   b.add('24611', 'b', 'a');
   b.many(rest).many(Array(6).fill('24130'));
-  // keerdiagonaal: 48,6° schuin door de binnenlus
+  // reversing diagonal: 48.6° across the inner loop
   b.from(front, 'c');
   b.add('24224', 'a');
   b.many(['24188', '24188', '24188']);
   b.add('24224', 'b');
-  // buitenlus, 77,5 mm naar buiten
+  // outer loop, 77.5 mm further out
   b.moveTo(0, -(437.5 - 360));
   b.many(['24188', '24188']);
   b.add('24612', 'b', 'a');
@@ -145,7 +145,7 @@ function templates(table: Pt[], stock: Stock, holes: Hole[]): Proposal[] {
       const placed = fitOnTable(pieces, table, holes);
       if (!placed) continue;
       const a = analyse(placed, table, holes);
-      if (a.open.length || a.collisions.size || a.outside.size) continue; // alleen sluitende, botsingsvrije banen
+      if (a.open.length || a.collisions.size || a.outside.size) continue; // only closed layouts without collisions
       out.push({ name, note, pieces: placed, length: a.length, counts: a.counts });
       return;
     }
@@ -161,7 +161,7 @@ function templates(table: Pt[], stock: Stock, holes: Hole[]): Proposal[] {
   for (const [r, curve, radius] of CURVE.slice(0, 3)) {
     if (!has(curve, 12) || !has('24611', 1) || !has('24612', 1) || !has('24224', 2)) continue;
     tryAdd(`Oval ${r} with passing loop`, 'Two trains can pass each other on the passing loop.', function* () {
-      // 360 mm naast de wissels: één stuk 24360, of 24188 + 24172 (samen precies 360 mm)
+      // 360 mm beside the turnouts: one 24360, or 24188 + 24172 (exactly 360 mm together)
       const pair = !has('24360', 2);
       const s360 = pair ? ['24188', '24172'] : ['24360'];
       const reserved: Record<string, number> = pair ? { '24188': 4, '24172': 2 } : { '24360': 2, '24188': 2 };
@@ -180,7 +180,7 @@ function templates(table: Pt[], stock: Stock, holes: Hole[]): Proposal[] {
     });
   }
   out.sort((a, b) => b.length - a.length);
-  // de tweetreinenbaan staat vooraan: zo lang als de tafel toelaat
+  // the two-train layout comes first: as long as the table allows
   const before = out.length;
   for (const [label, outer] of [['', Array(6).fill('24230')], [' (outer curves from 24224 + 24206)', Array(6).fill(['24224', '24206']).flat()]] as [string, string[]][]) {
     if (out.length > before) break;
@@ -193,9 +193,9 @@ function templates(table: Pt[], stock: Stock, holes: Hole[]): Proposal[] {
   return out;
 }
 
-// ---- Lussen die de tafelvorm volgen ----
-// Een haakse tafelvorm wordt naar binnen verschoven en met bochten van 90° en rechte
-// stukken nagebouwd. De rechte lengtes worden zo gekozen dat de lus precies sluit.
+// ---- Loops that follow the table shape ----
+// A right-angled table shape is shifted inwards and rebuilt from 90° curves and straight
+// pieces. The straight lengths are chosen so the loop closes exactly.
 
 function rng(seed: number) {
   let t = seed >>> 0;
@@ -210,7 +210,7 @@ const CURVE_OF: Record<number, string> = { 360: '24130', 437.5: '24230', 515: '2
 
 type Sum = { len: number; combo: string[] };
 const sumCache = new Map<string, Sum[]>();
-/** Alle lengtes die met 0 t/m 4 rechte stukken (uit de voorraad) te maken zijn. */
+/** Every length that 0 to 4 straight pieces (from stock) can make. */
 export function sumsFor(stock: Stock): Sum[] {
   const avail = STRAIGHTS.filter((x) => !stock || (stock[x.a] ?? 0) > 0);
   const key = avail.map((x) => x.a).join();
@@ -226,9 +226,9 @@ export function sumsFor(stock: Stock): Sum[] {
   }
   return sumCache.get(key)!;
 }
-/** Kandidaten rond een doellengte; langere lengtes krijgen er stukken van 360 mm bij. */
+/** Candidates around a target length; longer lengths get 360 mm pieces added. */
 function near(sums: Sum[], target: number, tol: number): Sum[] {
-  // het langste rechte stuk dat er is vult lange zijden op (360 mm, of bijvoorbeeld 188,3 mm)
+  // the longest straight available fills long sides (360 mm, or for example 188.3 mm)
   const filler = sums.filter((x) => x.combo.length === 1).reduce((p, q) => (q.len > p.len ? q : p), { len: 0, combo: [] as string[] });
   const longest = sums.reduce((m, x) => Math.max(m, x.len), 0);
   const out: Sum[] = [];
@@ -242,7 +242,7 @@ function near(sums: Sum[], target: number, tol: number): Sum[] {
 const exact = (sums: Sum[], target: number): Sum | null =>
   near(sums, target, 0.9).sort((p, q) => p.combo.length - q.combo.length)[0] ?? null;
 
-/** Haakse veelhoek, linksom, zonder dubbele of doorlopende hoekpunten; null als de vorm niet haaks is. */
+/** Right-angled polygon, anticlockwise, without doubled or straight-through corners; null if the shape is not right-angled. */
 export function rectilinear(poly: Pt[]): Pt[] | null {
   let p = poly.filter((v, i) => { const w = poly[(i + 1) % poly.length]; return Math.hypot(v.x - w.x, v.y - w.y) > 0.5; });
   p = p.filter((v, i) => {
@@ -261,10 +261,10 @@ export function inset(poly: Pt[], m: number): Pt[] {
   const n = poly.length;
   return poly.map((v, i) => {
     const d1 = unit(poly[(i + n - 1) % n], v), d2 = unit(v, poly[(i + 1) % n]);
-    return { x: v.x + m * (-d1.y - d2.y), y: v.y + m * (d1.x + d2.x) }; // linker normaal van beide zijden
+    return { x: v.x + m * (-d1.y - d2.y), y: v.y + m * (d1.x + d2.x) }; // left normal of both sides
   });
 }
-/** Voegt een rechthoekige inham toe aan zijde `edge`, op afstand p vanaf het begin, breed w en diep h. */
+/** Adds a rectangular notch to side `edge`, at distance p from its start, w wide and h deep. */
 function withNotch(poly: Pt[], edge: number, p: number, w: number, h: number): Pt[] {
   const a = poly[edge], d = unit(a, poly[(edge + 1) % poly.length]), nx = -d.y, ny = d.x;
   const pt = (along: number, deep: number) => ({ x: a.x + d.x * along + nx * deep, y: a.y + d.y * along + ny * deep });
@@ -272,8 +272,8 @@ function withNotch(poly: Pt[], edge: number, p: number, w: number, h: number): P
 }
 
 /**
- * Maakt zijden die korter zijn dan twee bochtstralen lang genoeg door de bodem van een
- * inham dieper te leggen. Geeft null als dat niet kan.
+ * Makes sides shorter than two curve radii long enough by moving the bottom of a notch
+ * deeper. Returns null if that is not possible.
  */
 export function relax(poly: Pt[], r: number): Pt[] | null {
   let p = poly.map((v) => ({ ...v }));
@@ -293,9 +293,9 @@ export function relax(poly: Pt[], r: number): Pt[] | null {
 }
 
 /**
- * Een bocht om een inspringende tafelhoek snijdt die hoek af. Deze functie legt een van de
- * twee zijden bij zo'n hoek verder van de tafelrand, tot de bocht vrij blijft van de hoek.
- * `poly` is de naar binnen verschoven tafelvorm, met dezelfde hoekpunten als `table`.
+ * A curve around a re-entrant table corner cuts across that corner. This function moves one of
+ * the two sides at such a corner further from the table edge until the curve clears the corner.
+ * `poly` is the table shape shifted inwards, with the same corners as `table`.
  */
 export function clearReflex(poly: Pt[], table: Pt[], r: number): Pt[] {
   const p = poly.map((v) => ({ ...v })), n = p.length;
@@ -306,16 +306,16 @@ export function clearReflex(poly: Pt[], table: Pt[], r: number): Pt[] {
   for (let i = 0; i < n; i++) {
     if (convex[i]) continue;
     const prev = (i + n - 1) % n, next = i;
-    // afstand van elke aangrenzende zijde tot de tafelrand (langs de normaal van die zijde)
+    // distance from each adjacent side to the table edge (along that side's normal)
     const gap = (e: number) => (dir[e].x !== 0 ? Math.abs(p[i].y - table[i].y) : Math.abs(p[i].x - table[i].x));
     if (gap(prev) >= need(gap(next)) || gap(next) >= need(gap(prev))) continue;
-    // bij voorkeur de bodem van een inham (beide hoeken inspringend) verleggen
+    // preferably move the bottom of a notch (both corners re-entrant)
     const bottom = (e: number) => !convex[e] && !convex[(e + 1) % n];
     const moved = (e: number) => {
       const other = e === prev ? next : prev;
       const q = p.map((v) => ({ ...v })), move = need(gap(other)) - gap(e), d = dir[e];
       for (const v of [e, (e + 1) % n]) q[v] = { x: q[v].x - d.y * move, y: q[v].y + d.x * move };
-      // de zijden aan weerskanten van de verlegde zijde moeten lang genoeg blijven voor twee bochten
+      // the sides on either side of the moved side must stay long enough for two curves
       const len = (k: number) => Math.abs(q[(k + 1) % n].x - q[k].x) + Math.abs(q[(k + 1) % n].y - q[k].y);
       return { q, fits: len((e + n - 1) % n) >= 2 * r && len((e + 1) % n) >= 2 * r };
     };
@@ -331,8 +331,8 @@ type SeqItem = { article: string; via: string };
 interface Realized { seq: SeqItem[]; start: { x: number; y: number; heading: number }; leads: number[] }
 
 /**
- * Bouwt de veelhoek na met bochten (straal rc op uitspringende, rr op inspringende hoeken)
- * en rechte stukken. Op de zijden in `leadEdges` begint het rechte deel met twee stukken 24188.
+ * Rebuilds the polygon from curves (radius rc on convex corners, rr on re-entrant ones) and
+ * straight pieces. On the sides in `leadEdges` the straight part starts with two 24188 pieces.
  */
 export function realize(poly: Pt[], rc: number, rr: number, sums: Sum[], leadEdges: number[] = []): Realized | null {
   const n = poly.length;
@@ -345,12 +345,12 @@ export function realize(poly: Pt[], rc: number, rr: number, sums: Sum[], leadEdg
   const chosen: Sum[] = new Array(n);
   for (const axis of ['x', 'y'] as const) {
     let edges = dir.map((d, i) => i).filter((i) => dir[i][axis] !== 0);
-    // de langste zijde sluit de lus precies; de andere volgen de bedoelde vorm zo dicht mogelijk
+    // the longest side closes the loop exactly; the others follow the intended shape as closely as possible
     const free = edges.reduce((p, q) => (target[q] > target[p] ? q : p));
     const at = edges.indexOf(free);
     edges = [...edges.slice(at + 1), ...edges.slice(0, at)];
     const solve = (changed: number, rank: number): boolean => {
-      let err = 0; // werkelijke min bedoelde positie langs deze as
+      let err = 0; // actual minus intended position along this axis
       const pick: Sum[] = [];
       for (let k = 0; k < edges.length; k++) {
         const i = edges[k], sign = dir[i][axis];
@@ -395,7 +395,7 @@ const reversedTurnout = (p: Placed, article: string): Placed => {
   return attach({ x: b.x, y: b.y, heading: (b.heading + 180) % 360 }, article, 'a', p.id);
 };
 
-/** Vervangt rechte stukken van 188,3 mm door een wissel met een kopspoor en stootblok, waar dat past. */
+/** Replaces 188.3 mm straights with a turnout, a siding and a buffer stop where that fits. */
 function addSpurs(loop: Placed[], table: Pt[], holes: Hole[], stock: Stock, rand: () => number, max = 2): { pieces: Placed[]; spurs: number } {
   let pieces = loop, spurs = 0;
   const candidates = loop.filter((p) => p.article === '24188').sort(() => rand() - 0.5);
@@ -447,24 +447,24 @@ function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOpti
   };
   const shuffled = <T,>(list: T[]) => list.map((v) => [rand(), v] as const).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
   const range = (from: number, to: number, stepBy: number) => Array.from({ length: Math.floor((to - from) / stepBy) + 1 }, (_, i) => from + i * stepBy);
-  // eerst een paar willekeurige afstanden tot de rand, daarna alles aflopen (smalle tafeldelen passen maar bij enkele)
+  // first a few random distances from the edge, then try them all (narrow table parts only fit a few)
   const insets = [...shuffled(range(30, 200, 10)).slice(0, 6), ...range(22, 120, 2)];
   const radii = shuffled([360, 437.5]).filter((r) => has(CURVE_OF[r], 12));
   const longest = (poly: Pt[]) => poly.map((v, i) => i).sort((p, q) => {
     const len = (i: number) => Math.hypot(poly[(i + 1) % poly.length].x - poly[i].x, poly[(i + 1) % poly.length].y - poly[i].y);
     return len(q) - len(p);
   });
-  /** Schuift de gebouwde lus zo dat hij midden op de bedoelde veelhoek ligt. */
+  /** Shifts the built loop so it sits centred on the intended polygon. */
   const centred = (pieces: Placed[], poly: Pt[]): Placed[] => {
     const pts = pieces.flatMap(worldSamples), pb = bbox(poly);
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     const dx = pb.x + pb.w / 2 - (Math.min(...xs) + Math.max(...xs)) / 2, dy = pb.y + pb.h / 2 - (Math.min(...ys) + Math.max(...ys)) / 2;
     return pieces.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
   };
-  /** De tafelvorm, naar binnen verschoven en waar nodig aangepast zodat er een lus met straal r langs past. */
+  /** The table shape, shifted inwards and adjusted where needed so a loop of radius r fits along it. */
   const shape = (m: number, r: number) => relax(clearReflex(inset(base, m), base, r), r);
   const single = (poly: Pt[], r: number): Placed[] | null => {
-    // waar het kan beginnen de twee langste zijden met 2x 24188, zodat daar een wissel kan komen
+    // where possible the two longest sides start with 2× 24188, so a turnout can go there
     const order = longest(poly);
     for (const leads of [order.slice(0, 2), order.slice(0, 1), []]) {
       const z = realize(poly, r, r, sums, leads);
@@ -477,7 +477,7 @@ function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOpti
     if (s.spurs) push(`${name} with ${s.spurs === 1 ? 'siding' : `${s.spurs} sidings`}`, `${note} With a stub track and buffer stop to park a train.`, s.pieces);
   };
 
-  // 1. Lus langs de tafelrand
+  // 1. Loop along the table edge
   let edgeLoop: Placed[] | null = null;
   search: for (const m of insets) for (const r of radii) {
     const poly = shape(m, r);
@@ -489,7 +489,7 @@ function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOpti
     push('Along the table edge', 'Loop that follows the shape of the table.', edgeLoop);
   }
 
-  // 2. Lus met een of twee inhammen (U-vorm of slinger)
+  // 2. Loop with one or two notches (U shape or meander)
   const notched = (count: 1 | 2): Placed[] | null => {
     for (let attempt = 0; attempt < 24; attempt++) {
       const r = 360, m = insets[attempt % insets.length];
@@ -508,7 +508,7 @@ function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOpti
       if (!first) continue;
       poly = first;
       if (count === 2) {
-        // tweede inham op de zijde ertegenover (zelfde lengte, andere kant)
+        // second notch on the opposite side (same length, other side)
         const again = longest(poly).find((i) => { const d = unit(poly[i], poly[(i + 1) % poly.length]), d0 = unit(first[order[0]], first[order[0] + 1]); return d.x === -d0.x && d.y === -d0.y; });
         const second = again === undefined ? null : cut(poly, again);
         if (!second) continue;
@@ -529,7 +529,7 @@ function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOpti
     if (s2) push('Winding loop', 'Loop with two opposite inlets: the track winds across the table.', s2);
   }
 
-  // 3. Dubbelspoor langs de rand, zo mogelijk met overloopwissels
+  // 3. Double track along the edge, with crossovers where possible
   if (has('24130', 12) && has('24230', 12)) {
     doubled: for (const m of insets) {
       const cleared = clearReflex(inset(base, m), base, 360);
@@ -545,7 +545,7 @@ function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOpti
         const h = (z.start.heading * Math.PI) / 180;
         const inner = buildSeq(z.seq.map((s) => ({ ...s, article: swap[s.article] ?? s.article })),
           { ...z.start, x: z.start.x - 77.5 * Math.sin(h), y: z.start.y + 77.5 * Math.cos(h) }, outer.length + 1);
-        // z.leads volgt de volgorde van de zijden; leads[0] is de langste zijde
+        // z.leads follows the order of the sides; leads[0] is the longest side
         const at = (edge: number) => z.leads[[...leads].sort((p, q) => p - q).indexOf(edge)];
         if (leads.length >= 1) { const i = at(leads[0]); outer[i] = { ...outer[i], article: '24611' }; inner[i + 1] = reversedTurnout(inner[i + 1], '24611'); }
         if (leads.length >= 2) { const i = at(leads[1]); inner[i] = { ...inner[i], article: '24612' }; outer[i + 1] = reversedTurnout(outer[i + 1], '24612'); }
@@ -559,7 +559,7 @@ function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOpti
   return out;
 }
 
-/** Baanvoorstellen: eerst lussen die de tafelvorm volgen, daarna de sjablonen (beste per soort). */
+/** Layout proposals: first loops that follow the table shape, then the templates (best of each kind). */
 export function generate(table: Pt[], stock: Stock, holes: Hole[] = [], opts: GenerateOptions = {}): Proposal[] {
   const seen = new Set<string>();
   const perKind = templates(table, stock, holes).filter((p) => {

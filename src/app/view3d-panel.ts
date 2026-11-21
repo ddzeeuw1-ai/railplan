@@ -1,0 +1,72 @@
+// The 3D view and riding along in the cab.
+import { advanceHead, poseAt, vehiclePoses, zAt } from '../sim.ts';
+import { createView, type TrainView } from '../view3d.ts';
+import { app, sel, sims, switches } from './context.ts';
+import { colorOf, renderTrains } from './drive.ts';
+import { cancelDrag } from './input.ts';
+import { grownItems, setBrush } from './landscape.ts';
+import { render } from './plan.ts';
+import { signalPose } from './signals.ts';
+import { $, state, ui } from './state.ts';
+
+// 3D view: the same track at true height, with viaducts, piers and the trains.
+const canvas3d = $<HTMLCanvasElement>('#view3d');
+/** Folds both side panels away (or brings them back) without saving that as the user's choice. */
+function setPanels(left: boolean, right: boolean) {
+  ui.left = left; ui.right = right;
+  for (const side of ['left', 'right'] as const) { const b = $<HTMLButtonElement>(`#toggle-${side}`); b.textContent = (side === 'left') === ui[side] ? '‹' : '›'; b.title = ui[side] ? 'Hide panel' : 'Show panel'; }
+  render();
+  setTimeout(() => { if (app.is3d) app.v3?.resize(); }, 260);
+}
+export function enterCab(id: number) {
+  app.cabId = id; app.v3!.follow(id); document.body.classList.add('in-cab');
+  if (!app.panelsBeforeCab) { app.panelsBeforeCab = { left: ui.left, right: ui.right }; setPanels(false, false); }
+}
+export function leaveCab() {
+  app.cabId = null; document.body.classList.remove('in-cab');
+  if (app.panelsBeforeCab) { const p = app.panelsBeforeCab; app.panelsBeforeCab = null; setPanels(p.left, p.right); }
+  app.v3?.follow(null);
+  if (state.mode === 'drive') renderTrains();
+}
+export function trainViews(): TrainView[] {
+  if (state.mode !== 'drive') return [];
+  return state.trains.flatMap((spec) => {
+    const sim = sims.get(spec.id);
+    if (!sim) return [];
+    const view: TrainView = { id: spec.id, color: colorOf(spec), vehicles: vehiclePoses(sim.train) };
+    if (spec.id === app.cabId && app.net) {
+      // the driver looks along the track ahead, through the turnouts as they are set
+      const at = (h: typeof sim.train.head) => { const r = app.net!.routes[h.route], p = poseAt(r, h.s); return { x: p.x, y: p.y, z: zAt(r, h.s) }; };
+      const head = sim.train.head;
+      view.path = [0, 60, 140, 260, 400].map((d) => at(d ? advanceHead(app.net!, head, d, switches).head : head));
+    }
+    return [view];
+  });
+}
+export function update3d() {
+  if (!app.v3) return;
+  app.v3.setLayout({ table: state.table, holes: state.holes, pieces: state.pieces, scenery: [...state.scenery, ...grownItems()], areas: state.areas, terrain: state.terrain, surface: state.surface, glass: app.glass, signals: state.signals.flatMap((sg) => { const q = signalPose(sg); return q ? [{ x: q.x, y: q.y, z: q.z, red: sg.red }] : []; }) });
+  app.v3.setTrains(trainViews());
+}
+export function show3d(on: boolean) {
+  if (!on && app.cabId != null) leaveCab();
+  if (on) { cancelDrag(); setBrush(null); app.areaTool = null; sel.clear(); app.selConn = null; app.selScenery = null; app.selArea = null; app.selSignal = null; app.note = ''; }
+  if (on && !app.v3) {
+    document.body.dataset.view = '3d';
+    app.v3 = createView(canvas3d);
+    if (!app.v3) { document.body.dataset.view = '2d'; app.note = 'The 3D view does not work in this browser (no WebGL).'; return render(); }
+  }
+  app.is3d = on;
+  document.body.dataset.view = on ? '3d' : '2d';
+  if (on) { app.v3!.resize(); update3d(); }
+  if (location.hash === '#debug') Object.assign(window, { modelspoor: { view: app.v3, tunnels: () => app.tun, state } });
+  render();
+}
+
+/** Wires up this part of the interface; called once at start-up. */
+export function init() {
+  $('#cab-leave').addEventListener('click', leaveCab);
+  $('#v2d').addEventListener('click', () => show3d(false));
+  for (const b of document.querySelectorAll('.to2d')) b.addEventListener('click', () => show3d(false));
+  $('#v3d').addEventListener('click', () => show3d(true));
+}

@@ -1,5 +1,5 @@
-// Tekent railstukken op ware maat als SVG: bedding, bielzen, spoorstaven en
-// middenleider. Eenheden zijn millimeters; y wordt omgeklapt voor het scherm.
+// Draws track pieces to true size as SVG: roadbed, sleepers, rails and centre
+// conductor. Units are millimetres; y is flipped for the screen.
 import { advance, type Piece, type Pose, type Segment } from './geometry.ts';
 import { RENDER } from './c-track.ts';
 
@@ -9,7 +9,7 @@ export const STYLE = {
   sleeperPitch: 7.4, sleeperLength: 29, sleeperWidth: 2.6, railWidth: 1.1,
 };
 
-/** Posities langs een pad, om de `step` millimeter. */
+/** Poses along a path, every `step` millimetres. */
 export function samplePath(start: Pose, segments: Segment[], step = 2): Pose[] {
   const out: Pose[] = [start];
   let p = start;
@@ -37,8 +37,8 @@ export function renderPiece(piece: Piece, opts: { connectors?: boolean } = {}): 
   const layer = (fn: (pts: Pose[]) => string) => samples.map(fn).join('');
   const line = (pts: Pose[], d: number, color: string, width: number) =>
     `<polyline points="${poly(pts, d)}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
-  // Bielzen: bij wissels en kruisingen lopen de bielzen van het eerste pad door
-  // onder de andere paden; die tekenen daar zelf geen bielzen meer.
+  // Sleepers: on turnouts and crossings the first path's sleepers run on under the
+  // other paths, which then draw no sleepers of their own there.
   const REACH = 22;
   const HALF = STYLE.sleeperLength / 2;
   const every = Math.round(STYLE.sleeperPitch / 2);
@@ -78,7 +78,7 @@ export function renderPiece(piece: Piece, opts: { connectors?: boolean } = {}): 
   ].join('');
 }
 
-/** Omhullende rechthoek in schermcoördinaten (y omgeklapt), inclusief bedding. */
+/** Bounding box in screen coordinates (y flipped), including the roadbed. */
 export function bounds(piece: Piece) {
   const m = RENDER.beddingWidth / 2;
   const pts = piece.routes.flatMap((r) => samplePath(r.start, r.segments));
@@ -88,7 +88,7 @@ export function bounds(piece: Piece) {
   return { x, y, w: Math.max(...xs) + m - x, h: Math.max(...ys) + m - y };
 }
 
-/** Alleen de hartlijnen van een railstuk; kleur en dikte komen van het omhullende element. */
+/** Only a track piece's centre lines; colour and width come from the enclosing element. */
 export function centrelines(piece: Piece): string {
   return piece.routes
     .map((r) => `<polyline points="${poly(samplePath(r.start, r.segments, 4), 0)}" fill="none"/>`)
