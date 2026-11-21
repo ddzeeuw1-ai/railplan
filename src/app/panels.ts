@@ -6,7 +6,7 @@ import { tellSpeed } from './digital-panel.ts';
 import { renderTrains } from './drive.ts';
 import { flip, loadOval, mirrorSel, removeSelected, rotateSel, selectAll, undo } from './editing.ts';
 import { cancelDrag, commitEdit } from './input.ts';
-import { setBrush } from './landscape.ts';
+import { BRUSH_NOTE, setBrush, syncBrush3d } from './landscape.ts';
 import { fit, render } from './plan.ts';
 import { $, Mode, MODES, save, saveUi, state, ui } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
@@ -97,12 +97,12 @@ export function init() {
   }
   $('#tw-select').addEventListener('click', () => { setBrush(null); app.areaTool = null; app.note = ''; render(); });
   for (const [id, k] of [['tw-raise', 'raise'], ['tw-lower', 'lower'], ['tw-smooth', 'smooth']] as const)
-    $(`#${id}`).addEventListener('click', () => { setBrush(app.brush === k ? null : k); app.note = app.brush ? 'Drag over the table to sculpt the terrain. Esc or the arrow on the wheel stops.' : ''; render(); });
+    $(`#${id}`).addEventListener('click', () => { setBrush(app.brush === k ? null : k); app.note = app.brush ? BRUSH_NOTE : ''; render(); });
   $('#tw-delete').addEventListener('click', () => { if (app.selScenery != null || app.selArea != null) removeSelected(); else { app.note = 'Select an object or area first.'; render(); } });
   $('#tw-rotate').addEventListener('click', () => { if (app.selScenery != null) rotateSel(-15); else { app.note = 'Select a tree, building or platform to rotate it.'; render(); } });
   for (const [id, d] of [['tw-bigger', 40], ['tw-smaller', -40]] as const)
     $(`#${id}`).addEventListener('click', (e) => {
-      brushSize.value = String(Math.max(80, Math.min(450, Number(brushSize.value) + d)));
+      brushSize.value = String(Math.max(80, Math.min(450, Number(brushSize.value) + d))); syncBrush3d();
       $<HTMLElement>('#twheel .cap').textContent = capText(e.currentTarget as HTMLButtonElement);
     });
   $('#tw-undo').addEventListener('click', undo);

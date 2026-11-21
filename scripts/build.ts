@@ -14,7 +14,8 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <div id="shared-bar" hidden role="status"><span id="shared-text"></span><button id="shared-keep" class="primary">Keep a copy</button><button id="shared-back">Back to my layout</button></div>
 <svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
 <canvas id="view3d"></canvas>
-<div class="viewbar"><button id="v2d">2D</button><button id="v3d">3D</button><button id="fit" title="Fit the layout to the window">Fit</button><label class="only-3d glass"><input type="checkbox" id="terrain-glass"> See-through terrain</label><span class="only-3d daytime" title="Time of day"><button id="daytime-run" aria-label="Run the clock" title="Run the clock: a day in six minutes">▶</button><input type="range" id="daytime" min="0" max="24" step="0.25" aria-label="Time of day"><output id="daytime-text">14:00</output></span><span class="only-3d orbit-hint">drag: rotate · right-drag: pan · scroll: zoom</span><button id="cab-leave" class="only-cab">Leave cab</button></div>
+<div class="viewbar"><button id="v2d">2D</button><button id="v3d">3D</button><button id="fit" title="Fit the layout to the window">Fit</button><label class="only-3d glass"><input type="checkbox" id="terrain-glass"> See-through terrain</label><span class="only-3d daytime" title="Time of day"><button id="daytime-run" aria-label="Run the clock" title="Run the clock: a day in six minutes">▶</button><input type="range" id="daytime" min="0" max="24" step="0.25" aria-label="Time of day"><output id="daytime-text">14:00</output><select id="weather" aria-label="Weather" title="Weather"><option value="clear">☀ Clear</option><option value="clouds">⛅ Some clouds</option><option value="overcast">☁ Overcast</option><option value="rain">🌧 Rain</option><option value="snow">❄ Snow</option><option value="fog">🌫 Fog</option></select></span><button id="cab-leave" class="only-cab">Leave cab</button></div>
+<div class="viewhint"><span class="only-3d orbit-hint">drag: rotate · right-drag: pan · scroll: zoom</span><span class="only-3d brush-hint">drag: brush · right-drag: rotate · middle-drag: pan · scroll: zoom</span></div>
 <input id="edit" type="text" inputmode="decimal">
 
 <aside class="side left" id="left">
@@ -50,7 +51,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   </section>
 
   <section class="t-table">
-    <div class="note3d"><b>3D is for viewing.</b> Editing the table, terrain and objects happens in the 2D view.<div class="row" style="margin-top:6px"><button class="to2d">Back to 2D</button></div></div>
+    <div class="note3d">Shape the terrain and paint the ground here in 3D, with the tools below. The table shape, holes, objects and areas are edited in 2D.<div class="row" style="margin-top:6px"><button class="to2d">Back to 2D</button></div></div>
     <div class="warn" id="warn"></div>
     <div id="obj-sel" class="choice" hidden></div>
     <details class="sec" id="sec-shape" open><summary>Table shape</summary>
@@ -66,18 +67,19 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     </details>
     <details class="sec" id="sec-ground" open><summary>Ground surface</summary>
       <div class="swatches" id="swatches"></div>
-      <div class="hint" style="margin:4px 0 0">Pick a surface and drag over the table or the hills to paint it; Erase brings back the bare table. The brush size is shared with the terrain brushes.</div>
+      <div class="hint" style="margin:4px 0 0">Pick a surface and drag over the ground or the hills to paint it (this opens the 3D view); Erase brings back the bare table. The brush size is shared with the terrain brushes.</div>
       <div class="row wrap" style="margin-top:6px"><button id="ground-clear">Clear painted ground</button></div>
     </details>
     <details class="sec" id="sec-terrain" open><summary>Terrain</summary>
-      <div class="hint" style="margin:0 0 6px">Pick Raise, Lower or Smooth on the tool wheel and drag over the table.</div>
+      <div class="row wrap brushes"><button data-brush="raise">Raise</button><button data-brush="lower">Lower</button><button data-brush="smooth">Smooth</button></div>
+      <div class="hint" style="margin:4px 0 6px">The terrain is shaped in the 3D view, where you see what you do: pick a brush and drag over the ground. Right-drag turns the view, middle-drag moves it, scroll zooms; Esc puts the brush away.</div>
       <div class="row"><label for="brush-r">Brush size</label><input id="brush-r" type="range" min="80" max="450" step="10" value="200" style="flex:1;min-width:0"></div>
       <div class="row wrap"><button id="terrain-clear" title="Removes hills and painted ground">Clear terrain</button></div>
     </details>
     <details class="sec" id="sec-table-help"><summary>Help</summary>
       <div class="hint"><b>Shape:</b> type a dimension here, or click a red dimension on the drawing. Drag a corner to change the shape; click a small circle to add a corner, double-click a corner to remove it. Drag a hole to move it; its red square resizes it.</div>
-      <div class="hint"><b>Tool wheel:</b> the wheel at the bottom left holds the terrain brushes (raise, lower, smooth), the brush size, select and move, rotate, delete and, in the middle, undo.</div>
-      <div class="hint"><b>Terrain:</b> pick a brush and drag over the table to sculpt hills and mountains. Where terrain rises well above the track, a tunnel with portals appears; lower terrain is cut away beside the track.</div>
+      <div class="hint"><b>Tool wheel:</b> the wheel at the bottom left holds the terrain brushes (raise, lower, smooth; these open the 3D view), the brush size, select and move, rotate, delete and, in the middle, undo.</div>
+      <div class="hint"><b>Terrain:</b> pick a brush (Raise, Lower, Smooth) and drag over the ground in the 3D view to sculpt hills and mountains. Where terrain rises well above the track, a tunnel with portals appears; lower terrain is cut away beside the track.</div>
       <div class="hint"><b>Objects:</b> drag trees, buildings and platforms from the list on the right onto the table; platforms snap beside straight track. Forest, village, lake, river and road can be dragged onto the table as a ready-made shape, or clicked to draw point by point (Enter finishes). Select one to drag its points, click a small circle between two points to add one, double-click a point to remove it, and set its width and round corners on the left.</div>
     </details>
   </section>

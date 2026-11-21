@@ -1,8 +1,8 @@
 # Model railway (Märklin H0, C track)
 
 A layout designer for Märklin C track: draw the table, lay track at true size, generate
-proposals, landscape it, and drive trains in 2D and 3D, from above or from the cab, by day or
-by night.
+proposals, shape the landscape in 3D, and drive trains in 2D and 3D, from above or from the
+cab, by day or by night, in sun, rain, snow or fog.
 
 **Use it:** open `dist/index.html` in a browser. No server, no install.
 
@@ -43,10 +43,11 @@ app runs from a file rather than a website, paste the link under *Shared link* o
 | `src/digital.ts` | Digital control: commands, Central Station encoding (not yet tried on hardware) |
 | `bridge/cs-bridge.mjs` | Bridge between the app (WebSocket) and a Central Station 2/3 (TCP 15731): `node bridge/cs-bridge.mjs <ip>` |
 | `src/scenery.ts`, `src/terrain.ts`, `src/land.ts`, `src/ground.ts` | Scenery, landscape areas, sculpted terrain, ground materials |
-| `src/view3d.ts` | The 3D view (three.js): table, track, land, sky, lights |
-| `src/vehicles3d.ts` | Rolling stock in 3D: bodies, bogies that turn, buffers, lamps |
+| `src/view3d.ts` | The 3D view (three.js): table, track, land, sky and weather, lights, the terrain brush |
+| `src/vehicles3d.ts` | Rolling stock in 3D: bodies, bogies that turn, buffers, lamps, lit interiors |
 | `src/livery.ts` | Liveries painted in code; a decal slot for a logo image of your own |
 | `src/sky.ts` | Time of day: sun and moon, sky colours, when lamps come on |
+| `src/weather.ts` | Weather: cloud, rain, snow and fog, and what they do to the light |
 | `src/share.ts` | Share links: layout → compressed code and back |
 | `src/migrate.ts` | Brings layouts saved by older versions up to date |
 | `src/app/` | The editor, one module per part of the interface (see below) |

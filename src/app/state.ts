@@ -86,6 +86,6 @@ export const save = () => {
 
 // Interface: which sidebars are open, which sections are expanded, which pane shows on the right
 const UI = 'modelspoor.ui.v1';
-export const ui: { left: boolean; right: boolean; open: Record<string, boolean>; pane: 'parts' | 'proposals'; startup: boolean; hour: number } = { left: true, right: true, open: {}, pane: 'parts', startup: true, hour: 14 };
+export const ui: { left: boolean; right: boolean; open: Record<string, boolean>; pane: 'parts' | 'proposals'; startup: boolean; hour: number; weather: string } = { left: true, right: true, open: {}, pane: 'parts', startup: true, hour: 14, weather: 'clear' };
 try { Object.assign(ui, JSON.parse(localStorage.getItem(UI) ?? '{}')); } catch { /* defaults */ }
 export const saveUi = () => { try { localStorage.setItem(UI, JSON.stringify(ui)); } catch { /* not essential */ } };

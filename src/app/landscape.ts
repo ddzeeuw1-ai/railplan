@@ -2,9 +2,10 @@
 import { groundCanvas } from '../ground.ts';
 import { type AreaKind, AREAS, crossings, kindOf, outlineOf, populate, type SceneryItem, sceneryProblems, widthOf } from '../scenery.ts';
 import { type Hole, type Pt } from '../table.ts';
-import { type Brush, edgeDistance, edgeLimit, isBlank, isFlat, paint, sculpt, type Surface, surfaceAt, SURFACES, tunnels } from '../terrain.ts';
+import { type Brush, edgeDistance, edgeLimit, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceAt, surfaceColour, SURFACES, tunnels } from '../terrain.ts';
 import { app, sel, snapshot } from './context.ts';
 import { render } from './plan.ts';
+import { show3d, update3d } from './view3d-panel.ts';
 import { $, save, state, svg } from './state.ts';
 
 // Decor
@@ -151,24 +152,55 @@ export function finishArea() {
   } else app.note = '';
   render();
 }
-/** One brush stroke on the terrain. */
-export function stroke(w: Pt) {
+/** One brush stroke on the terrain or the painted ground, at `w` (plan mm). */
+function applyStroke(w: Pt) {
   const r = Number($<HTMLInputElement>('#brush-r').value);
   if (app.brush === 'paint' && state.surface) {
     const dist = edgeDistance(state.table, state.holes);
     paint(state.surface, w.x, w.y, r / 2, app.paintCode, (x, y) => dist(x, y) > 0);
   } else if (app.brush && app.brush !== 'paint' && state.terrain) sculpt(state.terrain, w.x, w.y, r, app.brush === 'smooth' ? 12 : 7, app.brush, edgeLimit(state.table, state.holes));
-  else return;
-  render();
+  else return false;
+  return true;
 }
+/** Starts a stroke: one undo step, and terrain or paint that covers the whole table. */
+export function startStroke() {
+  snapshot(true);
+  if (app.brush === 'paint') state.surface = fitSurface(state.surface, state.table);
+  else state.terrain = fitTerrain(state.terrain, state.table);
+}
+/** One brush stroke on the plan (2D). */
+export function stroke(w: Pt) { if (applyStroke(w)) render(); }
+
+/** Strokes coming from the 3D view: shown at once, rebuilt properly when the stroke ends. */
+function stroke3d(phase: 'start' | 'move' | 'end', x: number, y: number) {
+  if (state.mode !== 'table' || !app.brush) return;
+  if (phase === 'end') { save(); update3d(); return; }
+  if (phase === 'start') startStroke();
+  if (!applyStroke({ x, y })) return;
+  const r = Number($<HTMLInputElement>('#brush-r').value);
+  app.v3?.previewStroke(app.brush === 'paint' ? 'paint' : 'sculpt', state.terrain, state.surface, x, y, app.brush === 'paint' ? r / 2 : r);
+}
+const brushColour = () => (app.brush === 'paint' ? (app.paintCode ? surfaceColour(app.paintCode) ?? '#c2553a' : '#fbfaf5') : app.brush === 'lower' ? '#3f72b8' : app.brush === 'smooth' ? '#5a8f4e' : '#c2553a');
+/** Tells the 3D view about the brush (its size and colour), or that there is none. */
+export function syncBrush3d() {
+  if (!app.v3) return;
+  const r = Number($<HTMLInputElement>('#brush-r').value);
+  app.v3.setBrush(app.brush && state.mode === 'table' ? { radius: app.brush === 'paint' ? r / 2 : r, colour: brushColour() } : null, stroke3d);
+  document.body.classList.toggle('brushing', !!app.brush && app.is3d);
+}
+/** Picks a terrain brush or ground paint (null: none). The terrain is shaped in the 3D view, so picking one goes there. */
 export function setBrush(b: Brush | 'paint' | null) {
   app.brush = b;
   if (b) app.areaTool = null;
   for (const [id, k] of [['tw-raise', 'raise'], ['tw-lower', 'lower'], ['tw-smooth', 'smooth']] as const) $(`#${id}`).classList.toggle('on', b === k);
+  for (const el of document.querySelectorAll<HTMLElement>('[data-brush]')) el.classList.toggle('on', b === el.dataset.brush);
   $('#tw-select').classList.toggle('on', !b);
   for (const el of document.querySelectorAll<HTMLElement>('[data-surf]')) el.classList.toggle('on', b === 'paint' && Number(el.dataset.surf) === app.paintCode);
   svg.style.cursor = b ? 'crosshair' : '';
+  if (b && !app.is3d) show3d(true);
+  syncBrush3d();
 }
+const BRUSH_NOTE = 'Drag over the ground to sculpt. Right-drag turns the view, middle-drag moves it, scroll zooms. Esc stops.';
 
 /** Wires up this part of the interface; called once at start-up. */
 export function init() {
@@ -191,7 +223,7 @@ export function init() {
     const code = Number(el.dataset.surf);
     if (app.brush === 'paint' && app.paintCode === code) { setBrush(null); app.note = ''; return render(); }
     app.paintCode = code; setBrush('paint');
-    app.note = code ? `Painting ${SURFACES.find((x) => x.id === code)!.name.toLowerCase()}: drag over the table. Esc or the arrow on the wheel stops.` : 'Erasing paint: drag over the table. Esc stops.';
+    app.note = code ? `Painting ${SURFACES.find((x) => x.id === code)!.name.toLowerCase()}: drag over the ground. Esc stops.` : 'Erasing paint: drag over the ground. Esc stops.';
     render();
   });
   // clearing the terrain takes the painted ground with it; the paint can also be cleared on its own
@@ -206,4 +238,8 @@ export function init() {
     app.note = 'Painted ground cleared. Undo brings it back.'; save(); render();
   });
   $<HTMLInputElement>('#terrain-glass').addEventListener('change', (e) => { app.glass = (e.target as HTMLInputElement).checked; render(); });
+  for (const el of document.querySelectorAll<HTMLButtonElement>('[data-brush]'))
+    el.addEventListener('click', () => { const k = el.dataset.brush as Brush; setBrush(app.brush === k ? null : k); app.note = app.brush ? BRUSH_NOTE : ''; render(); });
+  $('#brush-r').addEventListener('input', syncBrush3d);
 }
+export { BRUSH_NOTE };
