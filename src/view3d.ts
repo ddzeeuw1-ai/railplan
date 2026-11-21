@@ -7,10 +7,12 @@ import { C_TRACK, RENDER } from './c-track.ts';
 import type { Pose } from './geometry.ts';
 import { pierSpots } from './elevation.ts';
 import { AREAS, crossings, kindOf, outlineOf, widthOf, type Area, type Crossing, type SceneryItem } from './scenery.ts';
-import { lookOf, type Look } from './trains.ts';
+import { lookOf } from './trains.ts';
+import { buildVehicle, frontOf, setBogies, setLampLevel, setLamps } from './vehicles3d.ts';
+import { liveryVersion } from './livery.ts';
+import { skyAt, type SkyState } from './sky.ts';
 import { edgeDistance, heightAt, isFlat, surfaceAt, type Surface, type Terrain } from './terrain.ts';
 import { buildGround, PORTAL, type Ground } from './land.ts';
-import { icrSide, ns1600Nose, ns1600Side } from './livery.ts';
 import { groundCanvas, masonryCanvas, materialCanvas, MATERIAL_MM, noise, rippleCanvas } from './ground.ts';
 import type { Placed } from './layout.ts';
 import { samplePath } from './render.ts';
@@ -31,11 +33,13 @@ export interface TrainView {
   /** For the train in cab view: points along the track from its front, about 0, 60, 140, 260 and 400 mm ahead. */
   path?: { x: number; y: number; z: number }[];
   color: string;
-  vehicles: { x: number; y: number; z: number; angle: number; pitch: number; len: number; loc: boolean; model?: string }[];
+  vehicles: { x: number; y: number; z: number; angle: number; pitch: number; len: number; loc: boolean; model?: string; turn?: number; span?: number }[];
 }
 export interface Signal3D { x: number; y: number; z: number; red: boolean }
 export interface Layout3D { table: Pt[]; holes: Hole[]; pieces: Placed[]; signals?: Signal3D[]; scenery?: SceneryItem[]; areas?: Area[]; terrain?: Terrain | null; surface?: Surface | null; glass?: boolean }
 
+/** Materials that glow at night (lit windows, lamps); their strength follows the time of day. */
+const nightMats = new Set<THREE.MeshStandardMaterial>();
 const COL = {
   table: 0xd8ccb0, tableEdge: 0x9c8c6c,
   bedding: 0x8f8b82, sleeper: 0x4f4338, rail: 0xb8bcc2, deck: 0xc9c2b2, pier: 0xb3ab9a,
@@ -506,6 +510,12 @@ function nearestEdge(table: Pt[], holes: Hole[], x: number, y: number): Pt {
   return best;
 }
 
+/** Glass that glows warm at night: a few shades, so not every window is equally bright. */
+const winMats = [0.95, 0.6, 0.0, 0.8].map((k) => { const m = new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.2, metalness: 0.3, emissive: new THREE.Color(0xffc27a).multiplyScalar(k) }); nightMats.add(m); return m; });
+const windowMats = (seed: number) => [winMats[seed % 4], winMats[(seed + 1) % 4], winMats[(seed + 2) % 4], winMats[(seed + 3) % 4]];
+let lampMatCache: THREE.MeshStandardMaterial | null = null;
+const lampMat = () => { if (!lampMatCache) { lampMatCache = new THREE.MeshStandardMaterial({ color: 0xe8e4d8, emissive: 0xfff3d6 }); nightMats.add(lampMatCache); } return lampMatCache; };
+
 /** Scenery: trees as a trunk with a crown, buildings as a block with a gable roof; all standing on the ground. */
 function buildScenery(items: SceneryItem[], ground: (x: number, y: number) => number): THREE.Group {
   const g = new THREE.Group();
@@ -524,7 +534,10 @@ function buildScenery(items: SceneryItem[], ground: (x: number, y: number) => nu
         for (const sx of [-w / 2 + 14, w / 2 - 14]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 58, 8), trunk); post.position.set(sx, 12 + 29, 0); one.add(post); }
         const cap = new THREE.Mesh(new THREE.BoxGeometry(w, 3, k.d + 10), roofMat);
         cap.position.y = 72;
-        one.add(cap);
+        // a strip of lights under the canopy, lit at night
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(w - 20, 0.8, 2.5), lampMat());
+        strip.position.y = 70.4;
+        one.add(cap, strip);
       }
     } else if (k.shape === 'round') {
       const stem = k.height * (k.id === 'shrub' ? 0 : 0.3), r = k.w / 2;
@@ -537,6 +550,18 @@ function buildScenery(items: SceneryItem[], ground: (x: number, y: number) => nu
       const wall = k.height * 0.62, rise = k.height - wall;
       const box = new THREE.Mesh(new THREE.BoxGeometry(k.w, wall, k.d), mat);
       box.position.y = wall / 2;
+      // windows on all four walls; at night some are lit
+      const win = windowMats(it.id >>> 0), floors = Math.max(1, Math.floor(wall / 26));
+      for (const [len, depth, rot] of [[k.w, k.d, 0], [k.d, k.w, Math.PI / 2]] as const) {
+        const n = Math.max(1, Math.floor(len / 26));
+        for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) for (const side of [-1, 1]) {
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(9, 11, 0.6), win[(i + f + (side > 0 ? 1 : 0)) % win.length]);
+          const x = (i + 0.5) * (len / n) - len / 2, z = side * (depth / 2 + 0.3);
+          pane.position.set(rot ? z : x, 9 + f * 26 + 5.5, rot ? x : z);
+          pane.rotation.y = rot;
+          one.add(pane);
+        }
+      }
       const prof = new THREE.Shape([new THREE.Vector2(-k.d / 2 - 4, 0), new THREE.Vector2(k.d / 2 + 4, 0), new THREE.Vector2(0, rise)]);
       const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(prof, { depth: k.w + 8, bevelEnabled: false }), roofMat);
       roof.rotation.y = Math.PI / 2;
@@ -569,6 +594,52 @@ function buildSignals(signals: Signal3D[]): THREE.Group {
   return g;
 }
 
+// ---- the sky: a dome with a gradient from the horizon to the zenith, the sun's glow, stars and the moon ----
+function buildSky() {
+  const group = new THREE.Group();
+  const uniforms = {
+    zenith: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
+    sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColour: { value: new THREE.Color() }, sunUp: { value: 1 },
+  };
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(18000, 48, 24), new THREE.ShaderMaterial({
+    uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 zenith; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 sunColour; uniform float sunUp; varying vec3 vDir;
+      void main(){
+        float h = vDir.y;
+        vec3 col = h > 0.0 ? mix(horizon, zenith, pow(clamp(h, 0.0, 1.0), 0.55)) : mix(horizon, ground, clamp(-h * 6.0, 0.0, 1.0));
+        float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
+        col += sunColour * (pow(s, 600.0) * 2.5 + pow(s, 12.0) * 0.35) * sunUp;
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  dome.renderOrder = -2; dome.frustumCulled = false;
+  const n = 1800, pos = new Float32Array(n * 3);
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < n; i++) {
+    const y = 0.05 + rnd() * 0.95, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - y * y);
+    pos.set([Math.cos(a) * r * 17000, y * 17000, Math.sin(a) * r * 17000], i * 3);
+  }
+  const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false });
+  const stars = new THREE.Points(starGeo, starMat); stars.renderOrder = -1; stars.frustumCulled = false;
+  const moonMat = new THREE.SpriteMaterial({ color: 0xf2f0e6, fog: false, depthWrite: false, transparent: true });
+  const moon = new THREE.Sprite(moonMat); moon.scale.setScalar(520);
+  group.add(dome, stars, moon);
+  return {
+    group,
+    set(sk: SkyState) {
+      uniforms.zenith.value.set(sk.zenith); uniforms.horizon.value.set(sk.horizon); uniforms.ground.value.set(sk.ground);
+      uniforms.sunDir.value.set(sk.sun.x, sk.sun.z, -sk.sun.y); uniforms.sunColour.value.set(sk.light.colour);
+      uniforms.sunUp.value = Math.max(0, Math.min(1, (sk.elevation + 4) / 6));
+      starMat.opacity = sk.stars; stars.visible = sk.stars > 0.01;
+      const m = sk.light.dir; moon.position.set(m.x * 16000, m.z * 16000, -m.y * 16000);
+      moon.visible = sk.elevation < -4; moonMat.opacity = Math.min(1, (-4 - sk.elevation) / 6);
+    },
+  };
+}
+
 export interface View3D {
   /** Looks at a point in plan (mm) from a given direction; used for checking views. */
   aim(x: number, y: number, z: number, fromX: number, fromY: number, fromZ: number): void;
@@ -578,6 +649,8 @@ export interface View3D {
   follow(id: number | null): void;
   resetView(): void;
   resize(): void;
+  /** Time of day, 0–24 hours: sky, sun or moon, lamps. */
+  setTime(hour: number): void;
 }
 
 /** Creates the 3D view in `canvas`; returns null if WebGL is not available. */
@@ -592,7 +665,6 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
   maxAniso = renderer.capabilities.getMaxAnisotropy();
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xf3f0e8);
   const camera = new THREE.PerspectiveCamera(40, 1, 5, 40000);
   const controls = new OrbitControls(camera, canvas);
   controls.maxPolarAngle = Math.PI / 2 - 0.02;
@@ -600,13 +672,29 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
   controls.maxDistance = 15000;
   controls.screenSpacePanning = true;
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8ad96, 1.6));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xb8ad96, 1.6);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.6;
   scene.add(sun, sun.target);
+  const sky = buildSky();
+  scene.add(sky.group);
+  scene.fog = new THREE.Fog(0xcfdcea, 6000, 30000);
+  // headlights cast light at night: a few spotlights, given to the leading vehicles
+  const beams = Array.from({ length: 3 }, () => { const l = new THREE.SpotLight(0xfff0cc, 0, 900, 0.55, 0.65, 1.2); scene.add(l, l.target); return l; });
+  let sk: SkyState = skyAt(14), lastTrains: TrainView[] = [];
+  function applySky() {
+    sky.set(sk);
+    hemi.color.set(sk.ambient.sky); hemi.groundColor.set(sk.ambient.ground); hemi.intensity = sk.ambient.intensity;
+    sun.color.set(sk.light.colour); sun.intensity = sk.light.intensity;
+    (scene.fog as THREE.Fog).color.set(sk.horizon);
+    setLampLevel(sk.lamps);
+    nightMats.forEach((m) => { m.emissiveIntensity = sk.lamps * 1.4; });
+    frame();
+  }
 
 
   let world = new THREE.Group();
@@ -621,9 +709,11 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
 
   function frame() {
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
-    const span = Math.max(size.x, size.z, 600);
-    sun.position.set(c.x - span * 0.35, span * 0.9, c.z + span * 0.55);
+    const span = Math.max(size.x, size.z, 600), d = sk?.light.dir ?? { x: -0.35, y: -0.55, z: 0.9 };
+    sun.position.set(c.x + d.x * span * 1.2, c.y + Math.max(0.15, d.z) * span * 1.2, c.z - d.y * span * 1.2);
     sun.target.position.copy(c);
+    sky?.group.position.copy(c);
+    if (scene.fog) { (scene.fog as THREE.Fog).near = span * 3; (scene.fog as THREE.Fog).far = span * 14; }
     const s = sun.shadow.camera;
     s.left = -span * 0.8; s.right = span * 0.8; s.top = span * 0.8; s.bottom = -span * 0.8;
     s.near = 10; s.far = span * 3;
@@ -650,6 +740,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
   }
 
   scene.add(land, deco, sigs);
+  applySky();
   const view: View3D = {
     setLayout(l) {
       const lk = JSON.stringify([l.areas ?? [], l.terrain ?? null, l.surface ?? null, !!l.glass, l.pieces, l.table, l.holes]);
@@ -688,23 +779,38 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       if (!placedOnce) { placedOnce = true; view.resetView(); } else draw();
     },
     setTrains(trains) {
+      lastTrains = trains;
       // reuse vehicles: only build what is missing
-      const all = trains.flatMap((t) => t.vehicles.map((v) => ({ ...v, color: t.color })));
+      const all = trains.flatMap((t) => t.vehicles.map((v, i) => ({ ...v, color: t.color, first: i === 0, last: i === t.vehicles.length - 1 })));
       while (trainGroup.children.length < all.length) trainGroup.add(new THREE.Group());
+      const lv = liveryVersion();
+      let beam = 0;
       trainGroup.children.forEach((g, i) => {
         const v = all[i];
         g.visible = !!v;
         if (!v) return;
-        // a vehicle is rebuilt only when its model or length changes
-        const key = `${v.model}|${v.len}|${v.loc}`;
+        // a vehicle is rebuilt only when its model, length or livery changes
+        const key = `${v.model}|${v.len}|${v.loc}|${lv}`;
         if (g.userData.key !== key) {
-          for (const c of [...g.children]) g.remove(c);
+          for (const c of [...g.children]) { g.remove(c); disposeAll(c); }
           g.add(buildVehicle(v.len, lookOf(v.model, v.loc)));
           g.userData.key = key;
         }
         g.position.set(v.x, v.z + RAIL_TOP, -v.y);
         g.rotation.set(0, (v.angle * Math.PI) / 180, (v.pitch * Math.PI) / 180, 'YXZ');
+        const body = g.children[0];
+        setBogies(body, v.turn ?? 0, v.span ?? v.len * 0.7);
+        setLamps(body, { front: v.first ? 'head' : 'off', rear: v.last ? 'tail' : 'off' });
+        // at dusk and at night the leading vehicle lights the track ahead
+        if (v.first && beam < beams.length) {
+          const l = beams[beam++], f = frontOf(body);
+          g.updateMatrixWorld();
+          l.position.copy(g.localToWorld(new THREE.Vector3(f.x + 2, f.y + 4, 0)));
+          l.target.position.copy(g.localToWorld(new THREE.Vector3(f.x + 300, -RAIL_TOP, 0)));
+          l.intensity = sk.lamps * 4500;
+        }
       });
+      for (; beam < beams.length; beam++) beams[beam].intensity = 0;
       if (cab) {
         rideCab(trains);
         // the leading vehicle of that train is hidden: the camera sits inside it
@@ -746,6 +852,11 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       controls.update();
       draw();
     },
+    setTime(hour) {
+      sk = skyAt(hour);
+      applySky();
+      view.setTrains(lastTrains);
+    },
     resize() {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return;
@@ -756,222 +867,4 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
     },
   };
   return view;
-}
-
-// Vehicles: built from their look (steam, diesel, electric, coach, double-deck, freight), at true length.
-// Local +x is the front; y is up from the rail top; the body is 33 mm wide (2.9 m in H0).
-const mats = new Map<string, THREE.MeshStandardMaterial>();
-const mat = (c: string, rough = 0.55, metal = 0) => {
-  const k = `${c}|${rough}|${metal}`;
-  if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color: new THREE.Color(c), roughness: rough, metalness: metal }));
-  return mats.get(k)!;
-};
-const unit = new THREE.BoxGeometry(1, 1, 1);
-const cylX = new THREE.CylinderGeometry(1, 1, 1, 18).rotateZ(Math.PI / 2); // axis along x
-const cylZ = new THREE.CylinderGeometry(1, 1, 1, 14).rotateX(Math.PI / 2); // axis along z (wheels)
-const cylY = new THREE.CylinderGeometry(1, 1, 1, 14);
-const GLASS = '#1d2730', DARK = '#26282b', METAL = '#3b3e42';
-function buildVehicle(len: number, look: Look): THREE.Group {
-  const g = new THREE.Group(), W = 33, half = len / 2;
-  const box = (l: number, h: number, w: number, c: string | THREE.Material, x: number, y: number, z = 0) => {
-    const m = new THREE.Mesh(unit, typeof c === 'string' ? mat(c) : c);
-    m.scale.set(l, h, w); m.position.set(x, y + h / 2, z); m.castShadow = true; g.add(m); return m;
-  };
-  const cyl = (geo: THREE.BufferGeometry, r: number, l: number, c: string, x: number, y: number, z = 0, sy = 1) => {
-    const m = new THREE.Mesh(geo, mat(c, 0.5)); m.scale.set(geo === cylX ? l : r, geo === cylY ? l : r * sy, geo === cylZ ? l : r);
-    if (geo === cylX) m.scale.set(l, r * sy, r);
-    m.position.set(x, y, z); m.castShadow = true; g.add(m); return m;
-  };
-  const wheelSet = (x: number, r: number, c = METAL) => { for (const z of [-12.5, 12.5]) cyl(cylZ, r, 2.4, c, x, r, z); };
-  const bogie = (x: number) => { box(34, 5, 22, DARK, x, 3.5); wheelSet(x - 10, 5.2); wheelSet(x + 10, 5.2); };
-  const windows = (from: number, to: number, y: number, h: number, w = 10, pitch = 15) => {
-    for (let x = from + w / 2; x <= to - w / 2 + 0.01; x += pitch) for (const z of [-1, 1]) box(w, h, 0.6, GLASS, x, y, z * (W / 2 + 0.25));
-  };
-  const roofArc = (l: number, y: number, rise: number, c: string, w = W) => cyl(cylX, w / 2, l, c, 0, y, 0, (rise * 2) / w);
-  const ends = (y: number, h: number, both = true) => { for (const s of both ? [-1, 1] : [1]) box(0.6, h, W - 8, GLASS, s * (half - 1.7), y); };
-  const lamps = (x: number) => { for (const z of [-10, 10]) box(0.8, 2.5, 3.5, '#fff6d8', x, 14, z); };
-  const lower = look.lower ?? DARK, roof = look.roof ?? '#6b6e70', body = look.body;
-  const floor = 11;
-  switch (look.style) {
-    case 'coach': case 'double': case 'double-cab': {
-      const tall = look.style !== 'coach', H = tall ? 45 : 33;
-      bogie(-half + 0.18 * len); bogie(half - 0.18 * len);
-      box(len - 4, 3, W - 6, DARK, 0, floor - 3);
-      if (look.livery === 'icr') {
-        // painted sides (windows, doors, bands); the -z face of a box reads the same from outside
-        const side = new THREE.MeshStandardMaterial({ map: icrSide(len - 4, H, look), roughness: 0.45 });
-        const end = mat(lower), m = new THREE.Mesh(unit, [end, end, mat(roof), end, side, side]);
-        m.scale.set(len - 4, H, W); m.position.set(0, floor + H / 2, 0); m.castShadow = true; g.add(m);
-        roofArc(len - 6, floor + H, 4.5, roof);
-        for (const s of [-1, 1]) { box(0.6, 3, W - 2, '#2f3337', s * (half - 2.2), floor - 1); for (const z of [-9, 9]) cyl(cylX, 1.5, 4, METAL, s * (half - 0.5), floor + 1, z); }
-        break;
-      }
-      box(len - 4, H, W, body, 0, floor);
-      box(len - 4.4, 5, W + 0.4, lower, 0, floor);
-      roofArc(len - 6, floor + H, 4.5, roof);
-      if (tall) { windows(-half + 30, half - 30, floor + 9, 10, 12, 17); windows(-half + 22, half - 22, floor + 27, 11, 12, 17); }
-      else windows(-half + 18, half - 18, floor + 14, 11);
-      if (look.style === 'double-cab') { box(0.6, 10, W - 8, GLASS, half - 1.7, floor + 30); lamps(half - 1.6); }
-      break;
-    }
-    case 'freight-box': {
-      const two = len < 130;
-      if (two) { box(len * 0.5, 4, 22, DARK, 0, 4); wheelSet(-len * 0.28, 5.2); wheelSet(len * 0.28, 5.2); } else { bogie(-half + 0.18 * len); bogie(half - 0.18 * len); }
-      box(len - 6, 3, W - 4, DARK, 0, floor - 3);
-      box(len - 8, 31, W - 1, body, 0, floor);
-      for (const z of [-1, 1]) box(len * 0.22, 26, 0.8, '#5a2a1e', 0, floor + 2, z * (W / 2));
-      roofArc(len - 7, floor + 31, 4, roof, W - 1);
-      break;
-    }
-    case 'freight-tank': {
-      bogie(-half + 0.18 * len); bogie(half - 0.18 * len);
-      box(len - 6, 4, W - 6, DARK, 0, floor - 3);
-      cyl(cylX, 14, len - 18, body, 0, floor + 16);
-      cyl(cylY, 5, 6, body, 0, floor + 31);
-      break;
-    }
-    case 'ns1600': {
-      // Alsthom 1600: 'nez cassé' ends (nose leaning forward, windscreen leaning back), painted sides,
-      // grey roof with the resistor housing in the middle and two single-arm pantographs
-      const H = 34, yb = floor, grey = mat('#3a4045', 0.6);
-      bogie(-half + 0.25 * len); bogie(half - 0.25 * len);
-      box(len - 10, 4, W - 6, DARK, 0, floor - 4);
-      const prof = new THREE.Shape([
-        [-half + 3, yb], [half - 3, yb], [half, yb + 19], [half - 6, yb + 30], [half - 8, yb + H],
-        [-half + 8, yb + H], [-half + 6, yb + 30], [-half, yb + 19],
-      ].map(([x, y]) => new THREE.Vector2(x, y)));
-      const shell = new THREE.Mesh(new THREE.ExtrudeGeometry(prof, { depth: W, bevelEnabled: false }), [mat('#f2b300', 0.45), grey]);
-      shell.position.z = -W / 2; shell.castShadow = true; g.add(shell);
-      const sideTex = ns1600Side(len, H, look).clone();
-      sideTex.repeat.set(1 / len, 1 / H); sideTex.offset.set(half / len, -yb / H); sideTex.needsUpdate = true;
-      const sideMat = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.45 });
-      for (const k of [1, -1]) {
-        const d = new THREE.Mesh(new THREE.ShapeGeometry(prof), sideMat);
-        d.position.z = k * (W / 2 + 0.06); if (k < 0) d.rotation.y = Math.PI;
-        g.add(d);
-      }
-      // each end, built for the front and turned round for the back
-      const noseMat = new THREE.MeshStandardMaterial({ map: ns1600Nose(W, 19.2, look), roughness: 0.45 });
-      const glass = new THREE.MeshStandardMaterial({ color: 0x1b252d, roughness: 0.12, metalness: 0.5 });
-      const quad = (pts: number[][], m: THREE.Material) => {
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3));
-        geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-        geo.setIndex([0, 1, 2, 0, 2, 3]); geo.computeVertexNormals();
-        return new THREE.Mesh(geo, m);
-      };
-      for (const k of [1, -1]) {
-        const e = new THREE.Group(); e.rotation.y = k > 0 ? 0 : Math.PI; g.add(e);
-        const w = W / 2 + 0.05, o = 0.06;
-        // the nose (yellow, number plate) and the windscreen in its grey frame
-        e.add(quad([[half - 3 + o, yb, w], [half - 3 + o, yb, -w], [half + o, yb + 19, -w], [half + o, yb + 19, w]], noseMat));
-        const at = (t: number) => [half - 6 * t + o, yb + 19 + 11 * t];
-        for (const [z0, z1] of [[W / 2 - 2.2, 0.8], [-0.8, -W / 2 + 2.2]]) {
-          const [xa, ya] = at(0.12), [xb, yb2] = at(0.86);
-          e.add(quad([[xa + 0.02, ya, z0], [xa + 0.02, ya, z1], [xb + 0.02, yb2, z1], [xb + 0.02, yb2, z0]], glass));
-        }
-        // lamps: a pair each side low on the nose, one above the windscreen; buffers and beam
-        for (const z of [-11.5, 11.5]) for (const dz of [-1.8, 1.8]) {
-          const lamp = new THREE.Mesh(cylX, mat(dz * z > 0 ? '#a01818' : '#fff4d6', 0.3, 0.2));
-          lamp.scale.set(1.2, 1.3, 1.3); lamp.position.set(half - 2.2 + 0.6, yb + 6.5, z + dz); e.add(lamp);
-        }
-        const top = new THREE.Mesh(cylX, mat('#fff4d6', 0.3, 0.2)); top.scale.set(1.2, 1.3, 1.3); top.position.set(half - 5.6, yb + 31.2, 0); e.add(top);
-        const beam = new THREE.Mesh(unit, grey); beam.scale.set(3, 5, W - 2); beam.position.set(half - 2.5, yb - 2, 0); e.add(beam);
-        for (const z of [-10.5, 10.5]) { const b = new THREE.Mesh(cylX, mat(METAL, 0.4, 0.5)); b.scale.set(5, 1.7, 1.7); b.position.set(half + 1, yb, z); e.add(b); }
-        // single-arm pantograph over this cab (raised at the back, down at the front)
-        const up = k < 0, px = half * 0.52, ry = yb + H;
-        const base = new THREE.Mesh(unit, mat(METAL, 0.5, 0.4)); base.scale.set(10, 1.6, 14); base.position.set(px, ry + 0.8, 0); e.add(base);
-        const knee = up ? 16 : 7, rise = up ? 15 : 3;
-        const arm = (x0: number, y0: number, x1: number, y1: number, t = 1) => {
-          const m = new THREE.Mesh(unit, mat(METAL, 0.5, 0.4)), l = Math.hypot(x1 - x0, y1 - y0);
-          m.scale.set(l, t, t); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); m.rotation.z = Math.atan2(y1 - y0, x1 - x0); e.add(m);
-        };
-        arm(px + 3, ry + 1.6, px - knee, ry + 1.6 + rise * 0.55, 1.4);
-        arm(px - knee, ry + 1.6 + rise * 0.55, px + 2, ry + 1.6 + rise, 1);
-        const head = new THREE.Mesh(unit, mat(METAL, 0.5, 0.4)); head.scale.set(2, 0.9, 24); head.position.set(px + 2, ry + 1.6 + rise + 0.5, 0); e.add(head);
-        // a roof box over each cab
-        const rb = new THREE.Mesh(unit, grey); rb.scale.set(7, 3, 8); rb.position.set(half - 13, ry + 1.5, k * 0 + 7); e.add(rb);
-      }
-      // resistor housing: a silver box with louvres, just off centre
-      box(44, 4.5, 20, mat('#c4c8cc', 0.35, 0.5), -6, yb + H);
-      for (let x = -26; x <= 14; x += 4) box(0.5, 0.6, 20.2, '#8d9296', x, yb + H + 3.4);
-      box(48, 2, 22, '#2f3439', -6, yb + H - 0.5);
-      break;
-    }
-    case 'electric': case 'diesel-cab': {
-      bogie(-half + 0.22 * len); bogie(half - 0.22 * len);
-      box(len - 2, 4, W - 4, DARK, 0, floor - 4);
-      box(len - 3, 34, W, body, 0, floor);
-      box(len - 3.4, 4, W + 0.4, lower, 0, floor);
-      ends(floor + 22, 9);
-      for (const s of [-1, 1]) for (const z of [-1, 1]) box(10, 8, 0.6, GLASS, s * (half - 12), floor + 22, z * (W / 2 + 0.25));
-      // grilles along the sides
-      for (let x = -half + 30; x < half - 30; x += 12) for (const z of [-1, 1]) box(8, 12, 0.5, lower, x, floor + 12, z * (W / 2 + 0.2));
-      roofArc(len - 5, floor + 34, 3.5, roof);
-      lamps(half - 1.4); lamps(-half + 1.4);
-      if (look.style === 'electric') for (const s of [-1, 1]) {
-        // pantograph: a frame on the roof with a contact strip
-        const x = s * len * 0.26, top = floor + 38;
-        box(14, 1.5, 18, METAL, x, top);
-        for (const d of [-1, 1]) { const arm = box(1.2, 14, 1.2, METAL, x + d * 4, top + 1); arm.rotation.z = d * 0.55; }
-        box(3, 1.2, 26, METAL, x, top + 13);
-      }
-      break;
-    }
-    case 'diesel-centre': case 'shunter': {
-      const small = look.style === 'shunter';
-      if (small) { box(len * 0.6, 4, 22, DARK, 0, 4); wheelSet(-len * 0.25, 5.5); wheelSet(len * 0.25, 5.5); }
-      else { bogie(-half + 0.22 * len); bogie(half - 0.22 * len); }
-      box(len - 2, 3, W, lower, 0, floor - 1);
-      const cabL = small ? len * 0.38 : len * 0.2, cabX = small ? -half + cabL / 2 + 2 : 0;
-      box(cabL, small ? 30 : 34, W, body, cabX, floor + 2);
-      roofArc(cabL + 2, floor + 2 + (small ? 30 : 34), 2.5, roof);
-      for (const z of [-1, 1]) box(cabL - 6, 9, 0.6, GLASS, cabX, floor + (small ? 20 : 24), z * (W / 2 + 0.25));
-      for (const s of [-1, 1]) box(0.6, 9, W - 8, GLASS, cabX + s * (cabL / 2 + 0.3), floor + (small ? 20 : 24));
-      // the long hoods, a little narrower and lower than the cab
-      const hoods = small ? [[cabX + cabL / 2, half - 2]] : [[-half + 2, -cabL / 2], [cabL / 2, half - 2]];
-      for (const [a, b] of hoods) {
-        box(b - a, small ? 18 : 24, W - 7, body, (a + b) / 2, floor + 2);
-        roofArc(b - a, floor + 2 + (small ? 18 : 24), 2, body, W - 7);
-        for (let x = a + 8; x < b - 6; x += 11) for (const z of [-1, 1]) box(7, 10, 0.5, lower, x, floor + 8, z * ((W - 7) / 2 + 0.2));
-      }
-      lamps(half - 1.4); if (!small) lamps(-half + 1.4);
-      break;
-    }
-    case 'steam': case 'steam-tender': {
-      const tender = look.style === 'steam-tender', eng = tender ? len * 0.62 : len, ex = -half + eng / 2;
-      // engine: frame, footplate, boiler with smokebox, chimney and dome, cab at the back
-      box(eng - 6, 6, 18, DARK, ex, 4);
-      box(eng - 2, 2, W, lower, ex, floor);
-      const cabL = Math.min(32, eng * 0.26), cabX = ex - eng / 2 + cabL / 2 + (tender ? 1 : 10);
-      const bFront = ex + eng / 2 - 4, bBack = cabX + cabL / 2;
-      cyl(cylX, 11, bFront - bBack, body, (bFront + bBack) / 2, floor + 15);
-      cyl(cylX, 11.4, 10, DARK, bFront - 5, floor + 15);
-      cyl(cylY, 3.6, 12, DARK, bFront - 7, floor + 28);
-      cyl(cylY, 4.2, 6, body, (bFront + bBack) / 2, floor + 26.5);
-      box(cabL, 34, W, body, cabX, floor + 2);
-      box(cabL + 3, 2, W + 2, DARK, cabX, floor + 36);
-      for (const z of [-1, 1]) box(cabL - 12, 9, 0.6, GLASS, cabX, floor + 23, z * (W / 2 + 0.25));
-      if (!tender) {
-        for (const z of [-1, 1]) box(Math.max(20, (bFront - bBack) * 0.6), 17, 6, body, bBack + (bFront - bBack) * 0.35, floor + 2, z * (W / 2 - 3));
-        box(16, 18, W, body, cabX - cabL / 2 - 8, floor + 2); // coal bunker
-      }
-      // driving wheels with the red frame colour, and a small leading axle
-      const n = eng > 150 ? 4 : 3, span = Math.min(eng * 0.55, n * 19);
-      for (let i = 0; i < n; i++) wheelSet(ex + span / 2 - (i * span) / (n - 1) - eng * 0.05, 8.2, lower);
-      wheelSet(bFront - 6, 4.6);
-      box(span + 6, 1.2, 0.8, METAL, ex - eng * 0.05, 7, W / 2 - 2);
-      box(span + 6, 1.2, 0.8, METAL, ex - eng * 0.05, 7, -(W / 2 - 2));
-      lamps(bFront + 2.5);
-      if (tender) {
-        const tl = len - eng - 3, tx = half - len + tl / 2;
-        box(tl - 2, 5, 18, DARK, tx, 3.5);
-        for (const d of [-0.3, 0, 0.3]) wheelSet(tx + d * tl, 5.2);
-        box(tl, 24, W, body, tx, floor);
-        box(tl - 6, 3, W - 6, '#151515', tx, floor + 24);
-      }
-      break;
-    }
-  }
-  return g;
 }

@@ -14,7 +14,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <div id="shared-bar" hidden role="status"><span id="shared-text"></span><button id="shared-keep" class="primary">Keep a copy</button><button id="shared-back">Back to my layout</button></div>
 <svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
 <canvas id="view3d"></canvas>
-<div class="viewbar"><button id="v2d">2D</button><button id="v3d">3D</button><button id="fit" title="Fit the layout to the window">Fit</button><label class="only-3d glass"><input type="checkbox" id="terrain-glass"> See-through terrain</label><span class="only-3d orbit-hint">drag: rotate · right-drag: pan · scroll: zoom</span><button id="cab-leave" class="only-cab">Leave cab</button></div>
+<div class="viewbar"><button id="v2d">2D</button><button id="v3d">3D</button><button id="fit" title="Fit the layout to the window">Fit</button><label class="only-3d glass"><input type="checkbox" id="terrain-glass"> See-through terrain</label><span class="only-3d daytime" title="Time of day"><button id="daytime-run" aria-label="Run the clock" title="Run the clock: a day in six minutes">▶</button><input type="range" id="daytime" min="0" max="24" step="0.25" aria-label="Time of day"><output id="daytime-text">14:00</output></span><span class="only-3d orbit-hint">drag: rotate · right-drag: pan · scroll: zoom</span><button id="cab-leave" class="only-cab">Leave cab</button></div>
 <input id="edit" type="text" inputmode="decimal">
 
 <aside class="side left" id="left">
@@ -27,6 +27,11 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <div class="hint" style="margin:0 0 6px">Saved designs stay in this browser, with table, track, heights, signals, scenery and trains.</div>
       <div id="designs"></div>
       <div class="row wrap" style="margin-top:6px"><button id="design-new">New project…</button><button id="start-open">Start page</button></div>
+    </details>
+    <details class="sec" id="sec-decals"><summary>Logos on the trains</summary>
+      <div class="hint" style="margin:0 0 6px">The app paints liveries but no operator logos. If you have an image of the logo you want (a PNG or SVG, ideally on a transparent background), choose it here: it is painted where the logo goes on the NS 1600 and the ICR coaches. It stays in this browser and is not shared.</div>
+      <div class="row wrap"><button id="decal-pick">Choose image…</button><button id="decal-clear" hidden>Remove</button><span id="decal-preview" class="decal-preview"></span></div>
+      <input id="decal-file" type="file" accept="image/png,image/svg+xml,image/jpeg,image/webp" hidden>
     </details>
     <details class="sec" id="sec-files" open><summary>Files and print</summary>
       <div class="row wrap"><button id="save-file">Save as file</button><button id="open-file">Open file</button><button id="print-sheet">Print / PDF</button></div>

@@ -1,36 +1,64 @@
-# Modelspoor-app (Märklin H0, C-rails)
+# Model railway (Märklin H0, C track)
 
-Baanontwerper voor Märklin C-rails: tafelvorm tekenen, baan leggen op ware maat,
-voorstellen genereren en een trein laten rijden.
+A layout designer for Märklin C track: draw the table, lay track at true size, generate
+proposals, landscape it, and drive trains in 2D and 3D, from above or from the cab, by day or
+by night.
 
-**Gebruiken:** open `dist/index.html` in een browser. Er is geen server nodig.
+**Use it:** open `dist/index.html` in a browser. No server, no install.
 
-**Zelf bouwen** (alleen na wijzigingen in de code; Node 22.18 of nieuwer):
+**Build it yourself** (only after changing the code; Node 22.18 or newer):
 
     npm install
-    npm test          # meetkunde, baanmodel, simulatie en generator
-    npm run build     # maakt dist/index.html
-    npm run preview   # maakt preview/catalogus.html
+    npm test               # geometry, track model, simulation, generator, sharing, sky …
+    npm run typecheck      # TypeScript, strict
+    npm run build          # makes dist/index.html
+    npm run check-systems  # validates the track systems in systems/
+    npm run preview        # makes preview/catalogue.html (every track piece)
+    npm run showroom       # makes preview/showroom.html (every train model; #hour=22 for night)
 
-| Bestand | Inhoud |
+## Sharing a layout
+
+Project tab → *Copy share link*. The whole layout (not your own stock) is compressed into the
+link itself; nothing is uploaded. Opening the link shows the layout without touching your own;
+*Keep a copy* makes it yours (your previous layout is first saved under Designs). Where the
+app runs from a file rather than a website, paste the link under *Shared link* on the start page.
+
+## Layout of the code
+
+| Path | What it holds |
 |---|---|
-| `src/c-track.ts` | Catalogus C-rails (lengtes, radii, hoeken) |
-| `src/geometry.ts` | Meetkundekern: aansluitpunten, routes, plaatsing |
-| `src/render.ts` | Rails tekenen op ware maat (SVG) |
-| `src/table.ts` | Tafelvorm als polygoon, met gaten |
-| `src/layout.ts` | Baanmodel: aansluitingen, botsingen, tafelrand |
-| `src/close.ts` | Sluithulp: zoekt stukken die twee open uiteinden verbinden |
-| `src/draw.ts` | Spoor tekenen vanaf een open uiteinde en stukken laten vastklikken bij slepen |
-| `src/elevation.ts` | Hellingen en viaducten volgens Märklins Technik-Tipp 412 |
-| `src/sim.ts` | Baannetwerk, wissels en rijdende trein |
-| `src/view3d.ts` | 3D-weergave met three.js: tafel, spoor op hoogte, viaducten met pijlers, treinen |
-| `src/digital.ts` | Digitale besturing: opdrachten voor locs, wissels en seinen, codering voor de Central Station (ongetest op apparatuur) |
-| `src/scenery.ts` | Decor: bomen, gebouwen en perronmodules; vlakken en lijnen (bos, dorp, meer, rivier, weg) met bruggen en overwegen |
-| `src/terrain.ts` | Terrein: vrij te boetseren hoogteraster, tunnels en tunnelmonden waar het over het spoor ligt |
-| `bridge/cs-bridge.mjs` | Brug tussen de app (WebSocket) en een Central Station 2/3 (TCP 15731): `node bridge/cs-bridge.mjs <ip-adres>` |
-| `src/trains.ts` | Locomotieven en wagens waaruit je treinen samenstelt |
-| `src/generator.ts` | Baanvoorstellen: lussen die de tafelvorm volgen, plus vaste ovalen |
-| `src/app/` | De editor zelf |
+| `systems/*.json` | Track systems as data (pieces, radii, geometry checks); see `systems/README.md` |
+| `src/track-system.ts` | Loads and validates a track system |
+| `src/c-track.ts` | Märklin C track, loaded from `systems/marklin-c.json`, and the track we own |
+| `src/geometry.ts` | Geometry core: connectors, routes, placing pieces |
+| `src/render.ts` | Track drawn to true size (SVG) |
+| `src/table.ts` | The table as a polygon, with holes |
+| `src/layout.ts` | Layout model: connections, collisions, table edge |
+| `src/close.ts` | Closing aid: finds pieces that join two open ends |
+| `src/draw.ts` | Drawing track from an open end; snapping dragged pieces |
+| `src/elevation.ts` | Gradients and viaducts (Märklin Technik-Tipp 412) |
+| `src/generator.ts` | Layout proposals that follow the table shape |
+| `src/sim.ts` | Track network, turnouts, trains running (with bogie angles) |
+| `src/trains.ts` | Locomotives and wagons, with their looks |
+| `src/digital.ts` | Digital control: commands, Central Station encoding (not yet tried on hardware) |
+| `bridge/cs-bridge.mjs` | Bridge between the app (WebSocket) and a Central Station 2/3 (TCP 15731): `node bridge/cs-bridge.mjs <ip>` |
+| `src/scenery.ts`, `src/terrain.ts`, `src/land.ts`, `src/ground.ts` | Scenery, landscape areas, sculpted terrain, ground materials |
+| `src/view3d.ts` | The 3D view (three.js): table, track, land, sky, lights |
+| `src/vehicles3d.ts` | Rolling stock in 3D: bodies, bogies that turn, buffers, lamps |
+| `src/livery.ts` | Liveries painted in code; a decal slot for a logo image of your own |
+| `src/sky.ts` | Time of day: sun and moon, sky colours, when lamps come on |
+| `src/share.ts` | Share links: layout → compressed code and back |
+| `src/migrate.ts` | Brings layouts saved by older versions up to date |
+| `src/app/` | The editor, one module per part of the interface (see below) |
+| `src/showroom/` | The rolling-stock showroom page |
 
-Nog te controleren: beddingbreedte (nu geschat op 40 mm) en de afgeleide maten
-die in `src/c-track.ts` met `note` zijn gemarkeerd.
+The editor (`src/app/`): `main.ts` wires everything up in a fixed order; `state.ts` holds the
+layout and saves it in the browser; `context.ts` holds what changes while you work (selection,
+undo, simulation). Each other module covers one part of the interface — `plan.ts` (the 2D
+plan), `input.ts` (mouse and keyboard), `editing.ts`, `palette.ts`, `ghost.ts`, `panels.ts`,
+`table-panel.ts`, `height-panel.ts`, `stock-panel.ts`, `landscape.ts`, `signals.ts`,
+`generator-panel.ts`, `drive.ts`, `digital-panel.ts`, `view3d-panel.ts`, `designs.ts`,
+`start.ts`, `share-panel.ts`, `decals-panel.ts` — and does its wiring in an `init()` function.
+
+Still to check against the real thing: the roadbed width (estimated at 40 mm) and the derived
+dimensions marked with `note` in `systems/marklin-c.json`.

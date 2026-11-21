@@ -1,20 +1,21 @@
+import type { Livery } from './livery.ts';
 // Trains: locomotives and wagons to make up a train from.
 // Locomotive lengths are derived from the prototype (length over buffers divided by 87);
 // they have not been measured per Märklin article number.
 import type { Vehicle } from './sim.ts';
 
 /** How a vehicle is drawn: its build (steam, diesel, coach…) and its colours. */
-export type Style = 'ns1600' | 'steam' | 'steam-tender' | 'diesel-centre' | 'diesel-cab' | 'shunter' | 'electric' | 'coach' | 'double' | 'double-cab' | 'freight-box' | 'freight-tank';
+export type Style = 'ns1600' | 'diesel-twin' | 'steam' | 'steam-tender' | 'diesel-centre' | 'diesel-cab' | 'shunter' | 'electric' | 'coach' | 'double' | 'double-cab' | 'freight-box' | 'freight-tank';
 export interface Look {
   style: Style; body: string; roof?: string; lower?: string;
   /** A livery painted in code (livery.ts), with its number or class where it has one. */
-  livery?: 'ns1600' | 'icr'; number?: string; cls?: '1' | '2';
+  livery?: Livery; number?: string; cls?: '1' | '2' | '12';
 }
 export interface LocoModel { id: string; name: string; kind: 'steam' | 'diesel' | 'electric'; len: number; article?: string; note?: string; look?: Look }
 export const LOCOS: LocoModel[] = [
   // Our own rolling stock (as given on 16 November 2026). Lengths are estimates unless stated.
   { id: 'm3526', name: 'NS 1600 yellow', kind: 'electric', len: 200, article: 'Märklin 3526', look: { style: 'ns1600', body: '#f2b300', roof: '#3a4045', lower: '#3a4045', livery: 'ns1600', number: '1657' } },
-  { id: 'm33743', name: 'Red diesel BR 216/218', kind: 'diesel', len: 182, article: 'Märklin 33743', note: 'class not confirmed', look: { style: 'diesel-centre', body: '#b3262c', roof: '#55595e', lower: '#2b2b2b' } },
+  { id: 'm33743', name: 'DB class 216 diesel', kind: 'diesel', len: 182, article: 'Märklin 33743', note: 'class 216 per Märklin\'s manual for 3374/33743; length as the 33744 (18.2 cm)', look: { style: 'diesel-twin', body: '#8e1d22', roof: '#5c6064', lower: '#1c1c1c', livery: 'db-216' } },
   { id: 'm81010', name: 'Steam locomotive', kind: 'steam', len: 110, article: 'Märklin 81010?', note: 'number and length uncertain', look: { style: 'steam', body: '#1f2023', lower: '#a3262a' } },
   { id: 'br89', name: 'BR 89.0', kind: 'steam', len: 110 },
   { id: 'br64', name: 'BR 64', kind: 'steam', len: 143 },
@@ -24,7 +25,7 @@ export const LOCOS: LocoModel[] = [
   { id: 'br01', name: 'BR 01', kind: 'steam', len: 275, look: { style: 'steam-tender', body: '#1f2023', lower: '#a3262a' } },
   { id: 'koef', name: 'Köf II', kind: 'diesel', len: 74, look: { style: 'shunter', body: '#b3262c', roof: '#55595e', lower: '#2b2b2b' } },
   { id: 'v100', name: 'V 100 / BR 212', kind: 'diesel', len: 141 },
-  { id: 'br218', name: 'BR 218', kind: 'diesel', len: 189 },
+  { id: 'br218', name: 'BR 218', kind: 'diesel', len: 189, look: { style: 'diesel-twin', body: '#c23b2e', roof: '#5c6064', lower: '#1c1c1c', livery: 'db-216' } },
   { id: 'v200', name: 'V 200 / BR 220', kind: 'diesel', len: 212, look: { style: 'diesel-cab', body: '#9e1b1f', roof: '#55595e', lower: '#2b2b2b' } },
   { id: 're44', name: 'SBB Re 4/4 II', kind: 'electric', len: 171, look: { style: 'electric', body: '#c8102e', roof: '#7d8388', lower: '#3a3d40' } },
   { id: 'e10', name: 'E 10 / BR 110', kind: 'electric', len: 190, look: { style: 'electric', body: '#1f4e8c', roof: '#7d8388', lower: '#2b2b2b' } },
@@ -36,9 +37,9 @@ export const LOCOS: LocoModel[] = [
 ];
 export interface WagonModel { id: string; name: string; len: number; article?: string; note?: string; look?: Look }
 export const WAGONS: WagonModel[] = [
-  { id: 'm43584', name: 'DB double-deck coach 1st/2nd class', len: 268, article: 'Märklin 43584', look: { style: 'double', body: '#c1262c', roof: '#8a8f94', lower: '#d8d8d4' } },
-  { id: 'm43585', name: 'DB double-deck coach 2nd class', len: 268, article: 'Märklin 43585', look: { style: 'double', body: '#c1262c', roof: '#8a8f94', lower: '#d8d8d4' } },
-  { id: 'm43586', name: 'DB double-deck cab car', len: 273, article: 'Märklin 43586', look: { style: 'double-cab', body: '#c1262c', roof: '#8a8f94', lower: '#d8d8d4' } },
+  { id: 'm43584', name: 'DB double-deck coach 1st/2nd class', len: 268, article: 'Märklin 43584', look: { style: 'double', body: '#c3161c', roof: '#8a8f94', lower: '#d6d7d3', livery: 'db-double', cls: '12' } },
+  { id: 'm43585', name: 'DB double-deck coach 2nd class', len: 268, article: 'Märklin 43585', look: { style: 'double', body: '#c3161c', roof: '#8a8f94', lower: '#d6d7d3', livery: 'db-double', cls: '2' } },
+  { id: 'm43586', name: 'DB double-deck cab car', len: 273, article: 'Märklin 43586', look: { style: 'double-cab', body: '#c3161c', roof: '#8a8f94', lower: '#d6d7d3', livery: 'db-double', cls: '2' } },
   { id: 'l309107', name: 'NS ICR coach', len: 264, article: 'Lima 309107', note: 'length estimated; class not confirmed', look: { style: 'coach', body: '#3f72b8', roof: '#6f757a', lower: '#2f3337', livery: 'icr', cls: '2' } },
   { id: 'l309310', name: 'NS ICR coach 2nd class', len: 264, article: 'Lima 309310', note: 'length estimated', look: { style: 'coach', body: '#3f72b8', roof: '#6f757a', lower: '#2f3337', livery: 'icr', cls: '2' } },
   { id: 'g115', name: 'Freight wagon, 2-axle, 115 mm', len: 115 },

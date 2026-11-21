@@ -171,3 +171,18 @@ test('two-train layout closes, has no collisions and lets a train reverse', asyn
   // four left turnouts, two right: exactly what the crossovers and the diagonal need
   assert.deepEqual([first.counts.get('24611'), first.counts.get('24612')], [4, 2]);
 });
+
+test('bogies: the turn between the pivots matches the curve, and is zero on the straight', () => {
+  // a full circle of R1: every vehicle stands on the curve
+  const circle = chain(Array.from({ length: 12 }, () => ['24130'] as [string]));
+  const net = buildNetwork(circle), t = createTrain(net, 0, composition({ ...newTrain(1), loco: 'br218', cars: ['p264'] }));
+  for (let i = 0; i < 60; i++) stepTrain(net, t, 10, {});
+  for (const v of vehiclePoses(t)) {
+    const expected = (v.span / 360) * (180 / Math.PI);
+    assert.ok(Math.abs(Math.abs(v.turn) - expected) < 1.5, `turn ${v.turn.toFixed(1)}°, expected about ${expected.toFixed(1)}°`);
+  }
+  const straight = chain(Array.from({ length: 8 }, () => ['24188'] as [string]));
+  const n2 = buildNetwork(straight), s = createTrain(n2, 0, composition({ ...newTrain(1), cars: [] }));
+  stepTrain(n2, s, 30, {});
+  for (const v of vehiclePoses(s)) assert.ok(Math.abs(v.turn) < 0.01);
+});

@@ -7,7 +7,8 @@ import { cancelDrag } from './input.ts';
 import { grownItems, setBrush } from './landscape.ts';
 import { render } from './plan.ts';
 import { signalPose } from './signals.ts';
-import { $, state, ui } from './state.ts';
+import { clockText } from '../sky.ts';
+import { $, saveUi, state, ui } from './state.ts';
 
 // 3D view: the same track at true height, with viaducts, piers and the trains.
 const canvas3d = $<HTMLCanvasElement>('#view3d');
@@ -58,13 +59,32 @@ export function show3d(on: boolean) {
   }
   app.is3d = on;
   document.body.dataset.view = on ? '3d' : '2d';
-  if (on) { app.v3!.resize(); update3d(); }
-  if (location.hash === '#debug') Object.assign(window, { modelspoor: { view: app.v3, tunnels: () => app.tun, state } });
+  if (on) { app.v3!.resize(); app.v3!.setTime(ui.hour); update3d(); }
+  if (location.hash === '#debug') Object.assign(window, { modelspoor: { view: app.v3, tunnels: () => app.tun, state, trains: trainViews, setHour } });
   render();
+}
+
+// Time of day: a slider, and a clock that runs a day in six minutes
+const daySlider = $<HTMLInputElement>('#daytime'), dayText = $<HTMLOutputElement>('#daytime-text'), dayRun = $<HTMLButtonElement>('#daytime-run');
+let clock: number | null = null;
+export function setHour(h: number, keep = true) {
+  ui.hour = ((h % 24) + 24) % 24;
+  daySlider.value = String(ui.hour); dayText.value = clockText(ui.hour);
+  app.v3?.setTime(ui.hour);
+  if (keep) saveUi();
+}
+function runClock(on: boolean) {
+  if (clock != null) { clearInterval(clock); clock = null; }
+  dayRun.classList.toggle('on', on); dayRun.textContent = on ? '❚❚' : '▶';
+  if (on) clock = window.setInterval(() => { if (app.is3d) setHour(ui.hour + 0.1 / 1.5, false); }, 100); // 24 h in 360 s
+  else saveUi();
 }
 
 /** Wires up this part of the interface; called once at start-up. */
 export function init() {
+  setHour(ui.hour ?? 14, false);
+  daySlider.addEventListener('input', () => setHour(Number(daySlider.value)));
+  dayRun.addEventListener('click', () => runClock(clock == null));
   $('#cab-leave').addEventListener('click', leaveCab);
   $('#v2d').addEventListener('click', () => show3d(false));
   for (const b of document.querySelectorAll('.to2d')) b.addEventListener('click', () => show3d(false));
