@@ -1,4 +1,6 @@
 // Editor state shared between the modules: selection, history, the simulation and other things that change while you work.
+import { type Dispatcher } from '../auto.ts';
+import { type Blocks } from '../blocks.ts';
 import { Station } from '../digital.ts';
 import { type Drawn } from '../draw.ts';
 import { analyse, type Analysis, type Placed, type WorldConn } from '../layout.ts';
@@ -20,6 +22,10 @@ export const app = {
   ana: analyse(state.pieces, state.table, state.holes, state.rules.clearance) as Analysis,
   // Simulation
   net: null as Network | null,
+  /** Blocks and the dispatcher for automatic running; rebuilt with the network. */
+  blocks: null as Blocks | null,
+  blocksKey: '',
+  disp: null as Dispatcher | null,
   v3: null as View3D | null,
   is3d: false,
   /** The end of the selected run that is called A; it stays put while you drag B. */
@@ -57,8 +63,8 @@ export const history: string[] = [];
 export const snapshot = (whole = false) => { history.push(JSON.stringify({ pieces: state.pieces, nextId: state.nextId, signals: state.signals, scenery: state.scenery, areas: state.areas, ...(whole ? { table: state.table, holes: state.holes, trains: state.trains, terrain: state.terrain, surface: state.surface } : {}) })); if (history.length > 200) history.shift(); };
 /** Keeps hills on the table: off the table and in holes there is no terrain, and it slopes down to the edges. */
 export const keepTerrainOnTable = () => { if (state.terrain) { state.terrain = fitTerrain(state.terrain, state.table); clampTerrain(state.terrain, edgeLimit(state.table, state.holes)); } };
-export const changed = () => { keepTerrainOnTable(); app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance); app.net = null; sims.clear(); save(); render(); };
-export const sims = new Map<number, { train: Train; key: string; waiting: boolean; held?: boolean }>();
+export const changed = () => { keepTerrainOnTable(); app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance); app.net = null; app.blocks = null; app.disp = null; sims.clear(); save(); render(); };
+export const sims = new Map<number, { train: Train; key: string; waiting: boolean; held?: boolean; /** current speed, for momentum */ v?: number }>();
 export const station = new Station();
 export const runningIds = new Set<number>();
 export const switches: Switches = {};

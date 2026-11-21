@@ -1,8 +1,13 @@
 // Drive tab: running one or more trains in the simulation.
+import { ACCEL, BRAKE, Dispatcher } from '../auto.ts';
+import { type Blocks, buildBlocks, plainRuns, underTrain } from '../blocks.ts';
+import { worldConnectors } from '../layout.ts';
+import { kindOf } from '../scenery.ts';
 import { blockedBy, bodyPoints, buildNetwork, createTrain, poseAt, recompose, reverse, stepTrain, vehiclePoses } from '../sim.ts';
 import { composition, gearUse, locoName, LOCOS, lookOf, newTrain, type TrainSpec, WAGONS } from '../trains.ts';
-import { app, runningIds, sims, switches } from './context.ts';
-import { renderDigital, tellSpeed } from './digital-panel.ts';
+import { app, runningIds, sims, switches, station } from './context.ts';
+import { renderDigital, signalAddress, tellSpeed, turnoutAddress } from './digital-panel.ts';
+import { render } from './plan.ts';
 import { redAhead } from './signals.ts';
 import { $, gear, save, state } from './state.ts';
 import { enterCab, leaveCab, show3d, trainViews } from './view3d-panel.ts';
@@ -27,11 +32,70 @@ function ensureSim() {
     sims.set(spec.id, { train: t, key, waiting: false });
   });
 }
+/** Blocks and dispatcher, rebuilt when the track, the signals, the platforms or the longest train change. */
+export function ensureBlocks(): void {
+  if (!app.net) return;
+  // blocks of about the shortest train: a longer train waits over several of them
+  const lengths = [...sims.values()].map((s) => s.train.length + 60), longest = Math.max(600, ...lengths);
+  const shortest = lengths.length ? Math.max(600, Math.min(...lengths)) : 600;
+  const platforms = state.scenery.filter((q) => kindOf(q.kind)?.group === 'platform').map((q) => [q.x, q.y].map(Math.round).join(','));
+  const key = JSON.stringify([state.signals.map((sg) => `${sg.piece}:${sg.conn}`), Math.ceil(shortest / 50), Math.ceil(longest / 50), platforms]);
+  if (app.blocks && app.disp?.net === app.net && app.blocksKey === key) return;
+  app.blocks = buildBlocks(state.pieces, app.net, { signals: state.signals, split: shortest, scenery: state.scenery });
+  app.blocksKey = key;
+  app.disp = new Dispatcher(app.net, app.blocks);
+  app.disp.dwell = state.drive.dwell;
+  sectionPaths = new WeakMap();
+}
+let sectionPaths = new WeakMap<Blocks, string[]>();
+/** SVG path of every section, along its track. */
+function pathsOf(b: Blocks): string[] {
+  let out = sectionPaths.get(b);
+  if (out) return out;
+  out = b.sections.map((sec) => app.net!.routes.filter((r) => sec.pieces.includes(r.piece)).map((r) => {
+    const pts: string[] = [];
+    for (let d = 0; d <= r.length + 0.01; d += 10) { const q = poseAt(r, Math.min(d, r.length)); pts.push(`${q.x.toFixed(1)},${(-q.y).toFixed(1)}`); }
+    return `M${pts.join('L')}`;
+  }).join(''));
+  sectionPaths.set(b, out);
+  return out;
+}
+/** Occupied and reserved blocks, under the trains. */
+function blockOverlay(): string {
+  if (!state.drive.showBlocks || !app.blocks || !app.disp || !app.net) return '';
+  const paths = pathsOf(app.blocks), out: string[] = [];
+  const occupied = new Set<number>();
+  for (const s of sims.values()) for (const b of underTrain(app.net, app.blocks, s.train)) occupied.add(b);
+  app.blocks.sections.forEach((sec, i) => {
+    const holder = app.disp!.holder(i), spec = holder != null ? state.trains.find((t) => t.id === holder) : undefined;
+    if (!spec && !occupied.has(i)) return;
+    const colour = spec ? colorOf(spec) : '#e0342c';
+    out.push(`<path d="${paths[i]}" fill="none" stroke="${colour}" stroke-opacity="${occupied.has(i) ? 0.38 : 0.2}" stroke-width="40" stroke-linecap="butt" pointer-events="none"/>`);
+  });
+  return out.join('');
+}
+/** Short marks across the track where one block ends and the next begins. */
+function blockEnds(u: number): string {
+  if (!state.drive.showBlocks || !app.blocks || !app.net) return '';
+  let out = '';
+  const seen = new Set<string>();
+  for (const p of state.pieces) for (const c of worldConnectors(p)) {
+    const m = app.net.mate.get(`${p.id}:${c.conn}`);
+    if (!m || seen.has(m)) continue;
+    seen.add(`${p.id}:${c.conn}`);
+    const a = app.blocks.of.get(p.id), b = app.blocks.of.get(Number(m.split(':')[0]));
+    if (a === b || app.blocks.sections[a!].points || app.blocks.sections[b!].points) continue;
+    const h = (c.heading * Math.PI) / 180, nx = -Math.sin(h) * 26, ny = Math.cos(h) * 26;
+    out += `<line x1="${(c.x + nx).toFixed(1)}" y1="${(-(c.y + ny)).toFixed(1)}" x2="${(c.x - nx).toFixed(1)}" y2="${(-(c.y - ny)).toFixed(1)}" stroke="#6b7680" stroke-width="${Math.max(3, 1.5 * u).toFixed(1)}" stroke-linecap="round" pointer-events="none"/>`;
+  }
+  return out;
+}
 export function switchMarks(u: number): string {
   if (state.mode !== 'drive') return '';
   ensureSim();
+  ensureBlocks();
   const done = new Set<number>();
-  let out = '';
+  let out = blockEnds(u);
   for (const [key, cands] of app.net!.byConn) {
     if (cands.length < 2) continue;
     const pick = cands[(switches[Number(key.split(':')[0])] ?? 0) % cands.length];
@@ -46,7 +110,7 @@ export function switchMarks(u: number): string {
 export function drawTrain() {
   const g = document.getElementById('dyn');
   if (!g) return;
-  let out = '';
+  let out = state.mode === 'drive' ? blockOverlay() : '';
   if (state.mode === 'drive') for (const spec of state.trains) {
     const sim = sims.get(spec.id);
     if (!sim) continue;
@@ -60,36 +124,84 @@ export function drawTrain() {
         (v.loc && !steam ? `<rect x="${h - 9}" y="-11" width="5" height="22" rx="2" fill="#1d2730"/>` : '') + `</g>`;
     }).join('');
     const status = document.querySelector(`[data-status="${spec.id}"]`);
-    if (status) status.textContent = !runningIds.has(spec.id) ? 'stopped' : sim.held ? 'waiting at a red signal' : sim.waiting ? 'waiting for the train ahead' : `running ${spec.speed} mm/s`;
+    if (status) status.textContent = spec.auto ? (runningIds.has(spec.id) ? app.disp?.states.get(spec.id)?.status || 'automatic' : 'automatic, stopped')
+      : !runningIds.has(spec.id) ? ((sim.v ?? 0) > 1 ? 'slowing down' : 'stopped') : sim.held ? 'waiting at a red signal' : sim.waiting ? 'waiting for the train ahead' : `running ${Math.round(sim.v ?? spec.speed)} mm/s`;
   }
   g.innerHTML = out;
   if (app.is3d) app.v3?.setTrains(trainViews());
   $<HTMLElement>('#drive-info').textContent = !state.pieces.length ? 'Lay some track first.' : '';
 }
+/** Is anything still moving or about to: running trains, or trains still slowing down? */
+const busy = () => runningIds.size > 0 || [...sims.values()].some((s) => (s.v ?? 0) > 0.5);
 function tick(t: number) {
-  if (!runningIds.size || state.mode !== 'drive' || !app.net) { app.looping = false; return drawTrain(); }
+  if (!busy() || state.mode !== 'drive' || !app.net) { app.looping = false; return drawTrain(); }
   const dt = Math.min(0.05, (t - app.lastT) / 1000);
   app.lastT = t;
+  ensureBlocks();
+  const disp = app.disp!;
+  disp.dwell = state.drive.dwell;
+  // trains run by the dispatcher (those driven by hand only count as occupying their blocks)
+  const driven = state.trains.filter((spec) => sims.has(spec.id)).map((spec) => ({ id: spec.id, train: sims.get(spec.id)!.train, speed: spec.speed, auto: !!spec.auto, running: runningIds.has(spec.id) }));
+  const turned = disp.step(driven, dt, switches);
+  for (const id of turned) station.send({ kind: 'accessory', protocol: 'mm2', address: turnoutAddress(id), position: switches[id] % 2 === 0 ? 1 : 0 });
+  for (const spec of state.trains) if (spec.auto) { const sim = sims.get(spec.id); if (sim) sim.v = disp.states.get(spec.id)?.v ?? 0; }
+  // automatic block signals: red when the block beyond is taken
+  let aspects = false;
+  if (state.drive.autoSignals && app.blocks) {
+    const occ = new Map([...sims].map(([id, s]) => [id, underTrain(app.net!, app.blocks!, s.train)]));
+    for (const sg of state.signals) {
+      const before = disp.holder(app.blocks.of.get(sg.piece) ?? -1);
+      const red = !disp.clear(sg.piece, sg.conn, before, occ);
+      if (red !== sg.red) { sg.red = red; aspects = true; station.send({ kind: 'accessory', protocol: 'mm2', address: signalAddress(sg), position: red ? 0 : 1 }); }
+    }
+  }
+  // trains driven by hand: they speed up and slow down gently, and stop at once for a red signal or a train ahead
   const bodies = new Map([...sims].map(([id, s]) => [id, bodyPoints(s.train)]));
   for (const spec of state.trains) {
     const sim = sims.get(spec.id);
-    if (!sim || !runningIds.has(spec.id)) continue;
+    if (!sim || spec.auto) continue;
+    const want = runningIds.has(spec.id) ? spec.speed : 0;
+    let v = sim.v ?? 0;
+    if (!want && v < 0.5) { sim.v = 0; continue; }
     const others = [...bodies].filter(([id]) => id !== spec.id).flatMap(([, pts]) => pts);
     sim.held = redAhead(sim.train);
     sim.waiting = sim.held || blockedBy(app.net, sim.train, others, switches);
-    if (!sim.waiting) { stepTrain(app.net, sim.train, spec.speed * dt, switches); bodies.set(spec.id, bodyPoints(sim.train)); }
+    v = sim.waiting ? 0 : v < want ? Math.min(want, v + ACCEL * dt) : Math.max(want, v - BRAKE * dt);
+    sim.v = v;
+    if (v > 0) { stepTrain(app.net, sim.train, v * dt, switches); bodies.set(spec.id, bodyPoints(sim.train)); }
   }
-  drawTrain();
+  if (turned.length || aspects) render(); else drawTrain();
   requestAnimationFrame(tick);
 }
 export function startLoop() {
-  if (app.looping || !runningIds.size) return;
+  if (app.looping || !busy()) return;
   app.looping = true; app.lastT = performance.now();
   requestAnimationFrame(tick);
+}
+/** The stops and blocks the dispatcher works with, listed on the left. */
+function renderStops() {
+  const box = document.getElementById('stops');
+  if (!box) return;
+  ensureBlocks();
+  const b = app.blocks;
+  if (!b) { box.innerHTML = '<div class="hint">Lay some track first.</div>'; return; }
+  const stops = b.sections.filter((s) => s.stop), plain = b.sections.filter((s) => !s.points);
+  const longest = Math.max(0, ...state.trains.map((t) => sims.get(t.id)?.train.length ?? 0));
+  const fits = (s: { length: number }) => s.length >= longest + 20;
+  // how many trains of the average length fit between points, one behind the other
+  const autoLens = state.trains.filter((t) => t.auto && sims.has(t.id)).map((t) => sims.get(t.id)!.train.length);
+  const autos = autoLens.length, mean = autos ? autoLens.reduce((a, x) => a + x, 0) / autos : longest;
+  const waitable = plainRuns(app.net!, b).reduce((n, l) => n + Math.floor(l / (mean + 20)), 0);
+  box.innerHTML = (stops.length
+    ? stops.map((s) => `<div class="row"><span>${s.name}</span><i${fits(s) ? '' : ' class="short" title="Shorter than the longest train"'}>${(s.length / 1000).toFixed(2)} m</i></div>`).join('')
+    : '<div class="hint">No stops yet: put platforms beside a track (Table tab), or lay a siding with a buffer stop.</div>') +
+    `<div class="hint">${plain.length} blocks and ${b.sections.length - plain.length} sets of points; between points there is room for ${waitable} trains of ${Math.round(mean)} mm to wait. The longest train is ${Math.round(longest)} mm.</div>` +
+    (autos && waitable < autos + 1 ? `<div class="warn" style="font-weight:400">With ${autos} automatic trains and room for ${waitable} to wait, trains can get stuck: each needs a free place ahead to move to. Use fewer or shorter trains, longer platform tracks, or more passing loops.</div>` : '');
 }
 export function renderTrains() {
   ensureSim();
   renderDigital();
+  renderStops();
   const trackLen = app.ana.length, own = state.own.trains, have = gear(), use = gearUse(state.trains);
   const tag = (m: { article?: string; note?: string }) => (m.article ? ` · ${m.article}` : '');
   $('#trains').innerHTML = `<h2>Trains</h2>` + state.trains.map((spec, i) => {
@@ -113,11 +225,12 @@ export function renderTrains() {
     const notes = [LOCOS.find((l) => l.id === spec.loco), ...spec.cars.map((id) => WAGONS.find((w) => w.id === id))].filter((m) => m?.note).map((m) => `${m!.article}: ${m!.note}`);
     return `<div class="train" data-train="${spec.id}">
       <div class="head"><i class="chip" style="background:${colorOf(spec)}"></i><b>Train ${i + 1}: ${locoName(spec)}</b><button data-act="del" title="Remove train">×</button></div>
+      <div class="row modes"><button data-act="manual" class="${spec.auto ? '' : 'on'}" title="You set speed, turnouts and signals">By hand</button><button data-act="auto" class="${spec.auto ? 'on' : ''}" title="The dispatcher sends the train from block to block, sets the turnouts and stops at platforms and in sidings">Automatic</button></div>
       <label>Locomotive<select data-f="loco">${locoOpts}<option value="custom"${spec.loco === 'custom' ? ' selected' : ''}>Custom model…</option></select></label>
       ${spec.loco === 'custom' ? `<label>Locomotive length (mm)<input type="number" min="40" max="400" data-f="customLen" value="${spec.customLen}"></label>` : ''}
       <label style="margin-bottom:2px">Wagons</label>${cars}
       ${spec.cars.length < 20 ? `<select data-f="addcar" style="margin:2px 0 6px"><option value="">${addable.length ? '+ Add wagon…' : 'No owned wagons left'}</option>${addOpts}</select>` : ''}
-      <label>Speed<input type="range" min="50" max="600" step="10" data-f="speed" value="${spec.speed}"></label>
+      <label>${spec.auto ? 'Top speed' : 'Speed'}<input type="range" min="50" max="600" step="10" data-f="speed" value="${spec.speed}"></label>
       <div class="row"><button data-act="run">${on ? 'Pause' : 'Start'}</button><button data-act="rev">Reverse</button><button data-act="cab" title="Ride along in the driver's cab (3D)">${app.cabId === spec.id ? 'Leave cab' : 'Cab view'}</button></div>
       <div class="hint" style="margin-top:4px">Length ${Math.round(len)} mm · <span data-status="${spec.id}"></span></div>
       ${over.length ? `<div class="warn" style="font-weight:400">Not owned, or used more often than owned: ${[...new Set(over)].join(', ')}.</div>` : ''}
@@ -147,6 +260,11 @@ export function init() {
     if (!spec || !act) return;
     if (act === 'del') { state.trains = state.trains.filter((t) => t !== spec); runningIds.delete(spec.id); save(); }
     if (act === 'run') { if (runningIds.has(spec.id)) runningIds.delete(spec.id); else runningIds.add(spec.id); tellSpeed(spec); startLoop(); }
+    if (act === 'auto' || act === 'manual') {
+      spec.auto = act === 'auto';
+      if (!spec.auto) app.disp?.release(spec.id);
+      save();
+    }
     if (act === 'car-del') { spec.cars.splice(Number(el.dataset.i), 1); save(); }
     if (act === 'rev') { const sim = sims.get(spec.id); if (sim) reverse(sim.train); }
     if (act === 'cab') {
@@ -174,5 +292,17 @@ export function init() {
   });
   $('#drive-start').addEventListener('click', () => { ensureSim(); for (const t of state.trains) if (sims.has(t.id)) { runningIds.add(t.id); tellSpeed(t); } startLoop(); renderTrains(); });
   $('#drive-pause').addEventListener('click', () => { runningIds.clear(); state.trains.forEach(tellSpeed); renderTrains(); });
-  $('#drive-reset').addEventListener('click', () => { sims.clear(); renderTrains(); });
+  $('#drive-reset').addEventListener('click', () => { sims.clear(); app.disp = null; app.blocks = null; for (const sg of state.signals) if (state.drive.autoSignals) sg.red = false; renderTrains(); render(); });
+  const auto = state.drive;
+  $<HTMLInputElement>('#auto-signals').checked = auto.autoSignals;
+  $<HTMLInputElement>('#show-blocks').checked = auto.showBlocks;
+  $<HTMLSelectElement>('#dwell').value = String(auto.dwell);
+  $('#auto-signals').addEventListener('change', (e) => { auto.autoSignals = (e.target as HTMLInputElement).checked; save(); startLoop(); render(); });
+  $('#show-blocks').addEventListener('change', (e) => { auto.showBlocks = (e.target as HTMLInputElement).checked; save(); render(); });
+  $('#dwell').addEventListener('change', (e) => { auto.dwell = Number((e.target as HTMLSelectElement).value); save(); });
+  $('#drive-auto-all').addEventListener('click', () => {
+    ensureSim();
+    for (const t of state.trains) if (sims.has(t.id)) { t.auto = true; runningIds.add(t.id); tellSpeed(t); }
+    save(); startLoop(); renderTrains();
+  });
 }

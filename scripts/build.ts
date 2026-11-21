@@ -123,6 +123,13 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <label class="check" style="font-weight:400;margin:4px 0 0"><input type="checkbox" id="own-trains"> Own rolling stock only</label>
       <div class="warn" id="drive-info"></div>
     </details>
+    <details class="sec" id="sec-auto" open><summary>Automatic running</summary>
+      <div class="row"><button id="drive-auto-all">All trains automatic</button></div>
+      <label class="check" style="font-weight:400"><input type="checkbox" id="auto-signals"> Automatic block signals</label>
+      <label class="check" style="font-weight:400"><input type="checkbox" id="show-blocks"> Show blocks on the plan</label>
+      <div class="row"><label for="dwell">Stop at platforms</label><select id="dwell"><option value="3">3 s</option><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option></select></div>
+      <div id="stops"></div>
+    </details>
     <details class="sec" id="sec-digital" open><summary>Digital control</summary>
       <div class="row"><span style="flex:1">Status</span><b id="dig-status">simulation</b></div>
       <div class="row"><input id="dig-url" type="text" value="ws://localhost:8731" style="flex:1;min-width:0" aria-label="Bridge address"><button id="dig-connect">Connect</button></div>
@@ -132,7 +139,8 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     <details class="sec" id="sec-log"><summary>Command log</summary><div id="dig-log" class="log"></div></details>
     <details class="sec" id="sec-drive-help"><summary>Help</summary>
       <div class="hint"><b>Trains:</b> build each train on the right: locomotive, wagons and speed. With "Own rolling stock only" you choose from your own locomotives and wagons, and each item can be in only one train. A train waits when another runs just ahead of it, and reverses at the end of a track.</div>
-      <div class="hint"><b>Turnouts and signals:</b> click a turnout to switch it; the red line shows the route that is set. Click a signal to set it red or green; a train stops at red.</div>
+      <div class="hint"><b>Turnouts and signals:</b> click a turnout to switch it; the red line shows the route that is set. Click a signal to set it red or green; a train stops at red. With automatic block signals, signals turn red by themselves when the block beyond is taken.</div>
+      <div class="hint"><b>Automatic running:</b> set a train to Automatic. The dispatcher divides the track into blocks (at turnouts, signals, and about every train length), reserves a free way to the next block where the train can wait, sets and locks the turnouts on it, and lets the train brake in time. Trains stop at platforms and in sidings, and reverse at the end of a siding. A train that cannot get on turns back after a while. Coloured bands on the plan show the blocks each train holds.</div>
       <div class="hint"><b>Digital:</b> every speed change, turnout and signal goes through one point and appears in the command log as the message a Märklin Central Station expects. Without a connection the app only simulates. With a Central Station 2 or 3, run <code>node bridge/cs-bridge.mjs &lt;ip-address&gt;</code> and click Connect. Not yet tested on real equipment.</div>
     </details>
   </section>

@@ -90,7 +90,8 @@ export function init() {
     const sigEl = el.closest('[data-signal]');
     if (sigEl) {
       const sg = state.signals.find((x) => x.id === Number(sigEl.getAttribute('data-signal')));
-      if (sg && state.mode === 'drive') { sg.red = !sg.red; station.send({ kind: 'accessory', protocol: 'mm2', address: signalAddress(sg), position: sg.red ? 0 : 1 }); save(); startLoop(); }
+      if (sg && state.mode === 'drive' && state.drive.autoSignals) { app.note = 'The signals are automatic now. Turn off "Automatic block signals" to set them by hand.'; }
+      else if (sg && state.mode === 'drive') { sg.red = !sg.red; station.send({ kind: 'accessory', protocol: 'mm2', address: signalAddress(sg), position: sg.red ? 0 : 1 }); save(); startLoop(); }
       else if (sg && state.mode === 'track') { app.selSignal = sg.id; sel.clear(); app.selConn = null; }
       return render();
     }
@@ -173,6 +174,10 @@ export function init() {
     } else if (pieceEl && state.mode === 'drive') {
       const id = Number(pieceEl.getAttribute('data-piece'));
       if (C_TRACK[state.pieces.find((q) => q.id === id)!.article].category === 'turnout') {
+        // a turnout on a way reserved for an automatic train is locked
+        const holder = app.blocks && app.disp ? app.disp.holder(app.blocks.of.get(id) ?? -1) : undefined;
+        const spec = holder != null ? state.trains.find((t) => t.id === holder && t.auto) : undefined;
+        if (spec) { app.note = `This turnout is locked: it is on the way reserved for train ${state.trains.indexOf(spec) + 1}.`; return render(); }
         switches[id] = (switches[id] ?? 0) + 1;
         station.send({ kind: 'accessory', protocol: 'mm2', address: turnoutAddress(id), position: switches[id] % 2 === 0 ? 1 : 0 });
         render();
