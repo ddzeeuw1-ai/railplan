@@ -1,6 +1,6 @@
 // Generator: closed layout proposals from templates, fitting the table and the stock.
 import { C_TRACK, RENDER } from './c-track.ts';
-import { analyse, attach, exitOf, worldConnectors, worldSamples, type Placed } from './layout.ts';
+import { analyse, attach, exitOf, mates, worldConnectors, worldSamples, type Placed } from './layout.ts';
 import { bbox, clearOf, signedArea, type Hole, type Pt } from './table.ts';
 import { motifById, placeMotif, type Motif } from './motifs.ts';
 import { sceneryProblems, type SceneryItem } from './scenery.ts';
@@ -565,10 +565,33 @@ export function scoreOf(f: Features, length: number, short: number, wishes: Wish
  * some straight pieces make way for the motif and, where needed, shorter straights fill up.
  * Returns the new pieces and scenery, or null if no run is long enough or the result does not fit.
  */
+/**
+ * Pieces on the running line: plain track that dead-ends (a siding and the track to its buffer)
+ * is peeled off, so motifs go on the line trains run round, never inside a siding.
+ */
+export function runningLine(pieces: Placed[]): Set<number> {
+  const conns = pieces.flatMap(worldConnectors);
+  const mateOf = new Map<string, number>();
+  for (let i = 0; i < conns.length; i++) for (let j = i + 1; j < conns.length; j++)
+    if (mates(conns[i], conns[j])) { mateOf.set(`${conns[i].piece}:${conns[i].conn}`, conns[j].piece); mateOf.set(`${conns[j].piece}:${conns[j].conn}`, conns[i].piece); }
+  const live = new Set(pieces.map((p) => p.id));
+  const plain = (p: Placed) => C_TRACK[p.article].routes.length === 1;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const p of pieces) {
+      if (!live.has(p.id) || !plain(p)) continue;
+      const def = C_TRACK[p.article], ends = [def.routes[0].from, def.routes[0].to];
+      if (ends.some((c) => !c || !live.has(mateOf.get(`${p.id}:${c}`) ?? -1))) { live.delete(p.id); changed = true; }
+    }
+  }
+  return live;
+}
+
 export function insertMotif(loop: Placed[], m: Motif, table: Pt[], holes: Hole[], stock: Stock, sums: Sum[], rand: () => number, scenery: SceneryItem[] = []):
   { pieces: Placed[]; scenery: SceneryItem[] } | null {
-  const straight = (p: Placed) => C_TRACK[p.article].category === 'straight';
-  // runs of consecutive straight pieces (in laying order)
+  const line = runningLine(loop);
+  const straight = (p: Placed) => C_TRACK[p.article].category === 'straight' && line.has(p.id);
+  // runs of consecutive straight pieces on the running line (in laying order)
   const runs: [number, number][] = [];
   for (let i = 0; i < loop.length; i++) {
     if (!straight(loop[i])) continue;
