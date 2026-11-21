@@ -1,0 +1,225 @@
+// Builds dist/index.html: the whole app in one file you can open directly.
+import { build } from 'esbuild';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+
+const root = new URL('../', import.meta.url);
+const out = await build({
+  entryPoints: [new URL('src/app/main.ts', root).pathname],
+  bundle: true, minify: true, format: 'iife', target: 'es2020', write: false,
+});
+const js = out.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
+const css = readFileSync(new URL('src/app/style.css', root), 'utf8');
+const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Model railway – layout designer</title><style>${css}</style></head><body>
+<svg id="blad" xmlns="http://www.w3.org/2000/svg"></svg>
+<canvas id="drie"></canvas>
+<div class="weergave"><button id="v2d">2D</button><button id="v3d">3D</button><button id="passend" title="Fit the layout to the window">Fit</button><label class="alleen3d glas"><input type="checkbox" id="terrein-glas"> See-through terrain</label><span class="alleen3d vrij">drag: rotate · right-drag: pan · scroll: zoom</span><button id="cab-leave" class="alleen-cab">Leave cab</button></div>
+<input id="edit" type="text" inputmode="decimal">
+
+<aside class="side left" id="left">
+<div class="side-body">
+  <h1>Model railway</h1><div class="sub" id="sub">Untitled</div>
+
+  <section class="t-project">
+    <details class="sec" id="sec-project" open><summary>Project</summary>
+      <div class="row"><input id="ontwerp-naam" type="text" placeholder="Project name" style="flex:1;min-width:0" aria-label="Project name"><button id="ontwerp-bewaar">Save</button></div>
+      <div class="hint" style="margin:0 0 6px">Saved designs stay in this browser, with table, track, heights, signals, scenery and trains.</div>
+      <div id="ontwerpen"></div>
+      <div class="row wrap" style="margin-top:6px"><button id="ontwerp-nieuw">New project…</button><button id="start-open">Start page</button></div>
+    </details>
+    <details class="sec" id="sec-files" open><summary>Files and print</summary>
+      <div class="row wrap"><button id="opslaan">Save as file</button><button id="openen">Open file</button><button id="afdrukken">Print / PDF</button></div>
+      <div class="hint" style="margin-top:2px">A file takes a design to another computer or serves as a backup. Print gives a scale drawing with the parts and shopping list.</div>
+      <input id="bestand" type="file" accept=".json,application/json" hidden>
+    </details>
+    <details class="sec" id="sec-overview"><summary>Overview</summary>
+      <h3>Table</h3><dl id="info"></dl>
+      <h3>Track</h3><dl id="baan-info"></dl>
+    </details>
+    <details class="sec" id="sec-sheet"><summary>Sheet</summary>
+      <dl class="sheet"><dt>Project</dt><dd id="sheet-name">Untitled</dd><dt>Sheet</dt><dd>01 · layout design</dd><dt>System</dt><dd id="sheet-system">Märklin H0 · C track</dd><dt>Control</dt><dd id="sheet-control">digital</dd><dt>Units</dt><dd>millimetres</dd></dl>
+    </details>
+  </section>
+
+  <section class="t-table">
+    <div class="note3d"><b>3D is for viewing.</b> Editing the table, terrain and objects happens in the 2D view.<div class="row" style="margin-top:6px"><button class="to2d">Back to 2D</button></div></div>
+    <div class="warn" id="warn"></div>
+    <div id="obj-sel" class="keuze" hidden></div>
+    <details class="sec" id="sec-shape" open><summary>Table shape</summary>
+      <div class="row"><label for="breedte">Width</label><input id="breedte" type="number" value="2400" step="10" min="100"><span class="mm">mm</span></div>
+      <div class="row"><label for="diepte">Depth</label><input id="diepte" type="number" value="1200" step="10" min="100"><span class="mm">mm</span></div>
+      <div class="row"><button id="vorm-rechthoek">Rectangle</button><button id="vorm-l">L-shape</button><button id="vorm-u">U-shape</button></div>
+      <div class="row"><label for="raster">Snap grid</label><select id="raster"><option value="1">1 mm</option><option value="5">5 mm</option><option value="10">10 mm</option><option value="50">50 mm</option></select></div>
+    </details>
+    <details class="sec" id="sec-sides"><summary>Sides (exact dimensions)</summary><div id="zijden"></div></details>
+    <details class="sec" id="sec-holes" open><summary>Holes in the table</summary>
+      <div class="row"><button id="gat-vierkant">+ Square hole</button><button id="gat-rond">+ Round hole</button></div>
+      <div id="gaten"></div>
+    </details>
+    <details class="sec" id="sec-ground" open><summary>Ground surface</summary>
+      <div class="swatches" id="swatches"></div>
+      <div class="hint" style="margin:4px 0 0">Pick a surface and drag over the table or the hills to paint it; Erase brings back the bare table. The brush size is shared with the terrain brushes.</div>
+      <div class="row wrap" style="margin-top:6px"><button id="grond-wis">Clear painted ground</button></div>
+    </details>
+    <details class="sec" id="sec-terrain" open><summary>Terrain</summary>
+      <div class="hint" style="margin:0 0 6px">Pick Raise, Lower or Smooth on the tool wheel and drag over the table.</div>
+      <div class="row"><label for="brush-r">Brush size</label><input id="brush-r" type="range" min="80" max="450" step="10" value="200" style="flex:1;min-width:0"></div>
+      <div class="row wrap"><button id="terrein-wis" title="Removes hills and painted ground">Clear terrain</button></div>
+    </details>
+    <details class="sec" id="sec-table-help"><summary>Help</summary>
+      <div class="hint"><b>Shape:</b> type a dimension here, or click a red dimension on the drawing. Drag a corner to change the shape; click a small circle to add a corner, double-click a corner to remove it. Drag a hole to move it; its red square resizes it.</div>
+      <div class="hint"><b>Tool wheel:</b> the wheel at the bottom left holds the terrain brushes (raise, lower, smooth), the brush size, select and move, rotate, delete and, in the middle, undo.</div>
+      <div class="hint"><b>Terrain:</b> pick a brush and drag over the table to sculpt hills and mountains. Where terrain rises well above the track, a tunnel with portals appears; lower terrain is cut away beside the track.</div>
+      <div class="hint"><b>Objects:</b> drag trees, buildings and platforms from the list on the right onto the table; platforms snap beside straight track. Forest, village, lake, river and road can be dragged onto the table as a ready-made shape, or clicked to draw point by point (Enter finishes). Select one to drag its points, click a small circle between two points to add one, double-click a point to remove it, and set its width and round corners on the left.</div>
+    </details>
+  </section>
+
+  <section class="t-track">
+    <div class="note3d"><b>3D is for viewing.</b> Editing the track happens in the 2D view.<div class="row" style="margin-top:6px"><button class="to2d">Back to 2D</button></div></div>
+    <div class="warn" id="baan-warn"></div>
+    <details class="sec" id="sec-draw" open><summary>Drawing</summary>
+      <label class="check" style="font-weight:400;margin:0 0 4px"><input type="checkbox" id="own-build"> Suggest own pieces only</label>
+      <label class="check" style="font-weight:400;margin:0 0 4px"><input type="checkbox" id="parts"> Show separate pieces</label>
+    </details>
+    <details class="sec" id="sec-gen" open><summary>Generator</summary>
+      <label class="check" style="font-weight:400;margin:0 0 8px"><input type="checkbox" id="own-generate"> Own pieces only</label>
+      <div class="row"><button id="gen">Generate proposals</button></div>
+    </details>
+    <details class="sec" id="sec-height" open><summary>Height</summary>
+      <div class="row"><label for="h-doel">Clearance</label><select id="h-doel" style="width:128px"><option value="75">75 mm (steam, diesel)</option><option value="105">105 mm (catenary)</option></select></div>
+      <div class="row"><label for="h-max">Warn above</label><select id="h-max" style="width:128px"><option value="3">3% (normal)</option><option value="5">5% (short trains)</option></select></div>
+      <div id="h-keuze">
+        <div class="row"><label for="h-a"><span class="eind">A</span> Height at A</label><input id="h-a" type="number" step="1" min="0" value="0"><span class="mm">mm</span></div>
+        <div class="row"><label for="h-b"><span class="eind">B</span> Height at B</label><input id="h-b" type="number" step="1" min="0" value="0"><span class="mm">mm</span></div>
+        <div class="row"><label for="h-top">Top (viaduct)</label><input id="h-top" type="number" step="1" min="0" value="75"><span class="mm">mm</span></div>
+        <div class="row wrap"><button id="h-ramp">Ramp A → B</button><button id="h-viaduct">Viaduct A – top – B</button><button id="h-zero">Back to table</button></div>
+      </div>
+      <div class="warn ok" id="h-info" style="font-weight:400"></div>
+    </details>
+    <details class="sec" id="sec-track-help"><summary>Help</summary>
+      <div class="hint"><b>Drag:</b> drag a piece from the list onto the table. Near an open end it snaps on; move the cursor left or right of the track to pick the side of a curve. R rotates a piece while dragging. <b>Draw:</b> drag from a red dot and the track follows the cursor; release over another dot to connect exactly (green = connects, red = collides). Drawing into existing track adds a turnout.</div>
+      <div class="hint"><b>Click</b> a piece in the list to extend the selected open end; a curve continues the previous one, R flips it. <b>Replace:</b> click a piece in the layout and pick another on the right. <b>Select:</b> Shift+click, Shift+drag for a box, Ctrl/Cmd+A for all; drag the selection to move it. The wheel at the bottom left holds undo, rotate, mirror and delete.</div>
+      <div class="hint"><b>Height:</b> select a continuous run; an <b>A</b> and <b>B</b> appear at its ends and can be dragged along the track. <b>Ramp</b> runs from the height at A to the height at B; <b>Viaduct</b> climbs from A to the top and down to B. The ramp gets as steep as needed; above the chosen limit you get a warning. Arrows on the drawing point uphill. Piers sit on the joints and move aside for lower track. Guide values from Märklin Technik-Tipp 412.</div>
+      <div class="hint"><b>Signals:</b> drag a signal from the bottom of the list onto a joint; the side of the track decides which direction it guards.</div>
+    </details>
+  </section>
+
+  <section class="t-drive">
+    <details class="sec" id="sec-run" open><summary>Run</summary>
+      <div class="row wrap"><button id="rij-start">Start all</button><button id="rij-pauze">Pause all</button><button id="rij-reset">Place again</button></div>
+      <label class="check" style="font-weight:400;margin:4px 0 0"><input type="checkbox" id="own-trains"> Own rolling stock only</label>
+      <div class="warn" id="rij-info"></div>
+    </details>
+    <details class="sec" id="sec-digital" open><summary>Digital control</summary>
+      <div class="row"><span style="flex:1">Status</span><b id="dig-status">simulation</b></div>
+      <div class="row"><input id="dig-url" type="text" value="ws://localhost:8731" style="flex:1;min-width:0" aria-label="Bridge address"><button id="dig-verbind">Connect</button></div>
+      <div class="row wrap"><button id="dig-stop">Emergency stop</button><button id="dig-go">Track power on</button></div>
+    </details>
+    <details class="sec" id="sec-addr"><summary>Decoder addresses</summary><div id="dig-adressen"></div></details>
+    <details class="sec" id="sec-log"><summary>Command log</summary><div id="dig-log" class="log"></div></details>
+    <details class="sec" id="sec-drive-help"><summary>Help</summary>
+      <div class="hint"><b>Trains:</b> build each train on the right: locomotive, wagons and speed. With "Own rolling stock only" you choose from your own locomotives and wagons, and each item can be in only one train. A train waits when another runs just ahead of it, and reverses at the end of a track.</div>
+      <div class="hint"><b>Turnouts and signals:</b> click a turnout to switch it; the red line shows the route that is set. Click a signal to set it red or green; a train stops at red.</div>
+      <div class="hint"><b>Digital:</b> every speed change, turnout and signal goes through one point and appears in the command log as the message a Märklin Central Station expects. Without a connection the app only simulates. With a Central Station 2 or 3, run <code>node bridge/cs-bridge.mjs &lt;ip-address&gt;</code> and click Connect. Not yet tested on real equipment.</div>
+    </details>
+  </section>
+</div>
+<button class="handle" id="toggle-left" title="Hide panel" aria-label="Hide left panel">‹</button>
+</aside>
+
+<aside class="side right" id="right">
+<div class="side-body" id="right-body">
+  <section class="t-project">
+    <details class="sec" id="sec-parts"><summary id="stuk-kop">Parts list</summary><dl id="stuklijst"></dl></details>
+    <details class="sec" id="sec-inv"><summary>Inventory</summary><div id="voorraad"></div></details>
+  </section>
+  <section class="t-table"><div id="assets"></div></section>
+  <section class="t-track">
+    <div class="seg"><button id="pane-parts">Parts</button><button id="pane-props">Proposals</button></div>
+    <div id="palet"></div>
+    <div id="voorstellen" hidden><div class="hint">No proposals yet. Click "Generate proposals" on the left.</div></div>
+  </section>
+  <section class="t-drive"><div id="treinen"></div></section>
+</div>
+<button class="handle" id="toggle-right" title="Hide panel" aria-label="Hide right panel">›</button>
+</aside>
+
+<div id="wheel" class="wheel t-track" role="toolbar" aria-label="Track tools">
+  <button id="flip" style="--a:0deg" data-label="Other side · R"><svg viewBox="0 0 24 24"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg></button>
+  <button id="rotr" style="--a:45deg" data-label="Rotate 15° clockwise · E"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 3.5v4h-4"/></svg></button>
+  <button id="mirror" style="--a:90deg" data-label="Mirror"><svg viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M9 7l-5 5 5 5zM15 7l5 5-5 5z"/></svg></button>
+  <button id="del" style="--a:135deg" data-label="Delete selection · Del"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
+  <button id="clear" style="--a:180deg" data-label="Clear all track"><svg viewBox="0 0 24 24"><path d="M5 15l9-9 5 5-9 9H7zM10 10l5 5M4 21h16"/></svg></button>
+  <button id="oval" style="--a:225deg" data-label="Example: C1 oval"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="5"/></svg></button>
+  <button id="selall" style="--a:270deg" data-label="Select all · Ctrl/Cmd+A"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" stroke-dasharray="3 2.4"/></svg></button>
+  <button id="rotl" style="--a:315deg" data-label="Rotate 15° anticlockwise · Q"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 3.5v4h4"/></svg></button>
+  <button id="undo" class="hub" data-label="Undo · Ctrl/Cmd+Z"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+  <div class="cap" id="wheel-cap" data-default="Track tools">Track tools</div>
+</div>
+
+<div id="twheel" class="wheel" role="toolbar" aria-label="Table tools">
+  <button id="tw-select" style="--a:0deg" data-label="Select and move · Esc"><svg viewBox="0 0 24 24"><path d="M6 3l12 9-5.5 1.2L15 20l-2.6 1.2-2.6-6.6L6 18z"/></svg></button>
+  <button id="tw-raise" style="--a:45deg" data-label="Raise terrain"><svg viewBox="0 0 24 24"><path d="M3 19l6-9 4 5 3-3 5 7zM12 3v6M9 6l3-3 3 3"/></svg></button>
+  <button id="tw-lower" style="--a:90deg" data-label="Lower terrain"><svg viewBox="0 0 24 24"><path d="M3 19l6-9 4 5 3-3 5 7zM12 9V3M9 6l3 3 3-3"/></svg></button>
+  <button id="tw-smooth" style="--a:135deg" data-label="Smooth terrain"><svg viewBox="0 0 24 24"><path d="M3 17c4-7 7-7 9-3s5 4 9-3M3 21h18"/></svg></button>
+  <button id="tw-delete" style="--a:180deg" data-label="Delete selected object · Del"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
+  <button id="tw-rotate" style="--a:225deg" data-label="Rotate selected object 15° · E"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 3.5v4h-4"/></svg></button>
+  <button id="tw-smaller" style="--a:270deg" data-label="Smaller brush"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M3 12h3M18 12h3"/></svg></button>
+  <button id="tw-bigger" style="--a:315deg" data-label="Bigger brush"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9 12h6M12 9v6"/></svg></button>
+  <button id="tw-undo" class="hub" data-label="Undo · Ctrl/Cmd+Z"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+  <div class="cap" data-default="Table tools">Table tools</div>
+</div>
+
+<div id="start" hidden role="dialog" aria-modal="true" aria-labelledby="start-title">
+ <div class="start-card">
+  <header><h1 id="start-title">Model railway</h1><p>Design a layout on your own table, lay the track, landscape it and drive your trains.</p></header>
+  <div class="start-cols">
+   <div class="start-new" id="np">
+    <h2>New project</h2>
+    <label class="field">Name<input id="np-name" type="text" placeholder="e.g. Attic layout" autocomplete="off"></label>
+    <label class="field">Scale<select id="np-scale">
+      <option value="H0" selected>H0 · 1:87 (16.5 mm gauge)</option>
+      <option disabled>N · 1:160 — coming later</option><option disabled>TT · 1:120 — coming later</option>
+      <option disabled>Z · 1:220 — coming later</option><option disabled>0 · 1:45 — coming later</option><option disabled>1 · 1:32 — coming later</option>
+    </select></label>
+    <fieldset class="systems"><legend>Brand and track system</legend>
+      <label class="sys"><input type="radio" name="np-sys" value="marklin-c" checked><span><b>Märklin C track</b>3-rail AC · moulded roadbed</span><em>available</em></label>
+      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Märklin K track</b>3-rail AC · without roadbed</span><em>coming later</em></label>
+      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Märklin M track</b>3-rail AC · metal roadbed</span><em>coming later</em></label>
+      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Trix C track</b>2-rail DC · moulded roadbed</span><em>coming later</em></label>
+      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Roco geoLine</b>2-rail DC · moulded roadbed</span><em>coming later</em></label>
+      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Fleischmann profi</b>2-rail DC · moulded roadbed</span><em>coming later</em></label>
+      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Piko A track</b>2-rail DC · without roadbed</span><em>coming later</em></label>
+      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Peco Streamline</b>2-rail DC · flexible track</span><em>coming later</em></label>
+    </fieldset>
+    <div class="field">Control<div class="seg2"><label><input type="radio" name="np-ctl" value="digital" checked> Digital (Central Station)</label><label><input type="radio" name="np-ctl" value="analog"> Analog (transformer)</label></div></div>
+    <div class="field">Table<div class="row"><select id="np-shape" style="width:110px"><option value="rechthoek">Rectangle</option><option value="l">L-shape</option><option value="u">U-shape</option></select><input id="np-w" type="number" value="2400" min="300" step="10" aria-label="Width"><span class="mm">×</span><input id="np-d" type="number" value="1200" min="300" step="10" aria-label="Depth"><span class="mm">mm</span></div></div>
+    <div class="field">Start with<div class="seg2"><label><input type="radio" name="np-begin" value="empty" checked> Empty table</label><label><input type="radio" name="np-begin" value="oval"> Example oval</label></div></div>
+    <button type="button" id="np-create" class="primary">Create project</button>
+   </div>
+   <section class="start-open">
+    <h2>Continue</h2>
+    <button id="start-continue" class="primary"></button>
+    <h2>Saved designs</h2>
+    <div id="start-designs"></div>
+    <div class="row wrap" style="margin-top:8px"><button id="start-file">Open file…</button></div>
+   </section>
+  </div>
+  <footer><label class="check" style="font-weight:400"><input type="checkbox" id="start-show"> Show this page when the app opens</label></footer>
+ </div>
+</div>
+
+<div id="status" hidden><span id="status-text"></span><button id="status-x" aria-label="Dismiss">×</button></div>
+<nav class="tabbar" aria-label="Tabs">
+  <button id="mode-project"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"/></svg>Project</button>
+  <button id="mode-table"><svg viewBox="0 0 24 24"><path d="M3 8l9-4 9 4-9 4zM3 8v8l9 4 9-4V8M12 12v8"/></svg>Table</button>
+  <button id="mode-track"><svg viewBox="0 0 24 24"><path d="M6 21C6 12 18 12 18 3M9 20.5l-3-1M10 16.5l-3.5-.5M12 13.5l-3-1.5M15 10.5l-2.5-2M17 7l-2.8-1.4M18 3.5h-3"/></svg>Track</button>
+  <button id="mode-drive"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 21l2-4M16 21l-2-4"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/></svg>Drive</button>
+</nav>
+<div id="kader"></div>
+<div id="print"></div>
+<div class="scalebar" id="scale"></div>
+<script>${js}</script></body></html>`;
+mkdirSync(new URL('dist/', root), { recursive: true });
+writeFileSync(new URL('dist/index.html', root), html);
+console.log('dist/index.html', (html.length / 1024).toFixed(0) + ' kB');

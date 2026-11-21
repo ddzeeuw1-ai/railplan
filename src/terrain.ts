@@ -1,0 +1,221 @@
+// Terrein: een hoogteraster over de tafel dat je vrij kunt boetseren. Waar het terrein ruim
+// boven het spoor uitkomt, rijdt de trein door een tunnel; anders wordt het spoor ingegraven.
+import { C_TRACK } from './c-track.ts';
+import { samplePath } from './render.ts';
+import type { Placed } from './layout.ts';
+import { bbox, distToSegment, pointInPolygon, type Hole, type Pt } from './table.ts';
+
+export interface Terrain { cell: number; x0: number; y0: number; cols: number; rows: number; h: number[] }
+export type Brush = 'op' | 'af' | 'glad';
+
+// ---- The table edge: terrain stays on the table and slopes down to its edges and holes ----
+/** Distance from a point to the nearest edge of the table or of a hole; negative when off the table or in a hole. */
+export function edgeDistance(table: Pt[], holes: Hole[]): (x: number, y: number) => number {
+  return (x, y) => {
+    const p = { x, y };
+    let d = Infinity;
+    for (let i = 0; i < table.length; i++) d = Math.min(d, distToSegment(p, table[i], table[(i + 1) % table.length]));
+    if (!pointInPolygon(p, table)) return -d;
+    for (const h of holes) {
+      if (h.kind === 'circle') {
+        const dh = Math.hypot(x - h.x, y - h.y) - h.r;
+        if (dh <= 0) return dh;
+        d = Math.min(d, dh);
+      } else {
+        const dx = Math.abs(x - h.x) - h.w / 2, dy = Math.abs(y - h.y) - h.h / 2;
+        if (dx <= 0 && dy <= 0) return Math.max(dx, dy);
+        d = Math.min(d, Math.hypot(Math.max(dx, 0), Math.max(dy, 0)));
+      }
+    }
+    return d;
+  };
+}
+/** Highest the terrain may be at a point: nothing off the table, and a slope of 1.4 up from its edges. */
+export const EDGE_SLOPE = 1.4;
+export function edgeLimit(table: Pt[], holes: Hole[]): (x: number, y: number) => number {
+  const dist = edgeDistance(table, holes);
+  return (x, y) => Math.max(0, Math.min(MAX_HEIGHT, dist(x, y) * EDGE_SLOPE));
+}
+/** Brings every height within the table limit, e.g. after the table or its holes changed. */
+export function clampTerrain(t: Terrain, limit: (x: number, y: number) => number): void {
+  for (let j = 0; j < t.rows; j++) for (let i = 0; i < t.cols; i++) {
+    const k = j * t.cols + i;
+    if (t.h[k] > 0) t.h[k] = Math.min(t.h[k], limit(t.x0 + i * t.cell, t.y0 + j * t.cell));
+  }
+}
+
+// ---- Ground surfaces painted on the table and the terrain ----
+export const SURFACES = [
+  { id: 1, name: 'Grass', colour: '#7da35a' },
+  { id: 2, name: 'Meadow', colour: '#a9c06c' },
+  { id: 3, name: 'Sand', colour: '#dcc791' },
+  { id: 4, name: 'Dirt', colour: '#8b6b4a' },
+  { id: 5, name: 'Gravel', colour: '#a5a097' },
+  { id: 6, name: 'Asphalt', colour: '#4b4e53' },
+  { id: 7, name: 'Rock', colour: '#8c857e' },
+  { id: 8, name: 'Snow', colour: '#f1f2ef' },
+] as const;
+export const surfaceColour = (code: number) => SURFACES.find((x) => x.id === code)?.colour;
+/** Painted ground: one code per cell of 25 mm (0 = the bare table). */
+export interface Surface { cell: number; x0: number; y0: number; cols: number; rows: number; s: number[] }
+export function makeSurface(table: Pt[], cell = 25): Surface {
+  const b = bbox(table), cols = Math.ceil(b.w / cell), rows = Math.ceil(b.h / cell);
+  return { cell, x0: b.x, y0: b.y, cols, rows, s: Array(cols * rows).fill(0) };
+}
+export const surfaceAt = (sf: Surface | null, x: number, y: number) => {
+  if (!sf) return 0;
+  const i = Math.floor((x - sf.x0) / sf.cell), j = Math.floor((y - sf.y0) / sf.cell);
+  return i < 0 || j < 0 || i >= sf.cols || j >= sf.rows ? 0 : sf.s[j * sf.cols + i];
+};
+/** Keeps the paint where it was when the table changed size. */
+export function fitSurface(sf: Surface | null, table: Pt[]): Surface {
+  const fresh = makeSurface(table, sf?.cell ?? 25);
+  if (!sf) return fresh;
+  if (sf.x0 === fresh.x0 && sf.y0 === fresh.y0 && sf.cols === fresh.cols && sf.rows === fresh.rows) return sf;
+  for (let j = 0; j < fresh.rows; j++) for (let i = 0; i < fresh.cols; i++)
+    fresh.s[j * fresh.cols + i] = surfaceAt(sf, fresh.x0 + (i + 0.5) * fresh.cell, fresh.y0 + (j + 0.5) * fresh.cell);
+  return fresh;
+}
+/** Paints (or with code 0 erases) a round patch, on the table only. */
+export function paint(sf: Surface, x: number, y: number, radius: number, code: number, onTable: (x: number, y: number) => boolean): void {
+  const i0 = Math.max(0, Math.floor((x - radius - sf.x0) / sf.cell)), i1 = Math.min(sf.cols - 1, Math.floor((x + radius - sf.x0) / sf.cell));
+  const j0 = Math.max(0, Math.floor((y - radius - sf.y0) / sf.cell)), j1 = Math.min(sf.rows - 1, Math.floor((y + radius - sf.y0) / sf.cell));
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const cx = sf.x0 + (i + 0.5) * sf.cell, cy = sf.y0 + (j + 0.5) * sf.cell;
+    if (Math.hypot(cx - x, cy - y) <= radius && onTable(cx, cy)) sf.s[j * sf.cols + i] = code;
+  }
+}
+export const isBlank = (sf: Surface | null) => !sf || sf.s.every((v) => v === 0);
+export const MAX_HEIGHT = 400;
+
+export function makeTerrain(table: Pt[], cell = 50): Terrain {
+  const b = bbox(table), cols = Math.ceil(b.w / cell) + 1, rows = Math.ceil(b.h / cell) + 1;
+  return { cell, x0: b.x, y0: b.y, cols, rows, h: Array(cols * rows).fill(0) };
+}
+export const isFlat = (t: Terrain | null) => !t || t.h.every((v) => v < 0.5);
+
+/** Hoogte op een willekeurig punt (bilineair tussen de rasterpunten); buiten het raster 0. */
+export function heightAt(t: Terrain | null, x: number, y: number): number {
+  if (!t) return 0;
+  const gx = (x - t.x0) / t.cell, gy = (y - t.y0) / t.cell;
+  if (gx < 0 || gy < 0 || gx > t.cols - 1 || gy > t.rows - 1) return 0;
+  const i = Math.min(t.cols - 2, Math.floor(gx)), j = Math.min(t.rows - 2, Math.floor(gy)), fx = gx - i, fy = gy - j;
+  const at = (a: number, b: number) => t.h[b * t.cols + a];
+  return at(i, j) * (1 - fx) * (1 - fy) + at(i + 1, j) * fx * (1 - fy) + at(i, j + 1) * (1 - fx) * fy + at(i + 1, j + 1) * fx * fy;
+}
+
+/** Past het raster aan als de tafel van maat is veranderd; de hoogtes blijven op hun plek. */
+export function fitTerrain(t: Terrain | null, table: Pt[]): Terrain {
+  const fresh = makeTerrain(table, t?.cell ?? 50);
+  if (!t) return fresh;
+  if (t.x0 === fresh.x0 && t.y0 === fresh.y0 && t.cols === fresh.cols && t.rows === fresh.rows) return t;
+  for (let j = 0; j < fresh.rows; j++) for (let i = 0; i < fresh.cols; i++)
+    fresh.h[j * fresh.cols + i] = heightAt(t, fresh.x0 + i * fresh.cell, fresh.y0 + j * fresh.cell);
+  return fresh;
+}
+
+/** Eén kwaststreek: ophogen, afgraven of gladstrijken rond (x, y), met een zachte rand. */
+export function sculpt(t: Terrain, x: number, y: number, radius: number, amount: number, brush: Brush, limit?: (x: number, y: number) => number): void {
+  const i0 = Math.max(0, Math.floor((x - radius - t.x0) / t.cell)), i1 = Math.min(t.cols - 1, Math.ceil((x + radius - t.x0) / t.cell));
+  const j0 = Math.max(0, Math.floor((y - radius - t.y0) / t.cell)), j1 = Math.min(t.rows - 1, Math.ceil((y + radius - t.y0) / t.cell));
+  const before = brush === 'glad' ? t.h.slice() : t.h;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const d = Math.hypot(t.x0 + i * t.cell - x, t.y0 + j * t.cell - y) / radius;
+    if (d >= 1) continue;
+    const w = (1 + Math.cos(Math.PI * d)) / 2, k = j * t.cols + i;
+    if (brush === 'glad') {
+      let sum = 0, n = 0;
+      for (const [a, b] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1], [i, j]]) if (a >= 0 && b >= 0 && a < t.cols && b < t.rows) { sum += before[b * t.cols + a]; n++; }
+      t.h[k] += (sum / n - t.h[k]) * w * Math.min(1, amount / 20);
+    } else t.h[k] = Math.max(0, Math.min(MAX_HEIGHT, t.h[k] + (brush === 'op' ? amount : -amount) * w));
+    if (limit) t.h[k] = Math.min(t.h[k], limit(t.x0 + i * t.cell, t.y0 + j * t.cell));
+  }
+}
+
+export interface TrackSample { x: number; y: number; z: number; heading: number; piece: number; tunnel: boolean }
+/** Vrije hoogte boven het spoor die een tunnel minstens nodig heeft. */
+export const TUNNEL_COVER = 60;
+
+/** Punten langs al het spoor, met of ze onder het terrein door gaan. */
+export function trackSamples(pieces: Placed[], t: Terrain | null, step = 20): TrackSample[] {
+  const out: TrackSample[] = [];
+  for (const p of pieces) {
+    const r = (p.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+    for (const route of C_TRACK[p.article].routes) {
+      if (!route.to) continue;
+      const pts = samplePath(route.start, route.segments, step), z0 = p.z?.[route.from] ?? 0, z1 = p.z?.[route.to] ?? z0, n = pts.length - 1 || 1;
+      pts.forEach((q, i) => {
+        const x = p.x + c * q.x - s * q.y, y = p.y + s * q.x + c * q.y, z = z0 + ((z1 - z0) * i) / n;
+        out.push({ x, y, z, heading: q.heading + p.rot, piece: p.id, tunnel: heightAt(t, x, y) >= z + TUNNEL_COVER });
+      });
+    }
+  }
+  // Where the hill dips over a tunnel (a saddle between two peaks) the track stays inside:
+  // a stretch with some cover counts as tunnel when there is deep cover both ahead and behind on the same line.
+  if (t && out.some((s) => s.tunnel)) {
+    const deep = out.filter((s) => s.tunnel);
+    for (const s of out) {
+      if (s.tunnel || heightAt(t, s.x, s.y) < s.z + DIP_COVER) continue;
+      const h = (s.heading * Math.PI) / 180, ux = Math.cos(h), uy = Math.sin(h);
+      let ahead = false, behind = false;
+      for (const q of deep) {
+        const dx = q.x - s.x, dy = q.y - s.y, along = dx * ux + dy * uy, across = Math.abs(-dx * uy + dy * ux);
+        if (across > 30 || Math.abs(along) > DIP_SPAN) continue;
+        if (along > 0) ahead = true; else behind = true;
+        if (ahead && behind) break;
+      }
+      if (ahead && behind) s.tunnel = true;
+    }
+  }
+  return out;
+}
+/** Cover that still counts as inside the hill, and how far a dip may stretch. */
+const DIP_COVER = 12, DIP_SPAN = 400;
+/** How far the cutting continues into a tunnel mouth (mm). */
+const MOUTH_DEPTH = 32;
+
+/** A tunnel mouth: on the boundary between open and covered track. `inward` points into the tunnel (degrees). */
+export interface Portal { x: number; y: number; z: number; heading: number; inward: number }
+export interface Tunnels { pieces: Set<number>; portals: Portal[]; length: number }
+const portalAt = (out: TrackSample, inn: TrackSample): Portal => ({
+  x: (out.x + inn.x) / 2, y: (out.y + inn.y) / 2, z: (out.z + inn.z) / 2, heading: out.heading,
+  inward: (Math.atan2(inn.y - out.y, inn.x - out.x) * 180) / Math.PI,
+});
+/** Tunnels: welke stukken (deels) onder het terrein liggen, waar de tunnelmonden staan en de totale lengte. */
+export function tunnels(pieces: Placed[], t: Terrain | null, step = 20): Tunnels {
+  const out: Tunnels = { pieces: new Set(), portals: [], length: 0 };
+  if (isFlat(t)) return out;
+  const samples = trackSamples(pieces, t, step);
+  samples.forEach((s, i) => {
+    if (s.tunnel) { out.pieces.add(s.piece); out.length += step; }
+    const prev = samples[i - 1];
+    if (prev && prev.piece === s.piece && prev.tunnel !== s.tunnel && Math.hypot(prev.x - s.x, prev.y - s.y) < step * 1.6) out.portals.push(s.tunnel ? portalAt(prev, s) : portalAt(s, prev));
+  });
+  // een tunnel die precies op een naad begint: het eerste punt van een stuk is binnen, het aansluitende stuk is buiten
+  const ends = samples.filter((s, i) => s.tunnel && (samples[i - 1]?.piece !== s.piece || samples[i + 1]?.piece !== s.piece));
+  for (const e of ends) {
+    const outside = samples.find((q) => q.piece !== e.piece && !q.tunnel && Math.hypot(q.x - e.x, q.y - e.y) < step * 1.2);
+    const inside = samples.some((q) => q.piece !== e.piece && q.tunnel && Math.hypot(q.x - e.x, q.y - e.y) < 3);
+    if (outside && !inside && !out.portals.some((q) => Math.hypot(q.x - e.x, q.y - e.y) < step * 1.5)) out.portals.push(portalAt(outside, e));
+  }
+  return out;
+}
+
+/**
+ * Hoogte van het terrein zoals het getoond wordt: naast open spoor is het afgegraven tot
+ * spoorhoogte, zodat de trein vrij ligt; boven een tunnel blijft het staan.
+ */
+export function shownHeight(t: Terrain, x: number, y: number, samples: TrackSample[], reach = 62): number {
+  const h0 = heightAt(t, x, y);
+  if (h0 < 0.5) return 0;
+  // the cutting beside open track stops at the tunnel mouth: closer to covered track, the mountain stays whole
+  // (it reaches a little way in, so the slope rises behind the dark opening rather than across it)
+  let h = h0, dOpen = Infinity, dTunnel = Infinity;
+  for (const s of samples) {
+    if (Math.abs(s.x - x) > reach || Math.abs(s.y - y) > reach) continue;
+    const d = Math.hypot(s.x - x, s.y - y);
+    if (s.tunnel) dTunnel = Math.min(dTunnel, d);
+    else { dOpen = Math.min(dOpen, d); if (d < reach) h = Math.min(h, s.z + Math.max(0, d - 34) * 2.2); }
+  }
+  return dOpen < dTunnel + MOUTH_DEPTH ? h : h0;
+}
