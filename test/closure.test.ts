@@ -32,7 +32,7 @@ test('starter set C1 (12x 24130, 2x 24188, 2x 24172) forms a closed oval', () =>
   closed(run([...half, ...half]), 0.001);
 });
 
-test('radiusverschillen: 77,5 mm (R1-R2-R3) en 64,3 mm (R3-R4-R5)', () => {
+test('radius steps: 77.5 mm (R1-R2-R3) and 64.3 mm (R3-R4-R5)', () => {
   near(RADIUS.R2 - RADIUS.R1, 77.5, 0.01); near(RADIUS.R3 - RADIUS.R2, 77.5, 0.01);
   near(RADIUS.R4 - RADIUS.R3, 64.3, 0.01); near(RADIUS.R5 - RADIUS.R4, 64.3, 0.01);
 });

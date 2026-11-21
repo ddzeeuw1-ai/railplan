@@ -7,7 +7,8 @@
     "test": "node --test test/*.test.ts",
     "preview": "node scripts/preview.ts",
     "build": "node scripts/build.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "check-systems": "node scripts/check-systems.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

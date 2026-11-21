@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Track system",
+  "description": "A model railway track system: gauge, roadbed, named radii and angles, and its pieces. Checked further by `npm run check-systems`.",
+  "type": "object",
+  "required": ["id", "name", "scale", "gauge", "roadbed", "radii", "pieces"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "name": { "type": "string" },
+    "maker": { "type": "string" },
+    "scale": { "type": "string", "examples": ["H0", "N", "TT", "Z", "1"] },
+    "gauge": { "type": "number", "exclusiveMinimum": 0, "description": "mm between the rails" },
+    "roadbed": { "type": "object", "required": ["width"], "properties": { "width": { "type": "number", "exclusiveMinimum": 0 }, "verified": { "type": "boolean" } } },
+    "source": { "type": "string" },
+    "radii": { "type": "object", "additionalProperties": { "type": "number", "exclusiveMinimum": 0 } },
+    "angles": { "type": "object", "additionalProperties": { "type": "number" } },
+    "pieces": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/piece" } },
+    "checks": { "type": "array", "items": { "$ref": "#/$defs/check" } }
+  },
+  "$defs": {
+    "num": { "type": ["number", "string"], "description": "a number, or the name of an entry in radii / angles" },
+    "step": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "type": "string" }, "description": "[article, from connector, to connector]; connectors default to a → b" },
+    "piece": {
+      "type": "object",
+      "required": ["article"],
+      "properties": {
+        "article": { "type": "string" }, "name": { "type": "string" }, "note": { "type": "string" },
+        "type": { "enum": ["straight", "curve", "turnout", "three-way", "crossing", "buffer", "paths"] },
+        "mirrorOf": { "type": "string" },
+        "length": { "type": "number", "exclusiveMinimum": 0 },
+        "radius": { "$ref": "#/$defs/num" }, "angle": { "$ref": "#/$defs/num" },
+        "hand": { "enum": ["left", "right"] }, "slips": { "type": "boolean" },
+        "category": { "enum": ["straight", "curve", "turnout", "crossing", "buffer"] },
+        "deadEnd": { "type": "boolean" },
+        "paths": { "type": "array", "items": { "type": "object", "required": ["segments"], "properties": {
+          "start": { "type": "object", "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "heading": { "type": "number" } } },
+          "segments": { "type": "array", "items": { "oneOf": [
+            { "type": "object", "required": ["line"], "properties": { "line": { "type": "number" } } },
+            { "type": "object", "required": ["arc", "angle"], "properties": { "arc": { "$ref": "#/$defs/num" }, "angle": { "$ref": "#/$defs/num" }, "turn": { "enum": ["left", "right"] } } }
+          ] } } } } }
+      },
+      "oneOf": [{ "required": ["type"] }, { "required": ["mirrorOf"] }]
+    },
+    "check": {
+      "type": "object",
+      "required": ["name", "route"],
+      "properties": {
+        "name": { "type": "string" },
+        "route": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+        "times": { "type": "integer", "minimum": 1 },
+        "closes": { "type": "boolean" },
+        "end": { "type": "object", "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "heading": { "type": "number" } } },
+        "same": { "type": "array", "items": { "$ref": "#/$defs/step" } },
+        "tolerance": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    }
+  }
+}
