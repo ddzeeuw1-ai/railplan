@@ -10,7 +10,7 @@ import { blockedBy, bodyPoints, type Network, reverse, stepTrain, type Switches,
 export const ACCEL = 160;
 export const BRAKE = 220;
 /** distance kept from the end of the reserved path (mm) */
-const MARGIN = 25;
+const MARGIN = 20;
 
 export interface Driven {
   id: number;
@@ -66,10 +66,11 @@ export class Dispatcher {
 
   private plan(d: Driven, st: AutoState, occ: Map<number, Set<number>>, switches: Switches, changedSwitches: number[]): boolean {
     const mine = occ.get(d.id)!;
-    const room = d.train.length + 30;
-    const goal = (s: number) => {
+    const room = d.train.length + 20;
+    // a train may wait over several plain blocks in a row, as long as no points are under it
+    const goal = (s: number, before: number) => {
       const sec = this.blocks.sections[s];
-      return !sec.points && !mine.has(s) && sec.length >= room && this.freeFor(d.id, s, occ);
+      return !sec.points && !mine.has(s) && before + sec.length >= room && this.freeFor(d.id, s, occ);
     };
     const pen = new Map<string, number>();
     const penalty = (piece: number, choice: number) => {
@@ -77,7 +78,7 @@ export class Dispatcher {
       if (!pen.has(k)) pen.set(k, this.rand() * 900);
       return pen.get(k)!;
     };
-    const path = findPath(this.net, this.blocks, d.train.head, (s) => this.freeFor(d.id, s, occ), goal, penalty);
+    const path = findPath(this.net, this.blocks, d.train.head, (s) => this.freeFor(d.id, s, occ), goal, penalty, this.plainBehind(d.train));
     if (!path) return false;
     // reserve the whole path at once, set and lock its turnouts
     for (const s of path.sections) this.reserved.set(s, d.id);
@@ -88,6 +89,16 @@ export class Dispatcher {
     st.path = path; st.index = 0;
     this.releaseUnneeded(d.id, mine);
     return true;
+  }
+  /** Plain track (no points) under the train behind its head, up to the train's length. */
+  private plainBehind(train: Train): number {
+    const t = train.trail, end = t[t.length - 1].cum;
+    for (let i = t.length - 1; i >= 0; i--) {
+      const s = this.blocks.of.get(this.net.routes[t[i].head.route].piece);
+      if (s == null || this.blocks.sections[s].points) return end - t[i].cum;
+      if (end - t[i].cum >= train.length) return train.length;
+    }
+    return end - t[0].cum;
   }
   /** "piece:conn" of the end where a turnout's routes divide (the end with most routes) */
   private facingKey(piece: number) {
@@ -157,7 +168,7 @@ export class Dispatcher {
       }
       if (!st.path) {
         st.v = 0; st.waited += dt;
-        st.status = 'waiting: no free way ahead';
+        st.status = `waiting: no free block ahead that is long enough (${Math.round(d.train.length)} mm)`;
       } else {
         // speed: up to the top speed, never more than lets it stop before the end of its path
         const room = Math.max(0, left - MARGIN);

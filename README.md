@@ -1,8 +1,10 @@
 # Model railway (Märklin H0, C track)
 
-A layout designer for Märklin C track: draw the table, lay track at true size, generate
-proposals, shape the landscape in 3D, and drive trains in 2D and 3D, from above or from the
-cab, by day or by night, in sun, rain, snow or fog.
+A layout designer for Märklin C track: draw the table, lay track at true size, build from a
+library of motifs (stations, passing loops, yards, junctions), generate whole layouts that fit
+the table and the track you own, shape the landscape in 3D, and drive trains in 2D and 3D, by
+hand or automatically from block to block, from above or from the cab, by day or by night, in
+sun, rain, snow or fog.
 
 **Use it:** open `dist/index.html` in a browser. No server, no install.
 
@@ -23,6 +25,29 @@ link itself; nothing is uploaded. Opening the link shows the layout without touc
 *Keep a copy* makes it yours (your previous layout is first saved under Designs). Where the
 app runs from a file rather than a website, paste the link under *Shared link* on the start page.
 
+## Motifs and generated layouts
+
+Track tab → *Motifs*: ready-made pieces of layout (through station, terminus, passing loop,
+sidings, a yard, an industry siding, crossovers, junctions). Drag one onto an open end, where it
+snaps; Tab picks which of its ends joins, R turns it. Platforms and buildings come with it. Select
+some track and save it as a motif of your own.
+
+*Generate proposals* follows the table's shape (also slanted and odd shapes), then places motifs
+on the running line. Choose which track may be used (only your own, your own plus what to buy,
+or no limit) and what matters to you (stations, passing, sidings and yards, double track, a long
+run); proposals are sorted by that and say what they offer and how many trains they suit.
+
+## Automatic running
+
+Drive tab: set a train to *Automatic*. The track is divided into blocks: turnouts and crossings
+each form one, the plain track between them is cut at signals and into blocks of about a train
+length. The dispatcher reserves a free way for each train to the next place where it can wait
+(over one or more blocks, never on points), sets and locks the turnouts on it, and the train
+brakes in time to stop at its end. Trains stop at platforms and in sidings (reversing at the
+buffer). A train that cannot get on for a while turns back. With *Automatic block signals*, your
+signals turn red by themselves when the block beyond is taken, also for trains driven by hand.
+Turnout and signal changes go to the Central Station as for manual driving.
+
 ## Layout of the code
 
 | Path | What it holds |
@@ -37,8 +62,11 @@ app runs from a file rather than a website, paste the link under *Shared link* o
 | `src/close.ts` | Closing aid: finds pieces that join two open ends |
 | `src/draw.ts` | Drawing track from an open end; snapping dragged pieces |
 | `src/elevation.ts` | Gradients and viaducts (Märklin Technik-Tipp 412) |
-| `src/generator.ts` | Layout proposals that follow the table shape |
+| `src/motifs.ts` | The motif library: layout pieces described as steps, placed at an open end |
+| `src/generator.ts` | Layout proposals that follow the table shape, dressed with motifs |
 | `src/sim.ts` | Track network, turnouts, trains running (with bogie angles) |
+| `src/blocks.ts` | Blocks: the track divided into sections, stops, route search |
+| `src/auto.ts` | The dispatcher: reservations, turnout locking, braking, stops |
 | `src/trains.ts` | Locomotives and wagons, with their looks |
 | `src/digital.ts` | Digital control: commands, Central Station encoding (not yet tried on hardware) |
 | `bridge/cs-bridge.mjs` | Bridge between the app (WebSocket) and a Central Station 2/3 (TCP 15731): `node bridge/cs-bridge.mjs <ip>` |
@@ -58,7 +86,7 @@ layout and saves it in the browser; `context.ts` holds what changes while you wo
 undo, simulation). Each other module covers one part of the interface — `plan.ts` (the 2D
 plan), `input.ts` (mouse and keyboard), `editing.ts`, `palette.ts`, `ghost.ts`, `panels.ts`,
 `table-panel.ts`, `height-panel.ts`, `stock-panel.ts`, `landscape.ts`, `signals.ts`,
-`generator-panel.ts`, `drive.ts`, `digital-panel.ts`, `view3d-panel.ts`, `designs.ts`,
+`generator-panel.ts`, `motifs-panel.ts`, `drive.ts`, `digital-panel.ts`, `view3d-panel.ts`, `designs.ts`,
 `start.ts`, `share-panel.ts`, `decals-panel.ts` — and does its wiring in an `init()` function.
 
 Still to check against the real thing: the roadbed width (estimated at 40 mm) and the derived

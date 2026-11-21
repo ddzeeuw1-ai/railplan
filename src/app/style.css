@@ -250,3 +250,7 @@ body.brushing[data-view="3d"] .orbit-hint{display:none}
 .wishes{display:flex;flex-wrap:wrap;gap:4px}.wishes button{font-size:11.5px;padding:3px 8px}
 .wishes button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .badges{display:flex;flex-wrap:wrap;gap:3px;margin:3px 0}.badges em{font-style:normal;font-size:10.5px;padding:1px 6px;border:1px solid var(--line);background:#f4f1e8}
+
+.train .modes{gap:0;margin:2px 0 6px}.train .modes button{flex:1}
+#stops .row span{flex:1}#stops .row i{color:var(--muted,#6b7680);font-style:normal}
+#stops .row i.short{color:#c2553a}

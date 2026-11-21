@@ -115,6 +115,20 @@ export function buildBlocks(pieces: Placed[], net: Network, opts: BlockOptions =
   return { sections, of };
 }
 
+/** Lengths of the stretches of plain track between points (each made of one or more blocks). */
+export function plainRuns(net: Network, blocks: Blocks): number[] {
+  const parent = blocks.sections.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  for (const [a, b] of net.mate) {
+    const sa = blocks.of.get(Number(a.split(':')[0])), sb = blocks.of.get(Number(b.split(':')[0]));
+    if (sa == null || sb == null || blocks.sections[sa].points || blocks.sections[sb].points) continue;
+    parent[find(sa)] = find(sb);
+  }
+  const len = new Map<number, number>();
+  for (const s of blocks.sections) if (!s.points) len.set(find(s.id), (len.get(find(s.id)) ?? 0) + s.length);
+  return [...len.values()];
+}
+
 /** Sections under a train, from its head to its tail. */
 export function underTrain(net: Network, blocks: Blocks, train: Train): Set<number> {
   const out = new Set<number>(), t = train.trail, end = t[t.length - 1].cum - train.length - 4;
@@ -145,16 +159,22 @@ export interface Path {
 /**
  * Shortest way from the head, without reversing, to the nearest section that `goal` accepts,
  * over sections that `ok` allows; the path runs on to the far end of that section.
- * `penalty` (optional) adds a cost per facing turnout choice, to vary the routes trains take.
+ * `goal` also gets the length of plain track (no points) on the way just before the section, so a
+ * long train can wait over several short blocks; `startRun` is the plain track the train already
+ * stands on behind its head. `penalty` (optional) adds a cost per facing turnout choice, to vary
+ * the routes trains take.
  */
-export function findPath(net: Network, blocks: Blocks, head: Head, ok: (s: number) => boolean, goal: (s: number) => boolean, penalty?: (piece: number, choice: number) => number): Path | null {
+export function findPath(net: Network, blocks: Blocks, head: Head, ok: (s: number) => boolean, goal: (s: number, plainBefore: number) => boolean, penalty?: (piece: number, choice: number) => number, startRun = 0): Path | null {
   const key = (r: number, f: boolean) => `${r}:${f ? 1 : 0}`;
   const r0 = net.routes[head.route];
   const startSec = blocks.of.get(r0.piece)!;
   const dist = new Map<string, number>(), prev = new Map<string, { from: string; set?: [number, number] }>();
+  const run = new Map<string, number>();
+  const isPoints = (sec: number) => blocks.sections[sec].points;
   const room0 = head.forward ? r0.length - head.s : head.s;
   const k0 = key(head.route, head.forward);
   dist.set(k0, room0);
+  run.set(k0, isPoints(startSec) ? 0 : startRun);
   const open: [number, number, boolean][] = [[room0, head.route, head.forward]];
   let found: string | null = null;
   const done = new Set<string>();
@@ -165,7 +185,7 @@ export function findPath(net: Network, blocks: Blocks, head: Head, ok: (s: numbe
     if (done.has(k)) continue;
     done.add(k);
     const r = net.routes[ri], sec = blocks.of.get(r.piece)!;
-    if (k !== k0 && sec !== startSec && goal(sec)) { found = k; break; }
+    if (k !== k0 && sec !== startSec && goal(sec, run.get(k) ?? 0)) { found = k; break; }
     const exit = fwd ? r.to : r.from;
     const m = exit ? net.mate.get(`${r.piece}:${exit}`) : undefined;
     if (!m) continue;
@@ -177,6 +197,8 @@ export function findPath(net: Network, blocks: Blocks, head: Head, ok: (s: numbe
       if (nd < (dist.get(nk) ?? Infinity)) {
         dist.set(nk, nd);
         prev.set(nk, { from: k, set: cands.length > 1 ? [Number(mp), i] : undefined });
+        // plain track since the last points, up to the start of the next route
+        run.set(nk, isPoints(ns) || isPoints(sec) ? 0 : (run.get(k) ?? 0) + (k === k0 ? room0 : r.length));
         open.push([nd, ci, nf]);
       }
     });

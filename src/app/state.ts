@@ -36,6 +36,8 @@ export const state = {
   surface: null as Surface | null,
   /** Digital: address of the bridge and decoder addresses of turnouts (per track piece). */
   digital: { url: 'ws://localhost:8731', turnouts: {} as Record<number, number> },
+  /** Automatic running: signals follow the blocks, blocks shown on the plan, seconds at a stop. */
+  drive: { autoSignals: false, showBlocks: true, dwell: 5 },
   /** Use only our own pieces: when generating, and when drawing and replacing. */
   own: { generate: true, build: true, trains: true },
   /** Rolling stock owned, per id; null until filled in for the first time. */
@@ -54,7 +56,7 @@ export const state = {
 try {
   const saved = migrateLayout(JSON.parse(localStorage.getItem(STORE) ?? localStorage.getItem(OLD_STORE) ?? 'null'));
   if (saved?.table?.length >= 3)
-    Object.assign(state, { table: saved.table, grid: saved.grid ?? 10, pieces: saved.pieces ?? [], nextId: saved.nextId ?? 1, inventory: saved.inventory ?? state.inventory, holes: saved.holes ?? [], favorites: saved.favorites ?? [], showParts: !!saved.showParts, trains: Array.isArray(saved.trains) && saved.trains.length ? saved.trains : state.trains, own: { ...state.own, ...(saved.own ?? {}) }, rules: { ...state.rules, ...(saved.rules ?? {}) }, gear: saved.gear ?? null, signals: Array.isArray(saved.signals) ? saved.signals : [], scenery: Array.isArray(saved.scenery) ? saved.scenery.filter((x: SceneryItem) => kindOf(x.kind)) : [], areas: Array.isArray(saved.areas) ? saved.areas : [], terrain: saved.terrain ?? null, surface: saved.surface ?? null, digital: { ...state.digital, ...(saved.digital ?? {}) }, name: typeof saved.name === 'string' ? saved.name : '', system: { ...state.system, ...(saved.system ?? {}) }, mode: MODES.includes(saved.mode) ? saved.mode : 'track' });
+    Object.assign(state, { table: saved.table, grid: saved.grid ?? 10, pieces: saved.pieces ?? [], nextId: saved.nextId ?? 1, inventory: saved.inventory ?? state.inventory, holes: saved.holes ?? [], favorites: saved.favorites ?? [], showParts: !!saved.showParts, trains: Array.isArray(saved.trains) && saved.trains.length ? saved.trains : state.trains, own: { ...state.own, ...(saved.own ?? {}) }, rules: { ...state.rules, ...(saved.rules ?? {}) }, gear: saved.gear ?? null, signals: Array.isArray(saved.signals) ? saved.signals : [], scenery: Array.isArray(saved.scenery) ? saved.scenery.filter((x: SceneryItem) => kindOf(x.kind)) : [], areas: Array.isArray(saved.areas) ? saved.areas : [], terrain: saved.terrain ?? null, surface: saved.surface ?? null, digital: { ...state.digital, ...(saved.digital ?? {}) }, drive: { ...state.drive, ...(saved.drive ?? {}) }, name: typeof saved.name === 'string' ? saved.name : '', system: { ...state.system, ...(saved.system ?? {}) }, mode: MODES.includes(saved.mode) ? saved.mode : 'track' });
 } catch { /* storage not available: carry on with the default table */ }
 // Clean up a saved layout: drop unknown or broken pieces, renumber duplicate ids.
 {
@@ -80,7 +82,7 @@ export const session = { viewing: false };
 export const save = () => {
   if (session.viewing) return;
   try {
-    localStorage.setItem(STORE, JSON.stringify({ version: LAYOUT_VERSION, table: state.table, grid: state.grid, pieces: state.pieces, nextId: state.nextId, inventory: state.inventory, holes: state.holes, favorites: state.favorites, showParts: state.showParts, trains: state.trains, own: state.own, rules: state.rules, gear: state.gear, signals: state.signals, scenery: state.scenery, areas: state.areas, terrain: state.terrain, surface: state.surface, digital: state.digital, name: state.name, system: state.system, mode: state.mode }));
+    localStorage.setItem(STORE, JSON.stringify({ version: LAYOUT_VERSION, table: state.table, grid: state.grid, pieces: state.pieces, nextId: state.nextId, inventory: state.inventory, holes: state.holes, favorites: state.favorites, showParts: state.showParts, trains: state.trains, own: state.own, rules: state.rules, gear: state.gear, signals: state.signals, scenery: state.scenery, areas: state.areas, terrain: state.terrain, surface: state.surface, digital: state.digital, drive: state.drive, name: state.name, system: state.system, mode: state.mode }));
   } catch { /* storage not available */ }
 };
 

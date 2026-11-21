@@ -63,6 +63,8 @@ export interface TrainSpec {
   cars: string[];
   /** mm per second */
   speed: number;
+  /** run by the dispatcher, from block to block, instead of by hand */
+  auto?: boolean;
   /** digital address and protocol of the decoder; by default MM2 with the train number */
   address?: number;
   protocol?: 'mm2' | 'dcc' | 'mfx';
