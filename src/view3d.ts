@@ -14,6 +14,7 @@ import { skyAt, type SkyState } from './sky.ts';
 import { weatherOf, withWeather, type Weather, type WeatherKind } from './weather.ts';
 import { edgeDistance, heightAt, isFlat, surfaceAt, type Surface, type Terrain } from './terrain.ts';
 import { buildGround, PORTAL, type Ground } from './land.ts';
+import { tunnelRuns } from './terrain.ts';
 import { groundCanvas, masonryCanvas, materialCanvas, MATERIAL_MM, noise, rippleCanvas } from './ground.ts';
 import type { Placed } from './layout.ts';
 import { samplePath } from './render.ts';
@@ -457,6 +458,53 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
     p.absarc(lat, base + h - w / 2, w / 2, 0, Math.PI, false); p.lineTo(lat - w / 2, base);
     return p;
   };
+  // ---- tunnel lining: a dark stone tube along each track inside the hill, the shape of the arch ----
+  const lining = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x6e6a66, roughness: 1, side: THREE.DoubleSide, transparent: !!l.glass, opacity: l.glass ? 0.3 : 1, depthWrite: !l.glass });
+  const gravel = new THREE.MeshStandardMaterial({ color: 0x45413c, roughness: 1, side: THREE.DoubleSide, transparent: !!l.glass, opacity: l.glass ? 0.3 : 1, depthWrite: !l.glass, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const profile: [number, number][] = [];
+  {
+    const w = PORTAL.archW, h = PORTAL.archH, r = w / 2;
+    profile.push([-r, -6], [-r, h - r]);
+    for (let i = 1; i < 12; i++) { const a = Math.PI - (i * Math.PI) / 12; profile.push([r * Math.cos(a), h - r + r * Math.sin(a)]); }
+    profile.push([r, h - r], [r, -6]);
+  }
+  const plen = [0];
+  for (let i = 1; i < profile.length; i++) plen.push(plen[i - 1] + Math.hypot(profile[i][0] - profile[i - 1][0], profile[i][1] - profile[i - 1][1]));
+  for (const run of tunnelRuns(l.pieces, l.terrain ?? null, 10)) {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    let along = 0;
+    run.forEach((s, i) => {
+      if (i) along += Math.hypot(s.x - run[i - 1].x, s.y - run[i - 1].y);
+      const h = (s.heading * Math.PI) / 180, nx = -Math.sin(h), ny = Math.cos(h);
+      profile.forEach(([lat, up], j) => {
+        pos.push(s.x + nx * lat, s.z + up, -(s.y + ny * lat));
+        uv.push(along / 64, plen[j] / 64);
+      });
+    });
+    const P = profile.length;
+    for (let i = 0; i < run.length - 1; i++) for (let j = 0; j < P - 1; j++) {
+      const a = i * P + j, b = a + 1, c = a + P, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx); geo.computeVertexNormals();
+    const tube = new THREE.Mesh(geo, lining);
+    tube.receiveShadow = true;
+    g.add(tube);
+    // a gravel floor from wall to wall, so the hillside does not show between the sleepers
+    const fp: number[] = [], fi: number[] = [];
+    run.forEach((s) => {
+      const h = (s.heading * Math.PI) / 180, nx = -Math.sin(h), ny = Math.cos(h), r = PORTAL.archW / 2;
+      for (const lat of [-r, r]) fp.push(s.x + nx * lat, s.z + 2, -(s.y + ny * lat));
+    });
+    for (let i = 0; i < run.length - 1; i++) fi.push(2 * i, 2 * i + 2, 2 * i + 1, 2 * i + 1, 2 * i + 2, 2 * i + 3);
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); fg.setIndex(fi); fg.computeVertexNormals();
+    g.add(new THREE.Mesh(fg, gravel));
+  }
+
   for (const gt of gr.gates) {
     const gate = new THREE.Group();
     const face = new THREE.Shape();
