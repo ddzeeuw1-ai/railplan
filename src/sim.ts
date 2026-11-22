@@ -105,7 +105,23 @@ export function createTrain(net: Network, route = 0, vehicles: Vehicle[] = VEHIC
  * Tries every route in both directions, starting from `prefer`, and takes the first place that
  * works; if none does (the track is shorter than the train), the place where most of it fits.
  */
-export function placeTrain(net: Network, vehicles: Vehicle[], others: { x: number; y: number }[] = [], prefer = 0, switches: Switches = {}): Train {
+export function placeTrain(net: Network, vehicles: Vehicle[], others: { x: number; y: number }[] = [], prefer = 0, switches: Switches = {}, trains: Train[] = []): Train {
+  // on the line ahead, does the first train met run the other way (head on)?
+  const onBody = trains.map((o) => {
+    const end = o.trail[o.trail.length - 1].cum, m = new Map<number, boolean>();
+    for (const p of o.trail) if (p.cum >= end - o.length) m.set(p.head.route, p.head.forward);
+    return m;
+  });
+  const headOn = (t: Train) => {
+    let h = t.head;
+    for (let d = 0; d < 6000; d += 20) {
+      const res = advanceHead(net, h, 20, switches);
+      if (res.blocked) return false;
+      h = res.head;
+      for (const m of onBody) { const f = m.get(h.route); if (f !== undefined) return f !== h.forward; }
+    }
+    return false;
+  };
   const n = net.routes.length, len = lengthOf(vehicles);
   let best: Train | null = null, bestScore = -Infinity;
   for (let k = 0; k < n; k++) {
@@ -117,9 +133,9 @@ export function placeTrain(net: Network, vehicles: Vehicle[], others: { x: numbe
       stepTrain(net, t, len + 30, switches);
       const span = t.trail[t.trail.length - 1].cum - t.trail[0].cum;
       const clear = !others.length || bodyPoints(t, 10).every((p) => others.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 60));
-      const whole = t.reversals === 0 && span >= len;
-      if (whole && clear) return t;
-      const score = (t.reversals === 0 ? 1e6 : 0) + (clear ? 1e5 : 0) + Math.min(span, len);
+      const whole = t.reversals === 0 && span >= len, sameWay = !trains.length || !headOn(t);
+      if (whole && clear && sameWay) return t;
+      const score = (t.reversals === 0 ? 1e6 : 0) + (clear ? 1e5 : 0) + (sameWay ? 1e4 : 0) + Math.min(span, len);
       if (score > bestScore) { bestScore = score; best = t; }
     }
   }

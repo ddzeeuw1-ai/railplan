@@ -96,7 +96,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <label class="check" style="font-weight:400;margin:0 0 6px;display:none"><input type="checkbox" id="own-generate"> Own pieces only</label>
       <div class="row"><label for="gen-stock">Track pieces</label><select id="gen-stock"><option value="own">Only what I own</option><option value="buy">What I own, and what to buy</option><option value="all">No limit</option></select></div>
       <div class="hint" style="margin:6px 0 4px">What matters most to you</div>
-      <div class="wishes" id="gen-wishes"><button data-wish="station">Stations</button><button data-wish="passing">Passing trains</button><button data-wish="sidings">Sidings and yards</button><button data-wish="double">Double track</button><button data-wish="long">Long run</button></div>
+      <div class="wishes" id="gen-wishes"><button data-wish="station">Stations</button><button data-wish="passing">Passing trains</button><button data-wish="sidings">Sidings and yards</button><button data-wish="double">Double track</button><button data-wish="long">Long run</button><button data-wish="eight" title="A line that crosses itself: through a level crossing or over a viaduct">Figure eight / viaduct</button></div>
       <div class="row" style="margin-top:8px"><button id="gen">Generate proposals</button></div>
     </details>
     <details class="sec" id="sec-height" open><summary>Height</summary>

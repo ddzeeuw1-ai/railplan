@@ -24,6 +24,8 @@ function badges(p: Proposal) {
   if (f.passing && !f.doubleTrack) out.push(f.passing > 1 ? `${f.passing} passing places` : 'passing place');
   if (f.sidings) out.push(f.sidings > 1 ? `${f.sidings} sidings` : 'siding');
   if (f.doubleTrack) out.push('double track');
+  if (f.viaduct) out.push('viaduct');
+  else if (f.crossings) out.push(f.crossings > 1 ? `${f.crossings} crossings` : 'level crossing');
   return `<span class="badges">${out.map((b) => `<em>${b}</em>`).join('')}</span>`;
 }
 function listProposals() {

@@ -1,4 +1,5 @@
 // Generator: closed layout proposals from templates, fitting the table and the stock.
+import { figureEights } from './figure8.ts';
 import { C_TRACK, RENDER } from './c-track.ts';
 import { analyse, attach, exitOf, mates, worldConnectors, worldSamples, type Placed } from './layout.ts';
 import { bbox, clearOf, signedArea, type Hole, type Pt } from './table.ts';
@@ -19,10 +20,12 @@ export interface Features {
   passing: number; stations: number; sidings: number; doubleTrack: boolean;
   /** How many trains can run at the same time without getting in each other's way. */
   trains: number;
+  /** Where the line crosses itself: on the level (a crossing piece) or over a viaduct. */
+  crossings?: number; viaduct?: boolean;
   /** Share of the table the layout spreads over, 0–1. */
   spread: number;
 }
-export type Wish = 'station' | 'sidings' | 'passing' | 'double' | 'long';
+export type Wish = 'station' | 'sidings' | 'passing' | 'double' | 'long' | 'eight';
 /** Stock per article number; null means unlimited. */
 export type Stock = Record<string, number> | null;
 
@@ -550,14 +553,15 @@ export function features(pieces: Placed[], table: Pt[], scenery: SceneryItem[] =
   const paired = mids.filter((a, i) => mids.some((b, j) => j !== i && Math.abs(((a.h - b.h + 270) % 180) - 90) < 4 && Math.abs(Math.hypot(a.x - b.x, a.y - b.y) - 77.5) < 30));
   const total = mids.reduce((t, m) => t + m.len, 0), pairedLen = paired.reduce((t, m) => t + m.len, 0);
   const doubleTrack = total > 0 && pairedLen / total > 0.6;
-  return { passing, stations, sidings: buffers, doubleTrack, trains: (doubleTrack ? 2 : 1 + passing) + (buffers ? 1 : 0), spread };
+  const crossings = n(['24640', '24649']), viaduct = pieces.some((p) => p.z && Object.values(p.z).some((z) => z > 40));
+  return { passing, stations, sidings: buffers, doubleTrack, trains: (doubleTrack ? 2 : 1 + passing) + (buffers ? 1 : 0), spread, crossings, viaduct };
 }
 
 /** A score for sorting: what the wishes ask for counts most, then length and how well the table is used. */
 export function scoreOf(f: Features, length: number, short: number, wishes: Wish[]): number {
   const want = (w: Wish) => (wishes.includes(w) ? 3 : 1);
   return f.stations * 30 * want('station') + f.passing * 18 * want('passing') + Math.min(4, f.sidings) * 10 * want('sidings') + (f.doubleTrack ? 25 * want('double') : 0)
-    + (length / 1000) * 6 * want('long') + f.spread * 20 - short * 4;
+    + (length / 1000) * 6 * want('long') + f.spread * 20 - short * 4 + ((f.crossings ?? 0) || f.viaduct ? (wishes.includes('eight') ? 120 : 15) : 0);
 }
 
 /**
@@ -590,7 +594,8 @@ export function runningLine(pieces: Placed[]): Set<number> {
 export function insertMotif(loop: Placed[], m: Motif, table: Pt[], holes: Hole[], stock: Stock, sums: Sum[], rand: () => number, scenery: SceneryItem[] = []):
   { pieces: Placed[]; scenery: SceneryItem[] } | null {
   const line = runningLine(loop);
-  const straight = (p: Placed) => C_TRACK[p.article].category === 'straight' && line.has(p.id);
+  // straight track on the level (not up on a gradient or a viaduct)
+  const straight = (p: Placed) => C_TRACK[p.article].category === 'straight' && line.has(p.id) && !(p.z && Object.values(p.z).some((z) => Math.abs(z) > 0.05));
   // runs of consecutive straight pieces on the running line (in laying order)
   const runs: [number, number][] = [];
   for (let i = 0; i < loop.length; i++) {
@@ -841,6 +846,23 @@ function shapeLoopsOn(base: Pt[], table: Pt[], stock: Stock, holes: Hole[], opts
 }
 
 /** Layout proposals: first loops that follow the table shape, then the templates (best of each kind). */
+/** Figure eights (on the level or over a viaduct), plain and with a station or a passing loop. */
+function eights(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOptions): Proposal[] {
+  const out: Proposal[] = [], sums = sumsFor(stock), rand = rng(opts.seed ?? 1);
+  for (const e of figureEights(table, holes, stock)) {
+    const a = analyse(e.pieces, table, holes);
+    out.push({ name: e.name, note: e.note, pieces: e.pieces, length: a.length, counts: a.counts });
+    for (const [id, label, note] of [['station-2', 'with station', 'A station on the straight, where trains stop and pass.'], ['passing-loop', 'with passing loop', 'A passing loop, so a second train can wait while the first goes by.']] as const) {
+      const m = motifById(id);
+      const got = m && insertMotif(e.pieces, m, table, holes, stock, sums, rand);
+      if (!got) continue;
+      const b = analyse(got.pieces, table, holes);
+      out.push({ name: `${e.name} ${label}`.replace(/ (R\d) (with .*)$/, ' $2 ($1)'), note: `${e.note} ${note}`, pieces: got.pieces, length: b.length, counts: b.counts, scenery: got.scenery });
+    }
+  }
+  return out;
+}
+
 export function generate(table: Pt[], stock: Stock, holes: Hole[] = [], opts: GenerateOptions = {}): Proposal[] {
   const seen = new Set<string>();
   const perKind = templates(table, stock, holes).filter((p) => {
@@ -848,7 +870,7 @@ export function generate(table: Pt[], stock: Stock, holes: Hole[] = [], opts: Ge
     return seen.has(kind) ? false : (seen.add(kind), true);
   });
   const two = perKind.filter((p) => p.name.startsWith('Two-train layout'));
-  const all = [...two, ...shapeLoops(table, stock, holes, opts), ...perKind.filter((p) => !two.includes(p))];
+  const all = [...two, ...shapeLoops(table, stock, holes, opts), ...eights(table, stock, holes, opts), ...perKind.filter((p) => !two.includes(p))];
   const owned = opts.owned ?? stock;
   for (const p of all) {
     p.features = features(p.pieces, table, p.scenery);
