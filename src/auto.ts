@@ -192,7 +192,7 @@ export class Dispatcher {
         this.releaseUnneeded(d.id, occ.get(d.id)!);
       }
       // stuck: turn back and look for another way (staggered per train, so two do not both turn)
-      if (st.waited > 6 + (d.id % 5) * 2.5 && st.sinceTurn > 15) {
+      if (st.waited > 3 + (d.id % 4) * 1.5 && st.sinceTurn > 10) {
         reverse(d.train);
         st.path = null; st.waited = 0; st.sinceTurn = 0; st.stoppedAt = null;
         occ.set(d.id, underTrain(this.net, this.blocks, d.train));

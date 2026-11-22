@@ -5,6 +5,7 @@
 import { C_TRACK } from '../c-track.ts';
 import { ASPECT_NAMES, aspects, diverging, KIND_NAMES, placeSignals } from '../signalling.ts';
 import { buildNetwork, type Network, poseAt } from '../sim.ts';
+import { worldSamples } from '../layout.ts';
 import { app, runningIds, sims, snapshot, station, switches } from './context.ts';
 import { signalAddress, turnoutAddress } from './digital-panel.ts';
 import { toWorld } from './plan.ts';
@@ -36,10 +37,22 @@ function lockedBy(id: number): number | null {
 function sendTurnout(id: number) {
   station.send({ kind: 'accessory', protocol: 'mm2', address: turnoutAddress(id), position: (switches[id] ?? 0) % 2 === 0 ? 1 : 0 });
 }
+/** The number of the train standing on a piece, if any. */
+function trainOn(id: number): number | null {
+  if (!app.net) return null;
+  for (const [tid, s] of sims) {
+    const end = s.train.trail[s.train.trail.length - 1].cum;
+    if (s.train.trail.some((q) => q.cum >= end - s.train.length && app.net!.routes[q.head.route]?.piece === id)) return state.trains.findIndex((x) => x.id === tid) + 1;
+  }
+  return null;
+}
 /** Switches a turnout over; refuses (with a note) when an automatic train has it locked. */
 export function toggleTurnout(id: number): boolean {
   const t = lockedBy(id);
   if (t != null) { app.note = `${turnoutLabel(id)} is locked: it is on the way reserved for train ${t}.`; return false; }
+  // never under a train
+  const on = trainOn(id);
+  if (on != null) { app.note = `${turnoutLabel(id)} cannot be switched: train ${on} is on it.`; return false; }
   switches[id] = (switches[id] ?? 0) + 1;
   sendTurnout(id);
   app.routes = app.routes.filter((r) => !r.routes.some((ri) => net().routes[ri].piece === id));
@@ -97,6 +110,7 @@ export function setRoute(fromId: number, toId: number): boolean {
     if (st) sets.unshift(st);
   }
   for (const [p] of sets) { const t = lockedBy(p); if (t != null) { app.note = `${turnoutLabel(p)} is locked by train ${t}; the route cannot be set now.`; return false; } }
+  for (const [p, i, len] of sets) { const t = trainOn(p); if (t != null && (switches[p] ?? 0) % len !== i) { app.note = `${turnoutLabel(p)} has train ${t} on it; the route cannot be set now.`; return false; } }
   for (const [p, i, len] of sets) if ((switches[p] ?? 0) % len !== i) { switches[p] = i; sendTurnout(p); }
   // clear the entrance signal and those in between (by hand; automatic signals clear by themselves)
   if (!state.drive.autoSignals) for (const sg of state.signals) {
@@ -115,6 +129,58 @@ const labelOf = (sg: Signal) => {
   const k = sg.kind ?? 'block', letter = { block: 'B', entry: 'E', exit: 'X', distant: 'D', shunt: 'S' }[k];
   return letter + state.signals.filter((x) => (x.kind ?? 'block') === k && x.id <= sg.id).length;
 };
+
+/**
+ * The routes that can be set from a signal: every signal (that stops trains) reached next, running
+ * on from it in its direction, over any setting of the turnouts.
+ */
+export function routesFrom(fromId: number): number[] {
+  const from = state.signals.find((x) => x.id === fromId);
+  if (!from || from.kind === 'distant') return [];
+  const n = net(), m = n.mate.get(`${from.piece}:${from.conn}`);
+  if (!m) return [];
+  const at = new Map(state.signals.filter((x) => x.kind !== 'distant').map((x) => [`${x.piece}:${x.conn}`, x.id]));
+  const [, mc] = m.split(':'), seen = new Set<string>(), out = new Set<number>();
+  const todo = (n.byConn.get(m) ?? []).map((r) => ({ r, fwd: n.routes[r].from === mc, d: 0 }));
+  while (todo.length) {
+    const cur = todo.shift()!, key = `${cur.r}:${cur.fwd}`;
+    if (seen.has(key) || cur.d > 12000) continue;
+    seen.add(key);
+    const r = n.routes[cur.r], exit = cur.fwd ? r.to : r.from;
+    const hit = exit ? at.get(`${r.piece}:${exit}`) : undefined;
+    if (hit != null && hit !== fromId) { out.add(hit); continue; }
+    const nm = exit ? n.mate.get(`${r.piece}:${exit}`) : undefined;
+    if (!nm) continue;
+    const [, nc] = nm.split(':');
+    for (const ci of n.byConn.get(nm) ?? []) todo.push({ r: ci, fwd: n.routes[ci].from === nc, d: cur.d + r.length });
+  }
+  return [...out];
+}
+/** Cancels the routes set by hand: their entrance signals go back to stop. */
+export function cancelRoutes() {
+  for (const rt of app.routes) {
+    const sg = state.signals.find((x) => x.id === rt.from);
+    if (sg && !state.drive.autoSignals && !sg.red) { sg.red = true; station.send({ kind: 'accessory', protocol: 'mm2', address: signalAddress(sg), position: 0 }); }
+  }
+  app.routes = []; computeAspects(); save();
+}
+/** A click on the layout (in 3D): the signal or turnout nearest the point, if one is close. */
+export function pickAt(x: number, y: number): boolean {
+  const reach = state.system.track === 'lego' ? 110 : 60;
+  let best: { d: number; act: () => boolean } | null = null;
+  for (const sg of state.signals) {
+    const q = signalPose(sg);
+    if (!q) continue;
+    const d = Math.hypot(q.x - x, q.y - y);
+    if (d < reach && (!best || d < best.d)) best = { d, act: () => toggleSignal(sg.id) };
+  }
+  for (const p of turnouts()) {
+    // distance to the turnout's own track; a little less than to a signal, so the signal wins beside it
+    const d = Math.min(...worldSamples(p).map((q) => Math.hypot(q.x - x, q.y - y))) + 10;
+    if (d < reach && (!best || d < best.d)) best = { d, act: () => toggleTurnout(p.id) };
+  }
+  return best ? best.act() : false;
+}
 
 /** Once a train has passed the entrance signal of a route set by hand, the route is released and the signal goes back to stop. */
 export function releasePassed(): void {
@@ -200,6 +266,13 @@ export function initControl(redraw: () => void, run: () => void) {
     if (sb) { toggleSignal(Number(sb.getAttribute('data-sig-toggle'))); return after(); }
     const tb = t.closest('[data-turnout-toggle]');
     if (tb) { toggleTurnout(Number(tb.getAttribute('data-turnout-toggle'))); return after(); }
+    const st = t.closest('[data-sbstyle]') as HTMLElement | null;
+    if (st) { ui.signalBoxStyle = st.dataset.sbstyle as 'display' | 'levers' | 'buttons'; saveUi(); return renderSignalBox(true); }
+    const sl = t.closest('[data-sig-lever]');
+    if (sl) { toggleSignal(Number(sl.getAttribute('data-sig-lever'))); return after(); }
+    const rb = t.closest('[data-route]');
+    if (rb) { const [a, b] = rb.getAttribute('data-route')!.split('>').map(Number); setRoute(a, b); return after(); }
+    if (t.closest('[data-route-cancel]')) { cancelRoutes(); app.note = 'All routes cancelled.'; return after(); }
     const inBox = t.closest('#signal-box [data-turnout]');
     if (inBox) { toggleTurnout(Number(inBox.getAttribute('data-turnout'))); return after(); }
   });

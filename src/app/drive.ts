@@ -176,12 +176,21 @@ function tick(t: number) {
     const others = [...bodies].filter(([id]) => id !== spec.id).flatMap(([, pts]) => pts);
     sim.held = redAhead(sim.train);
     sim.waiting = sim.held || blockedBy(app.net, sim.train, others, switches);
+    // stuck against another train for a few seconds (not at a signal): this one turns back
+    sim.stuck = sim.waiting && !sim.held && want ? (sim.stuck ?? 0) + dt : 0;
+    if ((sim.stuck ?? 0) > 3 + (state.trains.indexOf(spec) % 4) * 1.5) {
+      reverse(sim.train); sim.stuck = 0; sim.waiting = false; v = 0;
+      app.note = `Train ${state.trains.indexOf(spec) + 1} was stuck against another train and turned back.`;
+      bodies.set(spec.id, bodyPoints(sim.train));
+      turned.push(-1); // draw the plan again, with the note
+    }
     v = sim.waiting ? 0 : v < want ? Math.min(want, v + ACCEL * dt) : Math.max(want, v - BRAKE * dt);
     sim.v = v;
     if (v > 0) { stepTrain(app.net, sim.train, v * dt, switches); bodies.set(spec.id, bodyPoints(sim.train)); }
   }
   releasePassed();
-  if (turned.length || aspects) { computeAspects(); render(); } else { drawTrain(); renderSignalBox(); }
+  if (turned.length || aspects) { computeAspects(); render(); }
+  else { drawTrain(); renderSignalBox(); }
   requestAnimationFrame(tick);
 }
 export function startLoop() {

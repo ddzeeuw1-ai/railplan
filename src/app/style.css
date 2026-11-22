@@ -276,3 +276,23 @@ body.brushing[data-view="3d"] .orbit-hint{display:none}
 #control-list svg{flex:none}
 .sig:hover > g{filter:drop-shadow(0 0 3px #c2553a)}
 [data-turnout]:hover circle{stroke:#c2553a}
+
+#signal-box .sb-tabs{display:flex;gap:2px;flex:none}
+#signal-box .sb-tabs button{font-size:11px;padding:2px 7px;color:#c9d1d6;background:#23292d;border:1px solid #2f373c;border-radius:3px}
+#signal-box .sb-tabs button.on{background:#c9d1d6;color:#0f1214}
+#signal-box-svg{overflow:auto}
+/* lever frame */
+.frame{display:flex;flex-wrap:wrap;gap:10px 6px;padding:12px 12px 6px;align-items:flex-end;align-content:flex-start;background:#2a2119}
+.lever{flex:none;width:42px;display:flex;flex-direction:column;align-items:center;cursor:pointer;background:none;border:0;padding:0;color:#c9d1d6}
+.lever .plate{font:600 11px var(--mono,monospace);background:#e9e2cf;color:#1b1b1b;border-radius:2px;padding:1px 3px;margin-bottom:4px;min-width:30px;text-align:center}
+.lever .state{font-size:10px;color:#8a949c;margin-top:3px;white-space:nowrap}
+.lever:hover .plate{outline:2px solid #ffd24a}
+.lever.locked{cursor:not-allowed;opacity:.7}
+/* route buttons */
+.nx{padding:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;align-content:start}
+.nx button{display:flex;align-items:center;gap:6px;background:#23292d;color:#e2e7ea;border:1px solid #333c42;border-radius:6px;padding:6px 8px;font:12px var(--mono,monospace);cursor:pointer;text-align:left}
+.nx button:hover{border-color:#ffd24a}
+.nx button.set{background:#1e3a27;border-color:#2fb35a}
+.nx button i{width:10px;height:10px;border-radius:50%;background:#e0342c;flex:none}
+.nx button.set i{background:#2fb35a}
+.nx .cancel{grid-column:1/-1;justify-content:center;font-family:inherit}

@@ -71,7 +71,7 @@ export const snapshot = (whole = false) => { history.push(JSON.stringify({ piece
 /** Keeps hills on the table: off the table and in holes there is no terrain, and it slopes down to the edges. */
 export const keepTerrainOnTable = () => { if (state.terrain) { state.terrain = fitTerrain(state.terrain, state.table); clampTerrain(state.terrain, edgeLimit(state.table, state.holes)); } };
 export const changed = () => { keepTerrainOnTable(); app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance); app.net = null; app.blocks = null; app.disp = null; sims.clear(); save(); render(); };
-export const sims = new Map<number, { train: Train; key: string; waiting: boolean; held?: boolean; /** current speed, for momentum */ v?: number }>();
+export const sims = new Map<number, { train: Train; key: string; waiting: boolean; held?: boolean; /** current speed, for momentum */ v?: number; /** seconds stuck against another train */ stuck?: number }>();
 export const station = new Station();
 export const runningIds = new Set<number>();
 export const switches: Switches = {};

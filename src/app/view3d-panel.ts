@@ -1,4 +1,6 @@
 // The 3D view and riding along in the cab.
+import { computeAspects, pickAt } from './control.ts';
+import { startLoop } from './drive.ts';
 import { lamps } from '../signalling.ts';
 import { advanceHead, poseAt, vehiclePoses, zAt } from '../sim.ts';
 import { createView, type TrainView } from '../view3d.ts';
@@ -50,6 +52,8 @@ export function update3d() {
   if (!app.v3) return;
   app.v3.setLayout({ table: state.table, holes: state.holes, pieces: state.pieces, scenery: [...state.scenery, ...grownItems()], areas: state.areas, terrain: state.terrain, surface: state.surface, glass: app.glass, signals: state.signals.flatMap((sg) => { const q = signalPose(sg); return q ? [{ x: q.x, y: q.y, z: q.z, red: sg.red, heading: q.heading, kind: sg.kind ?? 'block', lamps: lamps(sg.kind, aspectOf(sg)), scale: state.system.track === 'lego' ? 2.1 : 1 }] : []; }) });
   app.v3.setTrains(trainViews());
+  // in the Drive tab, a click on a signal or a turnout in 3D works it, as on the plan
+  app.v3.setPicker(state.mode === 'drive' ? (x, y) => { if (pickAt(x, y)) { computeAspects(); startLoop(); } render(); } : null);
 }
 export function show3d(on: boolean) {
   if (!on && app.cabId != null) leaveCab();
