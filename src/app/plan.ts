@@ -1,4 +1,6 @@
 // The 2D plan: table, dimensions, track and everything on it, drawn as SVG.
+import { RENDER, useSystem } from '../c-track.ts';
+import { analyse } from '../layout.ts';
 import { renderMotifs } from './motifs-panel.ts';
 import { C_TRACK } from '../c-track.ts';
 import { gradeStats, pierSpots } from '../elevation.ts';
@@ -158,6 +160,8 @@ export function layers(u: number, editTable: boolean) {
 }
 
 export function render() {
+  // the project's track system decides the parts, the drawing and the trains on offer
+  if (RENDER.system !== state.system.track) { useSystem(state.system.track); app.net = null; app.blocks = null; app.disp = null; app.paletteKey = ''; app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance); }
   syncHeightForm();
   if (state.signals.some((sg) => !signalPose(sg))) state.signals = state.signals.filter((sg) => signalPose(sg));
   const { W, H } = size(), v = state.view, u = 1 / v.s; // u = millimeters per pixel
@@ -224,7 +228,7 @@ export function render() {
   document.body.classList.toggle('left-closed', !ui.left);
   document.body.classList.toggle('right-closed', !ui.right);
   const t1 = state.pieces.find((p) => p.id === one());
-  const key = `${[...sel].join()}|${t1?.article}|${t1?.x.toFixed(0)},${t1?.rot.toFixed(0)}|${state.pieces.length}|${state.favorites.join()}|${state.inventory.enabled}|${[...app.ana.counts].join()}|${Object.entries(state.inventory.stock).join()}`;
+  const key = `${RENDER.system}|${[...sel].join()}|${t1?.article}|${t1?.x.toFixed(0)},${t1?.rot.toFixed(0)}|${state.pieces.length}|${state.favorites.join()}|${state.inventory.enabled}|${[...app.ana.counts].join()}|${Object.entries(state.inventory.stock).join()}`;
   if (key !== app.paletteKey) { app.paletteKey = key; renderPalette(); renderMotifs(); }
   if (app.is3d) update3d();
 }

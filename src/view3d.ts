@@ -8,6 +8,7 @@ import type { Pose } from './geometry.ts';
 import { pierSpots } from './elevation.ts';
 import { AREAS, crossings, kindOf, outlineOf, widthOf, type Area, type Crossing, type SceneryItem } from './scenery.ts';
 import { lookOf } from './trains.ts';
+import { systemOf } from './c-track.ts';
 import { buildVehicle, frontOf, setBogies, setLampLevel, setLamps } from './vehicles3d.ts';
 import { liveryVersion } from './livery.ts';
 import { skyAt, type SkyState } from './sky.ts';
@@ -37,7 +38,7 @@ export interface TrainView {
   color: string;
   vehicles: { x: number; y: number; z: number; angle: number; pitch: number; len: number; loc: boolean; model?: string; turn?: number; span?: number }[];
 }
-export interface Signal3D { x: number; y: number; z: number; red: boolean; /** direction the trains it guards run in (degrees) */ heading?: number; kind?: string; /** lamp colours top to bottom ('#rrggbb'; dark grey = off) */ lamps?: string[] }
+export interface Signal3D { x: number; y: number; z: number; red: boolean; /** size: 1 for H0, larger for LEGO trains */ scale?: number; /** direction the trains it guards run in (degrees) */ heading?: number; kind?: string; /** lamp colours top to bottom ('#rrggbb'; dark grey = off) */ lamps?: string[] }
 export interface Layout3D { table: Pt[]; holes: Hole[]; pieces: Placed[]; signals?: Signal3D[]; scenery?: SceneryItem[]; areas?: Area[]; terrain?: Terrain | null; surface?: Surface | null; glass?: boolean }
 
 /** Materials that glow at night (lit windows, lamps); their strength follows the time of day. */
@@ -144,11 +145,33 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
   const sleepers: { x: number; y: number; z: number; h: number; lo: number; hi: number }[] = [];
   const piers = new Map<string, { x: number; y: number; z: number; h: number }>();
   const SL = P.sleeper, REACH = 22, HALF = SL.length / 2;
+  // LEGO: rails 3.6 mm wide standing on sleepers 64 mm long, one every 32 mm
+  const LEGO = { half: 37.5 / 2 + 1.8, pitch: 32, tie: { w: 14, h: 3.2, l: 64 } };
+  const legoRail = (o: number): [number, number][] => [[o - 1.8, 3.2], [o - 1.8, RAIL_TOP], [o + 1.8, RAIL_TOP], [o + 1.8, 3.2]];
+  const legoDeck: [number, number][] = [[-36, 0], [-36, -P.deck.depth], [36, -P.deck.depth], [36, 0]];
+  const legoRails: number[] = [], legoTies: { x: number; y: number; z: number; h: number }[] = [];
 
   for (const p of pieces) {
     if (!C_TRACK[p.article]) continue;
     const routes = routeSamples(p);
     const raised = !!p.z && Object.values(p.z).some((v) => v > 0.5);
+    if (systemOf(p.article) === 'lego') {
+      // LEGO track: plastic rails on wide sleepers, straight on the table (or on a deck when raised)
+      routes.forEach((pts, k) => {
+        sweep(legoRails, pts, legoRail(LEGO.half)); sweep(legoRails, pts, legoRail(-LEGO.half));
+        if (raised) { sweep(decks, pts, legoDeck); cap(decks, pts[0], legoDeck, false); cap(decks, pts[pts.length - 1], legoDeck, true); }
+        let run = 0;
+        for (let i = 1; i < pts.length; i++) {
+          run += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+          if (run < LEGO.pitch) continue;
+          run = 0;
+          const q = pts[i];
+          if (routes.slice(0, k).some((o) => o.some((r) => Math.hypot(r.x - q.x, r.y - q.y) < 24))) continue;
+          legoTies.push(q);
+        }
+      });
+      continue;
+    }
     routes.forEach((pts, k) => {
       sweep(beds, pts, bed);
       cap(beds, pts[0], bed, false); cap(beds, pts[pts.length - 1], bed, true);
@@ -175,6 +198,14 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
   }
   for (const pr of pierSpots(pieces).piers) if (pr.z >= 12) piers.set(`${pr.x},${pr.y}`, { x: pr.x, y: pr.y, z: pr.z, h: (pr.heading * Math.PI) / 180 });
   group.add(mesh(beds, COL.bedding), mesh(rails, COL.rail, { metal: true }));
+  if (legoRails.length) group.add(mesh(legoRails, 0x8a8d88));
+  if (legoTies.length) {
+    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(LEGO.tie.w, LEGO.tie.h, LEGO.tie.l), new THREE.MeshStandardMaterial({ color: 0x6c6e68, roughness: 0.55 }), legoTies.length);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    legoTies.forEach((t, i) => { q.setFromAxisAngle(up, t.h); m.compose(new THREE.Vector3(t.x, t.z + LEGO.tie.h / 2, -t.y), q, new THREE.Vector3(1, 1, 1)); inst.setMatrixAt(i, m); });
+    inst.castShadow = true; inst.receiveShadow = true;
+    group.add(inst);
+  }
   if (decks.length) group.add(mesh(decks, COL.deck));
 
   if (sleepers.length) {
@@ -662,6 +693,7 @@ function buildSignals(signals: Signal3D[]): THREE.Group {
     one.position.set(s.x, s.z, -s.y);
     // the face looks back at the trains coming towards it
     one.rotation.y = (((s.heading ?? 0) + 180) * Math.PI) / 180;
+    one.scale.setScalar(s.scale ?? 1);
     const kind = s.kind ?? 'block', n = s.lamps?.length ?? 2;
     const lamp = (x: number, y: number, z: number, r = 2.2) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshStandardMaterial({ color: OFF_LAMP }));
@@ -1050,7 +1082,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
         deco = buildScenery(l.scenery ?? [], ground.at);
         scene.add(deco);
       }
-      const sk = JSON.stringify((l.signals ?? []).map((q) => [q.x, q.y, q.z, q.heading, q.kind, q.lamps?.length]));
+      const sk = JSON.stringify((l.signals ?? []).map((q) => [q.x, q.y, q.z, q.heading, q.kind, q.lamps?.length, q.scale]));
       if (sk !== sigKey) {
         sigKey = sk;
         scene.remove(sigs); disposeAll(sigs);

@@ -1,6 +1,7 @@
 // Generator: closed layout proposals from templates, fitting the table and the stock.
 import { figureEights } from './figure8.ts';
-import { C_TRACK, RENDER } from './c-track.ts';
+import { legoProposals } from './lego-gen.ts';
+import { SYSTEM, C_TRACK, RENDER } from './c-track.ts';
 import { analyse, attach, exitOf, mates, worldConnectors, worldSamples, type Placed } from './layout.ts';
 import { bbox, clearOf, signedArea, type Hole, type Pt } from './table.ts';
 import { motifById, placeMotif, type Motif } from './motifs.ts';
@@ -32,7 +33,7 @@ export type Stock = Record<string, number> | null;
 const CURVE: [string, string, number][] = [
   ['R1', '24130', 360], ['R2', '24230', 437.5], ['R3', '24330', 515], ['R4', '24430', 579.3], ['R5', '24530', 643.6],
 ];
-const STRAIGHTS = Object.values(C_TRACK).filter((p) => p.category === 'straight').map((p) => ({ a: p.article, len: p.routes[0].length }));
+const STRAIGHTS = Object.values(SYSTEM.pieces).filter((p) => p.category === 'straight').map((p) => ({ a: p.article, len: p.routes[0].length }));
 
 class Builder {
   pieces: Placed[] = [];
@@ -538,7 +539,9 @@ export function trimSteps(poly: Pt[], min: number): Pt[] {
 /** What a layout offers: passing places, stations, sidings, double track, and how many trains it suits. */
 export function features(pieces: Placed[], table: Pt[], scenery: SceneryItem[] = []): Features {
   const n = (a: string[]) => pieces.filter((p) => a.includes(p.article)).length;
-  const turnouts = n(['24611', '24612', '24671', '24672', '24711', '24712', '24630']), buffers = n(['24977']);
+  // any system: turnouts and buffer stops by their kind
+  const turnouts = pieces.filter((p) => C_TRACK[p.article].category === 'turnout' && C_TRACK[p.article].routes.length > 1 && p.article !== '24624').length;
+  const buffers = pieces.filter((p) => C_TRACK[p.article].category === 'buffer').length;
   // stations: groups of platforms standing close together
   const plats = scenery.filter((q) => q.kind.startsWith('platform')), group = plats.map((_, i) => i);
   const root = (i: number): number => (group[i] === i ? i : (group[i] = root(group[i])));
@@ -655,6 +658,8 @@ export interface GenerateOptions {
   wishes?: Wish[];
   /** The pieces you own, to count what would have to be bought (when generating without a stock limit). */
   owned?: Record<string, number>;
+  /** Track system: 'marklin-c' (default) or 'lego'. */
+  system?: string;
 }
 
 function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOptions): Proposal[] {
@@ -864,6 +869,7 @@ function eights(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOptions)
 }
 
 export function generate(table: Pt[], stock: Stock, holes: Hole[] = [], opts: GenerateOptions = {}): Proposal[] {
+  if (opts.system === 'lego') return scored(legoProposals(table, holes), table, opts, stock);
   const seen = new Set<string>();
   const perKind = templates(table, stock, holes).filter((p) => {
     const kind = p.name.replace(/R\d( \+ R\d)?/, '');
@@ -871,13 +877,16 @@ export function generate(table: Pt[], stock: Stock, holes: Hole[] = [], opts: Ge
   });
   const two = perKind.filter((p) => p.name.startsWith('Two-train layout'));
   const all = [...two, ...shapeLoops(table, stock, holes, opts), ...eights(table, stock, holes, opts), ...perKind.filter((p) => !two.includes(p))];
+  return scored(all, table, opts, stock);
+}
+/** Features and score of each proposal; one of each name (the best), best first. */
+function scored(all: Proposal[], table: Pt[], opts: GenerateOptions, stock: Stock): Proposal[] {
   const owned = opts.owned ?? stock;
   for (const p of all) {
     p.features = features(p.pieces, table, p.scenery);
     const short = owned ? [...p.counts].reduce((n, [a, c]) => n + Math.max(0, c - (owned[a] ?? 0)), 0) : 0;
     p.score = scoreOf(p.features, p.length, short, opts.wishes ?? []);
   }
-  // one of each name: the best
   const best = new Map<string, Proposal>();
   for (const p of all) if (!best.has(p.name) || (best.get(p.name)!.score ?? 0) < (p.score ?? 0)) best.set(p.name, p);
   return [...best.values()].sort((p, q) => (q.score ?? 0) - (p.score ?? 0));

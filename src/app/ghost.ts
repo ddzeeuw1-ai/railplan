@@ -1,6 +1,6 @@
 // Previews while drawing track, and dragging a piece from the palette onto the table.
 import { C_TRACK } from '../c-track.ts';
-import { type Drawn, familyOf, snapPlacement, turnoutConnect } from '../draw.ts';
+import { baseCurve, type Drawn, familyOf, snapPlacement, turnoutConnect } from '../draw.ts';
 import { analyse, type Placed, type WorldConn, zOf } from '../layout.ts';
 import { type Pt } from '../table.ts';
 import { app, changed, one, sel, snapshot } from './context.ts';
@@ -12,7 +12,7 @@ import { $, state, svg } from './state.ts';
 export function drawCurve(from: WorldConn, left: Record<string, number> | null): string {
   const prev = state.pieces.find((q) => q.id === from.piece);
   const fav = state.favorites.find((a) => familyOf(a) === a);
-  let curve = prev && C_TRACK[prev.article].category === 'curve' ? familyOf(prev.article) : fav ?? '24130';
+  let curve = prev && C_TRACK[prev.article].category === 'curve' ? familyOf(prev.article) : fav ?? baseCurve();
   if (left && !(left[curve] > 0)) curve = ['24130', '24230', '24330', '24430', '24530'].find((a) => left[a] > 0) ?? curve;
   return curve;
 }

@@ -57,7 +57,7 @@ export function writeDesigns(list: Design[]): boolean {
   try { localStorage.setItem(DESIGNS, JSON.stringify(list)); return true; } catch { app.note = 'Saving failed: this browser\'s storage is full or switched off. Save the design as a file instead.'; return false; }
 }
 const nameBox = $<HTMLInputElement>('#design-name');
-const SYSTEMS: Record<string, string> = { 'marklin-c': 'Märklin C track' };
+const SYSTEMS: Record<string, string> = { 'marklin-c': 'Märklin C track', lego: 'LEGO train track' };
 export function setName(name: string) {
   state.name = name; nameBox.value = name;
   $('#sub').textContent = name || 'Untitled';

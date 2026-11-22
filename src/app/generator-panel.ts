@@ -58,7 +58,7 @@ export function init() {
     saveUi(); syncControls();
     // re-sort what is there already
     if (proposals.length) {
-      proposals = generate(state.table, stockMode() === 'own' ? state.inventory.stock : null, state.holes, { seed: lastSeed, wishes: wishes(), owned: state.inventory.stock });
+      proposals = generate(state.table, stockMode() === 'own' ? state.inventory.stock : null, state.holes, { seed: lastSeed, wishes: wishes(), owned: state.inventory.stock, system: state.system.track });
       listProposals();
     }
   });
@@ -66,7 +66,7 @@ export function init() {
   $('#gen').addEventListener('click', () => {
     lastSeed = (Date.now() & 0xfffff) + proposals.length;
     const mode = stockMode();
-    proposals = generate(state.table, mode === 'own' ? state.inventory.stock : null, state.holes, { seed: lastSeed, wishes: wishes(), owned: mode === 'all' ? undefined : state.inventory.stock });
+    proposals = generate(state.table, mode === 'own' ? state.inventory.stock : null, state.holes, { seed: lastSeed, wishes: wishes(), owned: mode === 'all' ? undefined : state.inventory.stock, system: state.system.track });
     setPane('proposals');
     listProposals();
   });

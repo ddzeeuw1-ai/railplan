@@ -1,7 +1,7 @@
 // Draws track pieces to true size as SVG: roadbed, sleepers, rails and centre
 // conductor. Units are millimetres; y is flipped for the screen.
 import { advance, type Piece, type Pose, type Segment } from './geometry.ts';
-import { RENDER } from './c-track.ts';
+import { RENDER, SYSTEMS, systemOf } from './c-track.ts';
 
 export const STYLE = {
   bedding: '#b8b1a2', beddingEdge: '#8f887a', sleeper: '#6a5b4c',
@@ -31,7 +31,38 @@ const offset = (p: Pose, d: number) => {
 const poly = (pts: Pose[], d: number) =>
   pts.map((p) => offset(p, d).map((v) => v.toFixed(2)).join(',')).join(' ');
 
+/** LEGO track: dark grey plastic, wide sleepers every 32 mm, no ballast and no centre studs. */
+function renderLego(piece: Piece, opts: { connectors?: boolean }): string {
+  const sys = SYSTEMS.lego, gauge = sys.gauge, bed = sys.roadbed.width, rail = 3.6;
+  const samples = piece.routes.map((r) => samplePath(r.start, r.segments, 2));
+  const f = (v: number) => v.toFixed(2);
+  const line = (pts: Pose[], d: number, color: string, width: number, extra = '') =>
+    `<polyline points="${poly(pts, d)}" fill="none" stroke="${color}" stroke-width="${width}"${extra}/>`;
+  let ties = '';
+  samples.forEach((pts, k) => {
+    for (let i = 8; i < pts.length; i += 16) {
+      const p = pts[i];
+      if (samples.slice(0, k).some((o) => o.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 20))) continue;
+      const [x1, y1] = offset(p, bed / 2), [x2, y2] = offset(p, -bed / 2);
+      ties += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="#6c6e68" stroke-width="14"/><line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="#80827c" stroke-width="2" stroke-dasharray="1 7"/>`;
+    }
+  });
+  const half = gauge / 2 + rail / 2;
+  const ticks = piece.connectors.map((c) => {
+    const p = { x: c.x, y: c.y, heading: c.heading };
+    const [x1, y1] = offset(p, bed / 2), [x2, y2] = offset(p, -bed / 2);
+    return `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${STYLE.connector}" stroke-width="1.2"/>`;
+  }).join('');
+  return [
+    samples.map((p) => line(p, 0, '#000', bed, ' stroke-opacity="0.06"')).join(''),
+    ties,
+    samples.map((p) => line(p, half, '#585a55', rail + 1.4) + line(p, -half, '#585a55', rail + 1.4) + line(p, half, '#9a9c97', rail - 0.6) + line(p, -half, '#9a9c97', rail - 0.6)).join(''),
+    opts.connectors === false ? '' : ticks,
+  ].join('');
+}
+
 export function renderPiece(piece: Piece, opts: { connectors?: boolean } = {}): string {
+  if (systemOf(piece.article) === 'lego') return renderLego(piece, opts);
   const half = RENDER.gauge / 2 + STYLE.railWidth / 2;
   const samples = piece.routes.map((r) => samplePath(r.start, r.segments));
   const layer = (fn: (pts: Pose[]) => string) => samples.map(fn).join('');
@@ -80,7 +111,7 @@ export function renderPiece(piece: Piece, opts: { connectors?: boolean } = {}): 
 
 /** Bounding box in screen coordinates (y flipped), including the roadbed. */
 export function bounds(piece: Piece) {
-  const m = RENDER.beddingWidth / 2;
+  const m = SYSTEMS[systemOf(piece.article)].roadbed.width / 2;
   const pts = piece.routes.flatMap((r) => samplePath(r.start, r.segments));
   const xs = pts.map((p) => p.x);
   const ys = pts.map((p) => -p.y);

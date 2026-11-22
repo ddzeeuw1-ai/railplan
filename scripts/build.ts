@@ -206,11 +206,13 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     <label class="field">Name<input id="np-name" type="text" placeholder="e.g. Attic layout" autocomplete="off"></label>
     <label class="field">Scale<select id="np-scale">
       <option value="H0" selected>H0 · 1:87 (16.5 mm gauge)</option>
+      <option value="L">L gauge · LEGO (37.5 mm gauge)</option>
       <option disabled>N · 1:160 — coming later</option><option disabled>TT · 1:120 — coming later</option>
       <option disabled>Z · 1:220 — coming later</option><option disabled>0 · 1:45 — coming later</option><option disabled>1 · 1:32 — coming later</option>
     </select></label>
     <fieldset class="systems"><legend>Brand and track system</legend>
       <label class="sys"><input type="radio" name="np-sys" value="marklin-c" checked><span><b>Märklin C track</b>3-rail AC · moulded roadbed</span><em>available</em></label>
+      <label class="sys"><input type="radio" name="np-sys" value="lego"><span><b>LEGO train track</b>R40 curves, switches · L gauge</span><em>available</em></label>
       <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Märklin K track</b>3-rail AC · without roadbed</span><em>coming later</em></label>
       <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Märklin M track</b>3-rail AC · metal roadbed</span><em>coming later</em></label>
       <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Trix C track</b>2-rail DC · moulded roadbed</span><em>coming later</em></label>

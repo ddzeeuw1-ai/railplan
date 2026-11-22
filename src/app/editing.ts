@@ -151,9 +151,12 @@ export function flip() {
 export function loadOval() {
   snapshot();
   state.pieces = []; app.selConn = null; app.last = null; app.ana = analyse([], state.table);
-  for (const a of ['24188', '24172', ...Array(6).fill('24130'), '24188', '24172', ...Array(6).fill('24130')]) {
+  const lego = state.system.track === 'lego';
+  const seq = lego ? ['53401', '53401', '53401', ...Array(8).fill('53400'), '53401', '53401', '53401', ...Array(8).fill('53400')]
+    : ['24188', '24172', ...Array(6).fill('24130'), '24188', '24172', ...Array(6).fill('24130')];
+  for (const a of seq) {
     const b = bbox(state.table);
-    const target = state.pieces.length ? findConn(app.selConn!)! : { x: b.x + b.w / 2 - 180, y: b.y + b.h / 2 - 360, heading: 0 };
+    const target = state.pieces.length ? findConn(app.selConn!)! : lego ? { x: b.x + b.w / 2 - 192, y: b.y + b.h / 2 - 320, heading: 0 } : { x: b.x + b.w / 2 - 180, y: b.y + b.h / 2 - 360, heading: 0 };
     const id = state.nextId++;
     state.pieces.push(attach(target, a, 'a', id));
     app.selConn = { piece: id, conn: 'b' };

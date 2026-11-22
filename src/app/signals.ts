@@ -16,7 +16,8 @@ export function signalPose(sg: { piece: number; conn: string }) {
   const c = p && worldConnectors(p).find((x) => x.conn === sg.conn);
   if (!p || !c) return null;
   const h = ((c.heading - 90) * Math.PI) / 180;
-  return { x: c.x + 38 * Math.cos(h), y: c.y + 38 * Math.sin(h), heading: c.heading, cx: c.x, cy: c.y, z: p.z?.[sg.conn] ?? 0 };
+  const off = state.system.track === 'lego' ? 58 : 38;
+  return { x: c.x + off * Math.cos(h), y: c.y + off * Math.sin(h), heading: c.heading, cx: c.x, cy: c.y, z: p.z?.[sg.conn] ?? 0 };
 }
 /** A small drawing of a signal of this kind, for lists (centred on 0,0, about 28 × 44). */
 export function signalIcon(kind: SignalKind | undefined, aspect?: Aspect): string {
