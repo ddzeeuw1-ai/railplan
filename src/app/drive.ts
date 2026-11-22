@@ -3,7 +3,7 @@ import { ACCEL, BRAKE, Dispatcher } from '../auto.ts';
 import { type Blocks, buildBlocks, plainRuns, underTrain } from '../blocks.ts';
 import { worldConnectors } from '../layout.ts';
 import { kindOf } from '../scenery.ts';
-import { blockedBy, bodyPoints, buildNetwork, createTrain, poseAt, recompose, reverse, stepTrain, vehiclePoses } from '../sim.ts';
+import { blockedBy, bodyPoints, buildNetwork, placeTrain, poseAt, recompose, reverse, stepTrain, vehiclePoses } from '../sim.ts';
 import { composition, gearUse, locoName, LOCOS, lookOf, newTrain, type TrainSpec, WAGONS } from '../trains.ts';
 import { app, runningIds, sims, switches, station } from './context.ts';
 import { renderDigital, signalAddress, tellSpeed, turnoutAddress } from './digital-panel.ts';
@@ -26,9 +26,9 @@ function ensureSim() {
     if (cur?.key === key) return;
     // a different formation: the train stays where it is
     if (cur) { recompose(app.net!, cur.train, vehicles, switches); cur.key = key; return; }
-    // spread the trains over the track
-    const t = createTrain(app.net!, Math.floor((i * routes) / n) % routes, vehicles);
-    stepTrain(app.net!, t, t.length + 5, switches);
+    // spread the trains over the track, each whole and clear of the others
+    const others = [...sims.values()].flatMap((s) => bodyPoints(s.train, 10));
+    const t = placeTrain(app.net!, vehicles, others, Math.floor((i * routes) / n) % routes, switches);
     sims.set(spec.id, { train: t, key, waiting: false });
   });
 }

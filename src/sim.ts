@@ -99,6 +99,33 @@ export function createTrain(net: Network, route = 0, vehicles: Vehicle[] = VEHIC
   return { head, trail: [trailPt(net, head, 0)], reversals: 0, vehicles, length: lengthOf(vehicles) };
 }
 
+/**
+ * Puts a train on the track where it fits whole: its full length on track behind the head, without
+ * having to turn at a buffer, and clear of the trains already there (`others`: their body points).
+ * Tries every route in both directions, starting from `prefer`, and takes the first place that
+ * works; if none does (the track is shorter than the train), the place where most of it fits.
+ */
+export function placeTrain(net: Network, vehicles: Vehicle[], others: { x: number; y: number }[] = [], prefer = 0, switches: Switches = {}): Train {
+  const n = net.routes.length, len = lengthOf(vehicles);
+  let best: Train | null = null, bestScore = -Infinity;
+  for (let k = 0; k < n; k++) {
+    const route = (prefer + k) % n;
+    for (const forward of [true, false]) {
+      const r = net.routes[route];
+      const t: Train = { head: { route, s: forward ? 0 : r.length, forward }, trail: [], reversals: 0, vehicles, length: len };
+      t.trail.push(trailPt(net, t.head, 0));
+      stepTrain(net, t, len + 30, switches);
+      const span = t.trail[t.trail.length - 1].cum - t.trail[0].cum;
+      const clear = !others.length || bodyPoints(t, 10).every((p) => others.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 60));
+      const whole = t.reversals === 0 && span >= len;
+      if (whole && clear) return t;
+      const score = (t.reversals === 0 ? 1e6 : 0) + (clear ? 1e5 : 0) + Math.min(span, len);
+      if (score > bestScore) { bestScore = score; best = t; }
+    }
+  }
+  return best ?? createTrain(net, 0, vehicles);
+}
+
 /** Moves the train ds millimetres on; at the end of the track it reverses. */
 export function stepTrain(net: Network, train: Train, ds: number, switches: Switches): void {
   let left = ds;
