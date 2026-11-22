@@ -8,6 +8,6 @@ criticise ideas, not people; no harassment, insults or personal attacks, in issu
 or anywhere the project is discussed.
 
 **Reporting.** If someone's behaviour worries you, write to the maintainers at
-TODO-contact-address (set this before publishing). Reports are handled in confidence. The
+Daniel.dezeeuw@icloud.com. Reports are handled in confidence. The
 maintainers may remove comments, commits or contributions, and may ban people from the project,
 following the Contributor Covenant's enforcement guidelines.
