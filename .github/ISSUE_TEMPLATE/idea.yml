@@ -1,0 +1,11 @@
+name: Idea
+description: Something the app could do
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do with the app?
+      description: Describe what you are trying to do on your layout, more than the feature itself.
+    validations:
+      required: true

@@ -1,0 +1,23 @@
+name: Track system or rolling stock
+description: Ask for a track system or model to be added, or offer the numbers
+labels: [data, good first issue]
+body:
+  - type: input
+    id: what
+    attributes:
+      label: Which track system or model?
+      placeholder: e.g. Roco geoLine, or Märklin 37578
+    validations:
+      required: true
+  - type: textarea
+    id: numbers
+    attributes:
+      label: Numbers you have
+      description: Article numbers, lengths, radii and angles, lengths over buffers. Say where each comes from (catalogue, manual, your own measurement).
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can measure pieces or models
+        - label: I can write the JSON file (see systems/README.md)

@@ -1,6 +1,9 @@
-# Model railway (Märklin H0, C track)
+# Railplan
 
-A layout designer for Märklin C track and LEGO train track: draw the table, lay track at true size, build from a
+*Railplan is a working name.*
+
+A model railway layout designer that runs in the browser, for Märklin C track and LEGO train
+track: draw the table, lay track at true size, build from a
 library of motifs (stations, passing loops, yards, junctions), generate whole layouts that fit
 the table and the track you own, shape the landscape in 3D, and drive trains in 2D and 3D, by
 hand or automatically from block to block, from above or from the cab, by day or by night, in
@@ -17,6 +20,31 @@ sun, rain, snow or fog.
     npm run check-systems  # validates the track systems in systems/
     npm run preview        # makes preview/catalogue.html (every track piece)
     npm run showroom       # makes preview/showroom.html (every train model; #hour=22 for night)
+    npm run check          # all of the above checks, as run on every pull request
+
+Projects are kept in the browser's own storage (under keys starting with `modelspoor.`, the
+project's earlier name; they keep that name so existing layouts stay).
+
+## Licence
+
+Railplan is **source-available for non-commercial use**: anyone may use, study, change and share
+it for any non-commercial purpose, under the [PolyForm Noncommercial License 1.0.0](LICENSE).
+Commercial use needs the authors' permission. Because it does not allow commercial use, this is
+not an "open source" licence in the OSI sense.
+
+The **data** (track systems in `systems/`, rolling stock in `data/rolling-stock.json`) is under
+[CC BY 4.0](LICENSE-DATA.md), so other tools may reuse it with credit. The built app includes
+three.js (MIT); see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Märklin, LEGO and the names of railways, train types and products are trademarks of their
+owners, used only to say what the app works with. Railplan is not affiliated with or endorsed by
+them, and draws no makers' or operators' logos.
+
+## Contributing
+
+Track systems and rolling stock are plain data files, so you can help without writing code. See
+[CONTRIBUTING.md](CONTRIBUTING.md), the [roadmap](ROADMAP.md) and the
+[code of conduct](CODE_OF_CONDUCT.md).
 
 ## Sharing a layout
 

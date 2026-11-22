@@ -48,7 +48,7 @@ export function useSystem(id: string) {
   Object.assign(RENDER, { gauge: s.gauge, beddingWidth: s.roadbed.width, beddingWidthVerified: s.roadbed.verified, system: s.id, look: LOOKS[s.id] ?? LOOKS['marklin-c'] });
 }
 
-/** The track Daniel and his fellow builders own (as given on 16 November 2026). */
+/** An example collection of track (one builder's own), used when "own pieces only" is on; edit it in the Track tab. */
 export const OWNED_STOCK: Record<string, number> = {
   '24188': 60, '24172': 20, '24077': 10,
   '24130': 18, '24330': 6, '24224': 20, '24206': 6,

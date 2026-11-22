@@ -39,3 +39,8 @@ from the maker.
 A check runs a route of pieces (`["24611", "a", "c"]` enters at a, leaves at c; the default is
 a → b), optionally `times` over, and tests that it `closes`, ends at a given `end` pose, or ends
 at the `same` point as another route.
+
+## Licence
+
+The track-system files are data under CC BY 4.0 (see `../LICENSE-DATA.md`): other tools may reuse
+them with credit. By adding or changing one you agree to license your contribution the same way.

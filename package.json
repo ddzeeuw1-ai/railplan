@@ -1,6 +1,8 @@
 {
-  "name": "modelspoor",
-  "version": "0.1.0",
+  "name": "railplan",
+  "description": "Design a model railway layout on your own table, landscape it and drive trains, in the browser.",
+  "license": "SEE LICENSE IN LICENSE",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,6 +11,7 @@
     "build": "node scripts/build.ts",
     "typecheck": "tsc -p .",
     "check-systems": "node scripts/check-systems.ts",
+    "check": "tsc -p . && node --test test/*.test.ts && node scripts/check-systems.ts && node scripts/build.ts",
     "showroom": "node scripts/showroom.ts"
   },
   "devDependencies": {

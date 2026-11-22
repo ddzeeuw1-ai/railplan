@@ -1,0 +1,25 @@
+name: Something does not work
+description: A bug, a wrong number, or something confusing
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: Steps from opening the app. A shared layout link helps a lot (Project tab → Share).
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and computer
+      placeholder: e.g. Safari 18 on a MacBook Air
+  - type: textarea
+    id: shot
+    attributes:
+      label: Screenshot
+      description: Drag an image here if it helps.

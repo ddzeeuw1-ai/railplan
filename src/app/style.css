@@ -296,3 +296,5 @@ body.brushing[data-view="3d"] .orbit-hint{display:none}
 .nx button i{width:10px;height:10px;border-radius:50%;background:#e0342c;flex:none}
 .nx button.set i{background:#2fb35a}
 .nx .cancel{grid-column:1/-1;justify-content:center;font-family:inherit}
+
+.about{font-size:11px;line-height:1.4;color:#6b7680;margin:8px 0 0}
