@@ -254,3 +254,25 @@ body.brushing[data-view="3d"] .orbit-hint{display:none}
 .train .modes{gap:0;margin:2px 0 6px}.train .modes button{flex:1}
 #stops .row span{flex:1}#stops .row i{color:var(--muted,#6b7680);font-style:normal}
 #stops .row i.short{color:#c2553a}
+
+/* signal box: a dark panel like a signaller's display */
+.track-drive{display:none}body[data-mode=track] .track-drive,body[data-mode=drive] .track-drive{display:inline-block}
+#signal-box-toggle.on{background:var(--ink);color:#fff}
+#signal-box{position:fixed;left:310px;top:70px;width:600px;height:400px;min-width:280px;min-height:200px;resize:both;overflow:hidden;z-index:30;display:flex;flex-direction:column;background:#15191c;color:#c9d1d6;border:1px solid #0b0d0e;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:12px}
+#signal-box[hidden]{display:none}
+#signal-box header{display:flex;align-items:center;gap:10px;padding:6px 10px;background:#0f1214;cursor:move;user-select:none}
+#signal-box header b{color:#f4f1e8;letter-spacing:.06em;text-transform:uppercase;font-size:11px}
+#signal-box header span{flex:1;color:#8a949c;font-family:var(--mono,monospace);font-size:11px}
+#signal-box header button{background:none;border:0;color:#c9d1d6;font-size:18px;line-height:1;cursor:pointer;padding:0 4px}
+#signal-box-svg{flex:1;min-height:0}
+#signal-box-svg svg{display:block}
+#signal-box-svg [data-turnout]:hover text,#signal-box-svg [data-signal]:hover text{fill:#ffd24a}
+#signal-box footer{padding:5px 10px;color:#8a949c;border-top:1px solid #23292d;font-size:11px}
+#control-list .row{align-items:center;gap:6px;margin:2px 0}
+#control-list .row b{min-width:30px;font-family:var(--mono,monospace);font-size:12px}
+#control-list .row span{flex:1;color:#5a6670;font-size:12px}
+#control-list .row button{min-width:84px}
+#control-list h3{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#6b7680;margin:8px 0 2px}
+#control-list svg{flex:none}
+.sig:hover > g{filter:drop-shadow(0 0 3px #c2553a)}
+[data-turnout]:hover circle{stroke:#c2553a}

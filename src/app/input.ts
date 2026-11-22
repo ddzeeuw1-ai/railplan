@@ -1,4 +1,5 @@
 // Mouse and keyboard on the plan: selecting, drawing, dragging, panning and zooming, and typing a length on a side.
+import { toggleTurnout } from './control.ts';
 import { C_TRACK } from '../c-track.ts';
 import { drawPath } from '../draw.ts';
 import { analyse, snapGroup, type WorldConn, worldSamples } from '../layout.ts';
@@ -87,11 +88,13 @@ export function init() {
       return stroke(toWorld(p.x, p.y));
     }
     if (el.hasAttribute('data-edge')) return startEdit(Number(el.getAttribute('data-edge')));
+    const leverEl = el.closest('[data-turnout]');
+    if (leverEl && state.mode === 'drive') { toggleTurnout(Number(leverEl.getAttribute('data-turnout'))); return render(); }
     const sigEl = el.closest('[data-signal]');
     if (sigEl) {
       const sg = state.signals.find((x) => x.id === Number(sigEl.getAttribute('data-signal')));
-      if (sg && state.mode === 'drive' && state.drive.autoSignals) { app.note = 'The signals are automatic now. Turn off "Automatic block signals" to set them by hand.'; }
-      else if (sg && state.mode === 'drive') { sg.red = !sg.red; station.send({ kind: 'accessory', protocol: 'mm2', address: signalAddress(sg), position: sg.red ? 0 : 1 }); save(); startLoop(); }
+      // a click switches the signal; a drag from it to another signal sets the route between them
+      if (sg && state.mode === 'drive') { app.nxFrom = sg.id; return; }
       else if (sg && state.mode === 'track') { app.selSignal = sg.id; sel.clear(); app.selConn = null; }
       return render();
     }
@@ -173,15 +176,7 @@ export function init() {
       render();
     } else if (pieceEl && state.mode === 'drive') {
       const id = Number(pieceEl.getAttribute('data-piece'));
-      if (C_TRACK[state.pieces.find((q) => q.id === id)!.article].category === 'turnout') {
-        // a turnout on a way reserved for an automatic train is locked
-        const holder = app.blocks && app.disp ? app.disp.holder(app.blocks.of.get(id) ?? -1) : undefined;
-        const spec = holder != null ? state.trains.find((t) => t.id === holder && t.auto) : undefined;
-        if (spec) { app.note = `This turnout is locked: it is on the way reserved for train ${state.trains.indexOf(spec) + 1}.`; return render(); }
-        switches[id] = (switches[id] ?? 0) + 1;
-        station.send({ kind: 'accessory', protocol: 'mm2', address: turnoutAddress(id), position: switches[id] % 2 === 0 ? 1 : 0 });
-        render();
-      }
+      if (C_TRACK[state.pieces.find((q) => q.id === id)!.article].routes.length > 1) { toggleTurnout(id); render(); }
       return;
     } else if (pieceEl && state.mode === 'track') {
       const id = Number(pieceEl.getAttribute('data-piece'));

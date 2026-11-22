@@ -16,6 +16,8 @@ import { grownItems, landLayer, landMarks, sceneryLayer } from './landscape.ts';
 import { renderPalette } from './palette.ts';
 import { renderObjSel } from './panels.ts';
 import { signalPose, signalSvg } from './signals.ts';
+import { computeAspects, renderControlList } from './control.ts';
+import { renderSignalBox } from './signal-box.ts';
 import { $, state, svg, ui } from './state.ts';
 import { update3d } from './view3d-panel.ts';
 
@@ -167,6 +169,7 @@ export function render() {
     <pattern id="g10" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#1d2a35" stroke-opacity=".09" stroke-width="${f(u)}"/></pattern>
     <pattern id="g100" width="100" height="100" patternUnits="userSpaceOnUse">${minor ? '<rect width="100" height="100" fill="url(#g10)"/>' : ''}<path d="M100 0H0V100" fill="none" stroke="#1d2a35" stroke-opacity=".2" stroke-width="${f(u)}"/></pattern>
   </defs><rect x="${f(tl.x)}" y="${f(-tl.y)}" width="${f(br.x - tl.x)}" height="${f(tl.y - br.y)}" fill="url(#g100)"/>`;
+  if (state.mode === 'drive') computeAspects(); else app.aspects = new Map();
   const { table, dims, handles, track, ends } = layers(u, editTable);
   let marks = '';
   if (state.mode === 'track') for (const c of app.ana.open) {
@@ -178,6 +181,8 @@ export function render() {
   svg.innerHTML = `<g transform="translate(${f(W / 2 - v.cx * v.s)} ${f(H / 2 + v.cy * v.s)}) scale(${v.s})">${grid}${table}${track}${dims}${handles}${marks}${ends}${switchMarks(u)}<g id="dyn"></g><g id="ghost" pointer-events="none"></g></g>`;
   drawGhost();
   drawTrain();
+  renderSignalBox(true);
+  if (state.mode === 'drive') renderControlList();
 
   const b = bbox(t);
   $('#info').innerHTML = `<dt>Size</dt><dd>${Math.round(b.w)} × ${Math.round(b.h)} mm</dd><dt>Area</dt><dd>${((area(t) - state.holes.reduce((s, h) => s + holeArea(h), 0)) / 1e6).toFixed(2)} m²</dd><dt>Perimeter</dt><dd>${(perimeter(t) / 1000).toFixed(2)} m</dd>`;
