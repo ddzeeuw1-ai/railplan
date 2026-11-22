@@ -10,7 +10,8 @@ import { newTrain, OWNED_GEAR, ownedTrains, type TrainSpec } from '../trains.ts'
 export const STORE = 'modelspoor.layout.v3';
 /** Key used before version 3; read once and migrated. */
 export const OLD_STORE = 'modelspoor.blad.v2';
-export interface Signal { id: number; piece: number; conn: string; red: boolean; address?: number }
+export interface Signal { id: number; piece: number; conn: string; red: boolean; address?: number; /** block (default), entry, exit, shunt or distant */ kind?: SignalKind }
+import { type SignalKind } from '../signalling.ts';
 export const MODES = ['project', 'table', 'track', 'drive'] as const;
 export type Mode = (typeof MODES)[number];
 export const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
@@ -88,6 +89,6 @@ export const save = () => {
 
 // Interface: which sidebars are open, which sections are expanded, which pane shows on the right
 const UI = 'modelspoor.ui.v1';
-export const ui: { left: boolean; right: boolean; open: Record<string, boolean>; pane: 'parts' | 'proposals' | 'motifs'; startup: boolean; hour: number; weather: string; genStock?: string; genWishes?: string[] } = { left: true, right: true, open: {}, pane: 'parts', startup: true, hour: 14, weather: 'clear' };
+export const ui: { left: boolean; right: boolean; open: Record<string, boolean>; pane: 'parts' | 'proposals' | 'motifs'; startup: boolean; hour: number; weather: string; genStock?: string; genWishes?: string[]; signalBox?: boolean } = { left: true, right: true, open: {}, pane: 'parts', startup: true, hour: 14, weather: 'clear' };
 try { Object.assign(ui, JSON.parse(localStorage.getItem(UI) ?? '{}')); } catch { /* defaults */ }
 export const saveUi = () => { try { localStorage.setItem(UI, JSON.stringify(ui)); } catch { /* not essential */ } };

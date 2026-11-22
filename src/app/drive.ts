@@ -8,6 +8,8 @@ import { composition, gearUse, locoName, LOCOS, lookOf, newTrain, type TrainSpec
 import { app, runningIds, sims, switches, station } from './context.ts';
 import { renderDigital, signalAddress, tellSpeed, turnoutAddress } from './digital-panel.ts';
 import { render } from './plan.ts';
+import { computeAspects, releasePassed, turnoutLevers } from './control.ts';
+import { renderSignalBox } from './signal-box.ts';
 import { redAhead } from './signals.ts';
 import { $, gear, save, state } from './state.ts';
 import { enterCab, leaveCab, show3d, trainViews } from './view3d-panel.ts';
@@ -41,7 +43,7 @@ export function ensureBlocks(): void {
   const platforms = state.scenery.filter((q) => kindOf(q.kind)?.group === 'platform').map((q) => [q.x, q.y].map(Math.round).join(','));
   const key = JSON.stringify([state.signals.map((sg) => `${sg.piece}:${sg.conn}`), Math.ceil(shortest / 50), Math.ceil(longest / 50), platforms]);
   if (app.blocks && app.disp?.net === app.net && app.blocksKey === key) return;
-  app.blocks = buildBlocks(state.pieces, app.net, { signals: state.signals, split: shortest, scenery: state.scenery });
+  app.blocks = buildBlocks(state.pieces, app.net, { signals: state.signals.filter((sg) => sg.kind !== 'distant'), split: shortest, scenery: state.scenery });
   app.blocksKey = key;
   app.disp = new Dispatcher(app.net, app.blocks);
   app.disp.dwell = state.drive.dwell;
@@ -105,7 +107,13 @@ export function switchMarks(u: number): string {
     for (let d = 0; d <= r.length + 0.01; d += 6) { const q = poseAt(r, Math.min(d, r.length)); pts.push(`${q.x.toFixed(1)},${(-q.y).toFixed(1)}`); }
     out += `<polyline points="${pts.join(' ')}" fill="none" stroke="#c2553a" stroke-width="${Math.max(5, 3 * u).toFixed(1)}" stroke-linecap="round" pointer-events="none"/>`;
   }
-  return out;
+  // routes set by hand: a pale band along them
+  for (const rt of app.routes) for (const ri of rt.routes) {
+    const r = app.net!.routes[ri], pts: string[] = [];
+    for (let d = 0; d <= r.length + 0.01; d += 10) { const q = poseAt(r, Math.min(d, r.length)); pts.push(`${q.x.toFixed(1)},${(-q.y).toFixed(1)}`); }
+    out += `<polyline points="${pts.join(' ')}" fill="none" stroke="#2fb35a" stroke-opacity=".35" stroke-width="34" pointer-events="none"/>`;
+  }
+  return out + turnoutLevers(u);
 }
 export function drawTrain() {
   const g = document.getElementById('dyn');
@@ -150,6 +158,7 @@ function tick(t: number) {
   if (state.drive.autoSignals && app.blocks) {
     const occ = new Map([...sims].map(([id, s]) => [id, underTrain(app.net!, app.blocks!, s.train)]));
     for (const sg of state.signals) {
+      if (sg.kind === 'distant') continue;
       const before = disp.holder(app.blocks.of.get(sg.piece) ?? -1);
       const red = !disp.clear(sg.piece, sg.conn, before, occ);
       if (red !== sg.red) { sg.red = red; aspects = true; station.send({ kind: 'accessory', protocol: 'mm2', address: signalAddress(sg), position: red ? 0 : 1 }); }
@@ -170,7 +179,8 @@ function tick(t: number) {
     sim.v = v;
     if (v > 0) { stepTrain(app.net, sim.train, v * dt, switches); bodies.set(spec.id, bodyPoints(sim.train)); }
   }
-  if (turned.length || aspects) render(); else drawTrain();
+  releasePassed();
+  if (turned.length || aspects) { computeAspects(); render(); } else { drawTrain(); renderSignalBox(); }
   requestAnimationFrame(tick);
 }
 export function startLoop() {

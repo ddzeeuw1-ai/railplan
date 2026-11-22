@@ -1,5 +1,6 @@
 // Signals, and dragging objects and areas from the Table tab onto the plan.
 import { worldConnectors } from '../layout.ts';
+import { type Aspect, ASPECT_NAMES, KIND_NAMES, lamps, type SignalKind } from '../signalling.ts';
 import { type AreaKind, AREAS, defaultArea, outlineOf, snapPlatform } from '../scenery.ts';
 import { type Train } from '../sim.ts';
 import { app, sel, snapshot } from './context.ts';
@@ -17,16 +18,41 @@ export function signalPose(sg: { piece: number; conn: string }) {
   const h = ((c.heading - 90) * Math.PI) / 180;
   return { x: c.x + 38 * Math.cos(h), y: c.y + 38 * Math.sin(h), heading: c.heading, cx: c.x, cy: c.y, z: p.z?.[sg.conn] ?? 0 };
 }
-export function signalSvg(sg: { id?: number; piece: number; conn: string; red: boolean }, u: number, chosen = false, ghostly = false): string {
+/** A small drawing of a signal of this kind, for lists (centred on 0,0, about 28 × 44). */
+export function signalIcon(kind: SignalKind | undefined, aspect?: Aspect): string {
+  const k = kind ?? 'block', ls = lamps(k, aspect ?? (k === 'distant' ? 'expect-stop' : k === 'shunt' ? 'stop' : 'stop'));
+  if (k === 'distant') return `<rect x="-1.2" y="4" width="2.4" height="16" fill="#22272b"/><circle r="11" fill="#f2b300" stroke="#22272b" stroke-width="2"/><circle cx="-4.5" cy="-1" r="3.2" fill="${ls[0]}"/><circle cx="4.5" cy="1" r="3.2" fill="${ls[1]}"/>`;
+  if (k === 'shunt') return `<rect x="-10" y="2" width="20" height="14" rx="2" fill="#22272b"/><circle cx="-4.5" cy="9" r="3.2" fill="${ls[0]}"/><circle cx="4.5" cy="9" r="3.2" fill="${ls[1]}"/>`;
+  const h = ls.length * 9 + 6;
+  return `<rect x="-1.4" y="${h / 2 - 8}" width="2.8" height="12" fill="#22272b"/><rect x="-8" y="${-h / 2 - 6}" width="16" height="${h}" rx="5" fill="#22272b"/>` +
+    ls.map((c, i) => `<circle cy="${-h / 2 - 6 + 7.5 + i * 9}" r="3.6" fill="${c}"/>`).join('') +
+    (k === 'entry' ? '<text x="0" y="-19" font-size="7" text-anchor="middle" fill="#22272b">E</text>' : k === 'exit' ? '<text x="0" y="-19" font-size="7" text-anchor="middle" fill="#22272b">X</text>' : '');
+}
+/** The aspect a signal shows right now (from the drive tab when it runs, else from its stop/clear setting). */
+export function aspectOf(sg: { id?: number; kind?: SignalKind; red: boolean }): Aspect {
+  const a = sg.id != null ? app.aspects.get(sg.id) : undefined;
+  if (a) return a;
+  return sg.kind === 'distant' ? 'dark' : sg.red ? 'stop' : sg.kind === 'shunt' ? 'shunt' : 'clear';
+}
+/** Short name of a signal on the plan and in lists: B1, E2, X3, D1, S1. */
+export function signalLabel(sg: { id: number; kind?: SignalKind }): string {
+  const k = sg.kind ?? 'block', letter = { block: 'B', entry: 'E', exit: 'X', distant: 'D', shunt: 'S' }[k];
+  return letter + (state.signals.filter((x) => (x.kind ?? 'block') === k && x.id <= sg.id).length);
+}
+export function signalSvg(sg: { id?: number; piece: number; conn: string; red: boolean; kind?: SignalKind }, u: number, chosen = false, ghostly = false): string {
   const f = (n: number) => n.toFixed(1);
   const q = signalPose(sg);
   if (!q) return '';
-  const k = Math.max(1, 0.8 * u), col = sg.red ? '#e0342c' : '#2fb35a';
+  const k = Math.max(1, 0.8 * u), a = aspectOf(sg), stopping = sg.kind !== 'distant';
+  const col = a === 'stop' ? '#e0342c' : a === 'slow' ? '#f2b300' : a === 'shunt' ? '#f4f1e8' : '#2fb35a';
   const h = (q.heading * Math.PI) / 180, nx = -Math.sin(h) * 20, ny = Math.cos(h) * 20;
-  // a cross line on the joint shows where the train stops
-  const bar = `<line x1="${f(q.cx + nx)}" y1="${f(-(q.cy + ny))}" x2="${f(q.cx - nx)}" y2="${f(-(q.cy - ny))}" stroke="${col}" stroke-width="${f(3 * k)}" stroke-linecap="round" pointer-events="none"/>`;
-  const body = `<g transform="translate(${f(q.x)} ${f(-q.y)}) rotate(${f(-q.heading)}) scale(${f(k)})"><rect x="-13" y="-8" width="26" height="16" rx="5" fill="#22272b"${chosen ? ' stroke="#c2553a" stroke-width="3"' : ''}/><circle cx="${sg.red ? -5 : 5}" r="5" fill="${col}"/><circle cx="${sg.red ? 5 : -5}" r="3" fill="#4a5258"/></g>`;
-  return `<g ${sg.id != null ? `data-signal="${sg.id}" style="cursor:pointer"` : 'pointer-events="none"'}${ghostly ? ' opacity=".7"' : ''}>${bar}${body}</g>`;
+  // a cross line on the joint shows where the train stops (not for a distant signal, which never stops a train)
+  const bar = stopping ? `<line x1="${f(q.cx + nx)}" y1="${f(-(q.cy + ny))}" x2="${f(q.cx - nx)}" y2="${f(-(q.cy - ny))}" stroke="${col}" stroke-width="${f(3 * k)}" stroke-linecap="round" pointer-events="none"/>` : '';
+  // the signal head, turned so that it faces the trains it applies to
+  const body = `<g transform="translate(${f(q.x)} ${f(-q.y)}) rotate(${f(180 - q.heading)}) scale(${f(k * 0.9)})"><circle r="24" fill="transparent"/>${chosen ? '<circle r="20" fill="none" stroke="#c2553a" stroke-width="3"/>' : ''}${signalIcon(sg.kind, a)}</g>`;
+  const label = sg.id != null && u < 2.2 ? `<text x="${f(q.x + Math.cos(h) * 30)}" y="${f(-(q.y + Math.sin(h) * 30))}" font-size="${f(11 * k)}" text-anchor="middle" dominant-baseline="middle" fill="#4a5560" pointer-events="none">${signalLabel(sg as { id: number; kind?: SignalKind })}</text>` : '';
+  const tip = sg.id != null ? `<title>${KIND_NAMES[sg.kind ?? 'block']} ${signalLabel(sg as { id: number })}: ${ASPECT_NAMES[a]}</title>` : '';
+  return `<g class="sig" ${sg.id != null ? `data-signal="${sg.id}" style="cursor:pointer"` : 'pointer-events="none"'}${ghostly ? ' opacity=".7"' : ''}>${tip}${bar}${body}${label}</g>`;
 }
 /** The joint nearest the cursor; the side of the track decides which direction the signal applies to. */
 function signalSpot(w: { x: number; y: number }): { piece: number; conn: string } | null {
@@ -44,7 +70,7 @@ export function redAhead(train: Train): boolean {
   if (!app.net || !state.signals.length) return false;
   const r = app.net.routes[train.head.route], exit = train.head.forward ? r.to : r.from;
   const room = train.head.forward ? r.length - train.head.s : train.head.s;
-  return room < 45 && state.signals.some((sg) => sg.red && sg.piece === r.piece && sg.conn === exit);
+  return room < 45 && state.signals.some((sg) => sg.kind !== 'distant' && aspectOf(sg) === 'stop' && sg.piece === r.piece && sg.conn === exit);
 }
 let carrySignal: { x: number; y: number; active: boolean; kind: string; at: { x: number; y: number; rot?: number; w?: number } | null; spot: { piece: number; conn: string } | null } | null = null;
 
@@ -71,14 +97,14 @@ export function init() {
       if (g) g.innerHTML = carrySignal.at ? (def.line ? `<path d="${pathOf(shape, false)}" fill="none" stroke="${def.colour}" stroke-width="${def.width}" stroke-linecap="round" opacity=".7"/>` : `<path d="${pathOf(shape, true)}" fill="${def.colour}" fill-opacity=".45" stroke="#1d2a35" stroke-width="${(1 / state.view.s).toFixed(1)}"/>`) : '';
       return;
     }
-    if (carrySignal.kind !== 'signal') {
+    if (!carrySignal.kind.startsWith('signal')) {
       const sn = w ? snapPlatform(carrySignal.kind, w, state.pieces) : null;
       carrySignal.at = sn ?? (w ? { x: Math.round(w.x), y: Math.round(w.y) } : null);
       if (g) g.innerHTML = carrySignal.at ? `<g transform="translate(${carrySignal.at.x} ${-carrySignal.at.y}) rotate(${-(sn?.rot ?? 0)})" opacity=".7">${sceneryShape(carrySignal.kind, 1 / state.view.s, '', sn?.w)}</g>` : '';
       return;
     }
     carrySignal.spot = w ? signalSpot(w) : null;
-    if (g) g.innerHTML = carrySignal.spot ? signalSvg({ ...carrySignal.spot, red: true }, 1 / state.view.s, false, true) : '';
+    if (g) g.innerHTML = carrySignal.spot ? signalSvg({ ...carrySignal.spot, red: true, kind: (carrySignal.kind.split(':')[1] ?? 'block') as SignalKind }, 1 / state.view.s, false, true) : '';
   });
   window.addEventListener('pointerup', () => {
     const c = carrySignal;
@@ -99,7 +125,7 @@ export function init() {
       }
       return render();
     }
-    if (c.kind !== 'signal') {
+    if (!c.kind.startsWith('signal')) {
       if (c.active && c.at) { snapshot(); const id = Math.max(0, ...state.scenery.map((x) => x.id)) + 1; state.scenery.push({ id, kind: c.kind, rot: 0, ...c.at }); app.selScenery = id; sel.clear(); save(); }
       else if (!c.active) app.note = 'Drag the object onto the table. You can then move, rotate and delete it.';
       return render();
@@ -107,7 +133,8 @@ export function init() {
     if (!c.active) { app.note = 'Drag the signal onto a joint in the track. The side of the track decides which running direction it guards.'; return render(); }
     if (c.spot && !state.signals.some((sg) => sg.piece === c.spot!.piece && sg.conn === c.spot!.conn)) {
       const id = Math.max(0, ...state.signals.map((sg) => sg.id)) + 1;
-      state.signals.push({ id, ...c.spot, red: true });
+      const kind = (c.kind.split(':')[1] ?? 'block') as SignalKind;
+      state.signals.push({ id, ...c.spot, red: kind !== 'distant', kind });
       app.selSignal = id; sel.clear();
       save();
     }

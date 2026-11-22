@@ -1,4 +1,5 @@
 // The 3D view and riding along in the cab.
+import { lamps } from '../signalling.ts';
 import { advanceHead, poseAt, vehiclePoses, zAt } from '../sim.ts';
 import { createView, type TrainView } from '../view3d.ts';
 import { app, sel, sims, switches } from './context.ts';
@@ -6,7 +7,7 @@ import { colorOf, renderTrains } from './drive.ts';
 import { cancelDrag } from './input.ts';
 import { grownItems, setBrush, syncBrush3d } from './landscape.ts';
 import { render } from './plan.ts';
-import { signalPose } from './signals.ts';
+import { signalPose, aspectOf } from './signals.ts';
 import { clockText } from '../sky.ts';
 import type { WeatherKind } from '../weather.ts';
 import { $, saveUi, state, ui } from './state.ts';
@@ -47,7 +48,7 @@ export function trainViews(): TrainView[] {
 }
 export function update3d() {
   if (!app.v3) return;
-  app.v3.setLayout({ table: state.table, holes: state.holes, pieces: state.pieces, scenery: [...state.scenery, ...grownItems()], areas: state.areas, terrain: state.terrain, surface: state.surface, glass: app.glass, signals: state.signals.flatMap((sg) => { const q = signalPose(sg); return q ? [{ x: q.x, y: q.y, z: q.z, red: sg.red }] : []; }) });
+  app.v3.setLayout({ table: state.table, holes: state.holes, pieces: state.pieces, scenery: [...state.scenery, ...grownItems()], areas: state.areas, terrain: state.terrain, surface: state.surface, glass: app.glass, signals: state.signals.flatMap((sg) => { const q = signalPose(sg); return q ? [{ x: q.x, y: q.y, z: q.z, red: sg.red, heading: q.heading, kind: sg.kind ?? 'block', lamps: lamps(sg.kind, aspectOf(sg)) }] : []; }) });
   app.v3.setTrains(trainViews());
 }
 export function show3d(on: boolean) {

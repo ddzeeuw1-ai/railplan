@@ -1,6 +1,7 @@
 // Editor state shared between the modules: selection, history, the simulation and other things that change while you work.
 import { type Dispatcher } from '../auto.ts';
 import { type Blocks } from '../blocks.ts';
+import { type Aspect } from '../signalling.ts';
 import { Station } from '../digital.ts';
 import { type Drawn } from '../draw.ts';
 import { analyse, type Analysis, type Placed, type WorldConn } from '../layout.ts';
@@ -31,6 +32,12 @@ export const app = {
   /** The end of the selected run that is called A; it stays put while you drag B. */
   aEnd: null as { id: number; conn: string } | null,
   selSignal: null as number | null,
+  /** What each signal shows (computed while driving). */
+  aspects: new Map<number, Aspect>(),
+  /** Routes set by hand from one signal to another. */
+  routes: [] as { from: number; to: number; routes: number[] }[],
+  /** The signal a route is being dragged from. */
+  nxFrom: null as number | null,
   selScenery: null as number | null,
   selArea: null as number | null,
   /** An area or line being drawn, and the terrain brush. */

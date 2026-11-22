@@ -1,4 +1,6 @@
 // The parts palette in the Track tab (including replacements for the selected piece) and the object list in the Table tab.
+import { KIND_NAMES, type SignalKind } from '../signalling.ts';
+import { signalIcon } from './signals.ts';
 import { C_TRACK } from '../c-track.ts';
 import { analyse, matedConnectors, pairReplacements, type Placed, replacements, worldConnectors, zOf } from '../layout.ts';
 import { bounds, renderPiece } from '../render.ts';
@@ -39,9 +41,18 @@ export function renderPalette() {
   const favs = state.favorites.filter((a) => C_TRACK[a]);
   $('#palette').innerHTML = top + (favs.length ? `<h2>Favourites</h2>${favs.map(row).join('')}` : '') +
     groups.map(([cat, title]) => `<h2>${title}</h2>` + Object.values(C_TRACK).filter((p) => p.category === cat).map((p) => row(p.article)).join('')).join('') +
-    `<h2>Signals</h2><div class="piece" data-obj="signal" title="Drag onto a joint in the track"><svg viewBox="-12 -20 24 40" width="22" height="36"><rect x="-7" y="-16" width="14" height="26" rx="4" fill="#22272b"/><circle cy="-8" r="4.5" fill="#e0342c"/><circle cy="3" r="4.5" fill="#2fb35a"/><rect x="-1.2" y="10" width="2.4" height="9" fill="#22272b"/></svg><span><b>Light signal</b>Drag onto the track<em class="rest">red / green</em></span></div>`;
+    `<h2>Signals</h2><div class="row"><button id="signals-auto" title="Replaces the signals with a full set at logical places">Place signals automatically</button></div>` +
+    SIGNAL_KINDS.map((k) => `<div class="piece" data-obj="signal:${k}" title="Drag onto a joint in the track"><svg viewBox="-14 -22 28 44" width="22" height="36">${signalIcon(k)}</svg><span><b>${KIND_NAMES[k]}</b>${SIGNAL_HINTS[k]}</span></div>`).join('');
   if (target) $('#right-body').scrollTop = 0;
 }
+const SIGNAL_KINDS: SignalKind[] = ['block', 'entry', 'exit', 'distant', 'shunt'];
+const SIGNAL_HINTS: Record<SignalKind, string> = {
+  block: 'Open line, between blocks<em class="rest">stop / clear</em>',
+  entry: 'Before the points into a station<em class="rest">stop / clear / slow</em>',
+  exit: 'End of a station track<em class="rest">stop / clear / slow</em>',
+  distant: 'Ahead of a main signal<em class="rest">never stops a train</em>',
+  shunt: 'Dwarf, at the end of a siding<em class="rest">stop / shunting</em>',
+};
 /** Pairs of pieces that can take the place of the selected one (cached: the search takes a moment). */
 let pairMemo: { pieces: Placed[]; id: number; own: boolean; out: [Placed, Placed][] } | null = null;
 function pairsFor(target: Placed): [Placed, Placed][] {

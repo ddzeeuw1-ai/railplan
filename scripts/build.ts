@@ -14,7 +14,8 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <div id="shared-bar" hidden role="status"><span id="shared-text"></span><button id="shared-keep" class="primary">Keep a copy</button><button id="shared-back">Back to my layout</button></div>
 <svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
 <canvas id="view3d"></canvas>
-<div class="viewbar"><button id="v2d">2D</button><button id="v3d">3D</button><button id="fit" title="Fit the layout to the window">Fit</button><label class="only-3d glass"><input type="checkbox" id="terrain-glass"> See-through terrain</label><span class="only-3d daytime" title="Time of day"><button id="daytime-run" aria-label="Run the clock" title="Run the clock: a day in six minutes">▶</button><input type="range" id="daytime" min="0" max="24" step="0.25" aria-label="Time of day"><output id="daytime-text">14:00</output><select id="weather" aria-label="Weather" title="Weather"><option value="clear">☀ Clear</option><option value="clouds">⛅ Some clouds</option><option value="overcast">☁ Overcast</option><option value="rain">🌧 Rain</option><option value="snow">❄ Snow</option><option value="fog">🌫 Fog</option></select></span><button id="cab-leave" class="only-cab">Leave cab</button></div>
+<div class="viewbar"><button id="v2d">2D</button><button id="v3d">3D</button><button id="fit" title="Fit the layout to the window">Fit</button><label class="only-3d glass"><input type="checkbox" id="terrain-glass"> See-through terrain</label><span class="only-3d daytime" title="Time of day"><button id="daytime-run" aria-label="Run the clock" title="Run the clock: a day in six minutes">▶</button><input type="range" id="daytime" min="0" max="24" step="0.25" aria-label="Time of day"><output id="daytime-text">14:00</output><select id="weather" aria-label="Weather" title="Weather"><option value="clear">☀ Clear</option><option value="clouds">⛅ Some clouds</option><option value="overcast">☁ Overcast</option><option value="rain">🌧 Rain</option><option value="snow">❄ Snow</option><option value="fog">🌫 Fog</option></select></span><button id="signal-box-toggle" class="track-drive" title="The layout as a signaller sees it: occupied track, routes, turnouts and signals">Signal box</button><button id="cab-leave" class="only-cab">Leave cab</button></div>
+<div id="signal-box" hidden><header><b>Signal box</b><span id="signal-box-status"></span><button id="signal-box-close" aria-label="Close">×</button></header><div id="signal-box-svg"></div><footer>Click a turnout to switch it, a signal to set it. Drag from one signal to the next to set the route between them.</footer></div>
 <div class="viewhint"><span class="only-3d orbit-hint">drag: rotate · right-drag: pan · scroll: zoom</span><span class="only-3d brush-hint">drag: brush · right-drag: rotate · middle-drag: pan · scroll: zoom</span></div>
 <input id="edit" type="text" inputmode="decimal">
 
@@ -122,6 +123,10 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <div class="row wrap"><button id="drive-start">Start all</button><button id="drive-pause">Pause all</button><button id="drive-reset">Place again</button></div>
       <label class="check" style="font-weight:400;margin:4px 0 0"><input type="checkbox" id="own-trains"> Own rolling stock only</label>
       <div class="warn" id="drive-info"></div>
+    </details>
+    <details class="sec" id="sec-control" open><summary>Turnouts and signals</summary>
+      <div class="row wrap"><button id="signals-auto-drive" title="Replaces the signals with a full set at logical places">Place signals</button><button id="signal-box-open">Signal box</button></div>
+      <div id="control-list"></div>
     </details>
     <details class="sec" id="sec-auto" open><summary>Automatic running</summary>
       <div class="row"><button id="drive-auto-all">All trains automatic</button></div>

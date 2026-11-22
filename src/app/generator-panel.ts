@@ -6,6 +6,7 @@ import { sceneryShape } from './landscape.ts';
 import { bbox } from '../table.ts';
 import { app, changed, sel, snapshot } from './context.ts';
 import { setPane } from './panels.ts';
+import { placeAllSignals } from './control.ts';
 import { drawLine } from './plan.ts';
 import { $, save, saveUi, state, ui } from './state.ts';
 
@@ -79,9 +80,12 @@ export function init() {
     let sid = Math.max(0, ...before.map((q) => q.id));
     state.scenery = [...before, ...(p.scenery ?? []).map((q) => ({ ...q, id: ++sid, fromProposal: true }))];
     app.selConn = null; app.last = null; sel.clear();
+    // and a full set of signals at logical places
+    app.net = null;
+    const signals = placeAllSignals(false);
     // back to the parts, so you can carry on building; the proposals stay one click away
     setPane('parts');
-    app.note = `"${p.name}" laid on the table${p.scenery?.length ? ', with its platforms and buildings' : ''}. The other proposals are still under Proposals.`;
+    app.note = `"${p.name}" laid on the table${p.scenery?.length ? ', with its platforms and buildings' : ''}${signals ? ` and ${signals} signals` : ''}. The other proposals are still under Proposals.`;
     changed();
   });
 }

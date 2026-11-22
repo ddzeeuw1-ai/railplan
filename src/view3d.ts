@@ -37,7 +37,7 @@ export interface TrainView {
   color: string;
   vehicles: { x: number; y: number; z: number; angle: number; pitch: number; len: number; loc: boolean; model?: string; turn?: number; span?: number }[];
 }
-export interface Signal3D { x: number; y: number; z: number; red: boolean }
+export interface Signal3D { x: number; y: number; z: number; red: boolean; /** direction the trains it guards run in (degrees) */ heading?: number; kind?: string; /** lamp colours top to bottom ('#rrggbb'; dark grey = off) */ lamps?: string[] }
 export interface Layout3D { table: Pt[]; holes: Hole[]; pieces: Placed[]; signals?: Signal3D[]; scenery?: SceneryItem[]; areas?: Area[]; terrain?: Terrain | null; surface?: Surface | null; glass?: boolean }
 
 /** Materials that glow at night (lit windows, lamps); their strength follows the time of day. */
@@ -650,22 +650,52 @@ function buildScenery(items: SceneryItem[], ground: (x: number, y: number) => nu
   return g;
 }
 
-/** Colour-light signals: a mast with a head and a lamp that shows red or green. */
+/** Colour-light signals by kind: main signals on a mast, a distant signal with its yellow disc, a dwarf for shunting. */
+const OFF_LAMP = '#3d4449';
 function buildSignals(signals: Signal3D[]): THREE.Group {
   const g = new THREE.Group();
   const dark = new THREE.MeshStandardMaterial({ color: 0x22272b, roughness: 0.7 });
+  const yellow = new THREE.MeshStandardMaterial({ color: 0xf2b300, roughness: 0.6 });
+  const lampsOf: THREE.Mesh[][] = [];
   for (const s of signals) {
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 58, 10), dark);
-    mast.position.set(s.x, s.z + 29, -s.y);
-    const box = new THREE.Mesh(new THREE.BoxGeometry(9, 20, 9), dark);
-    box.position.set(s.x, s.z + 66, -s.y);
-    const colour = s.red ? 0xe0342c : 0x2fb35a;
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 12), new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.9 }));
-    lamp.position.set(s.x, s.z + (s.red ? 70 : 62), -s.y);
-    mast.castShadow = box.castShadow = true;
-    g.add(mast, box, lamp);
+    const one = new THREE.Group(), lamps: THREE.Mesh[] = [];
+    one.position.set(s.x, s.z, -s.y);
+    // the face looks back at the trains coming towards it
+    one.rotation.y = (((s.heading ?? 0) + 180) * Math.PI) / 180;
+    const kind = s.kind ?? 'block', n = s.lamps?.length ?? 2;
+    const lamp = (x: number, y: number, z: number, r = 2.2) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), new THREE.MeshStandardMaterial({ color: OFF_LAMP }));
+      m.position.set(x, y, z); one.add(m); lamps.push(m);
+    };
+    if (kind === 'shunt') {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(8, 12, 14), dark); box.position.set(0, 6, 0); one.add(box);
+      lamp(4.2, 8, -3.5, 1.8); lamp(4.2, 8, 3.5, 1.8);
+    } else if (kind === 'distant') {
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 40, 8), dark); mast.position.set(0, 20, 0); one.add(mast);
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 1.6, 24), yellow); plate.rotation.z = Math.PI / 2; plate.position.set(1, 44, 0); one.add(plate);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(5, 9, 15), dark); head.position.set(2.5, 44, 0); one.add(head);
+      lamp(5.3, 46, -4.2); lamp(5.3, 42, 4.2);
+    } else {
+      const h = n * 7 + 6;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 58, 10), dark); mast.position.set(0, 29, 0); one.add(mast);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(6, h, 10), dark); head.position.set(1.5, 58 + h / 2, 0); one.add(head);
+      const shield = new THREE.Mesh(new THREE.BoxGeometry(0.8, h + 6, 16), dark); shield.position.set(-0.6, 58 + h / 2, 0); one.add(shield);
+      for (let i = 0; i < n; i++) lamp(4.6, 58 + h - 6 - i * 7, 0);
+    }
+    one.traverse((o) => { o.castShadow = true; });
+    g.add(one); lampsOf.push(lamps);
   }
+  g.userData.lamps = lampsOf;
   return g;
+}
+/** Lights the lamps of the signals built by buildSignals, each with its aspect's colours. */
+function lightSignals(g: THREE.Group, signals: Signal3D[]) {
+  const lampsOf = (g.userData.lamps ?? []) as THREE.Mesh[][];
+  signals.forEach((s, i) => (lampsOf[i] ?? []).forEach((m, j) => {
+    const c = s.lamps?.[j] ?? (s.red ? (j === 0 ? '#e0342c' : OFF_LAMP) : (j === 1 ? '#2fb35a' : OFF_LAMP));
+    const mat = m.material as THREE.MeshStandardMaterial, on = c !== OFF_LAMP;
+    mat.color.set(c); mat.emissive.set(on ? c : '#000000'); mat.emissiveIntensity = on ? 1.4 : 0;
+  }));
 }
 
 // ---- the sky: a dome with a gradient from the horizon to the zenith, the sun's glow, stars and the moon ----
@@ -1020,13 +1050,14 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
         deco = buildScenery(l.scenery ?? [], ground.at);
         scene.add(deco);
       }
-      const sk = JSON.stringify(l.signals ?? []);
+      const sk = JSON.stringify((l.signals ?? []).map((q) => [q.x, q.y, q.z, q.heading, q.kind, q.lamps?.length]));
       if (sk !== sigKey) {
         sigKey = sk;
         scene.remove(sigs); disposeAll(sigs);
         sigs = buildSignals(l.signals ?? []);
         scene.add(sigs);
       }
+      lightSignals(sigs, l.signals ?? []);
       const k = JSON.stringify([l.table, l.holes, l.pieces]);
       if (k === key) return draw();
       key = k;
