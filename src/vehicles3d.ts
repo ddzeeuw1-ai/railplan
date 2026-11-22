@@ -181,6 +181,109 @@ export function buildVehicle(len: number, look: Look): THREE.Group {
   };
   const lower = look.lower ?? DARK, roof = look.roof ?? '#6b6e70', body = look.body;
   const floor = 11;
+  if (look.style.startsWith('lego')) { buildLego(); return g; }
+
+  /**
+   * A LEGO train, as built from bricks: 6 studs (48 mm) wide on a train base, small black wheels
+   * in bogies, a body of bricks with a dark window band, and studs on the roof.
+   */
+  function buildLego() {
+    const LW = 48, base = 9, plate = 3.2, end = half - 3;
+    const glass = new THREE.MeshStandardMaterial({ color: 0x1b2a34, roughness: 0.15, metalness: 0.2 });
+    const ABS = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35 });
+    const legoWheels = (x: number, r = 5.6, n = 2, gap = 16) => {
+      const b = new THREE.Group(); b.position.set(x, 0, 0); g.add(b); P.bogies.push(b);
+      for (let i = 0; i < n; i++) {
+        const ax = (i - (n - 1) / 2) * gap;
+        for (const z of [-18.75, 18.75]) cyl(cylZ, r, 3, '#1b1b1b', ax, r, z, 1, b);
+        cyl(cylZ, 1, 40, '#9a9c97', ax, r, 0, 1, b);
+      }
+      box(n * gap + 8, 3.2, 30, '#1b1b1b', 0, r + 1, 0, b);
+    };
+    /** studs on top of a surface, one every 8 mm */
+    const studs = (x0: number, x1: number, y: number, w: number, c: string) => {
+      const nx = Math.max(1, Math.floor((x1 - x0) / 8)), nz = Math.max(1, Math.floor(w / 8));
+      const geo = new THREE.CylinderGeometry(2.4, 2.4, 1.7, 12);
+      const inst = new THREE.InstancedMesh(geo, ABS(c), nx * nz);
+      const m = new THREE.Matrix4();
+      let i = 0;
+      for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) { m.makeTranslation(x0 + 4 + a * 8, y + 0.85, -w / 2 + 4 + b * 8); inst.setMatrixAt(i++, m); }
+      inst.castShadow = true; g.add(inst);
+    };
+    const buffers = () => { for (const e of [1, -1]) box(4, 6.4, 16, '#1b1b1b', e * (end + 1), base); };
+    // the train base: a long dark plate over the bogies
+    box(len - 6, plate, LW, lower, 0, base);
+    buffers();
+    const top = base + plate;
+    switch (look.style) {
+      case 'lego-steam': {
+        // boiler on a red frame, three big driving wheels a side, cab at the back
+        for (const d of [-0.05, 0.12, 0.29]) for (const z of [-18.75, 18.75]) cyl(cylZ, 10, 3, lower, d * len, 10, z);
+        legoWheels(half - 34, 5.6, 2, 14);
+        const bx = 0.12 * len, bl = len * 0.6;
+        cyl(cylX, 17, bl, ABS(body), bx, top + 20, 0);
+        cyl(cylX, 17.5, 10, '#1b1b1b', bx + bl / 2 - 5, top + 20, 0); // smokebox
+        cyl(cylY, 5, 16, '#1b1b1b', bx + bl / 2 - 12, top + 40, 0); // chimney
+        cyl(cylY, 6, 9, ABS(body), bx - 10, top + 38, 0); // dome
+        const cx = -half + 40;
+        box(56, 52, LW, ABS(body), cx, top);
+        box(30, 16, LW + 0.4, glass, cx + 6, top + 24);
+        box(64, plate, LW + 6, ABS(roof), cx, top + 52);
+        cabLamps(1, half - 2, top + 8, top + 30, 12);
+        for (const z of [-11, 11]) lamp(-1, half - 2, top + 8, z, 'red', 1.2);
+        studs(cx - 28, cx + 28, top + 52 + plate, LW, roof);
+        break;
+      }
+      case 'lego-tender': {
+        legoWheels(-half + 28, 5.6, 2, 14); legoWheels(half - 28, 5.6, 2, 14);
+        box(len - 10, 30, LW, ABS(body), 0, top);
+        box(len - 24, 6, LW - 10, '#1b1b1b', -4, top + 30);
+        studs(-half + 8, half - 8, top + 30, LW, body);
+        break;
+      }
+      case 'lego-flat': {
+        legoWheels(-half + 30); legoWheels(half - 30);
+        box(len * 0.75, 42, LW - 4, ABS(body), 0, top);
+        studs(-half + 4, -len * 0.375, top, LW, lower); studs(len * 0.375, half - 4, top, LW, lower);
+        studs(-len * 0.375, len * 0.375, top + 42, LW - 4, body);
+        coachLamps(half - 2, top + 4);
+        break;
+      }
+      case 'lego-tank': {
+        legoWheels(-half + 30); legoWheels(half - 30);
+        cyl(cylX, 21, len * 0.78, ABS(body), 0, top + 22, 0);
+        for (const e of [-1, 1]) box(4, 26, LW - 6, '#1b1b1b', e * len * 0.4, top);
+        cyl(cylY, 5, 8, ABS(roof), 0, top + 44, 0);
+        coachLamps(half - 2, top + 4);
+        break;
+      }
+      default: {
+        // locomotive or coach: walls of bricks, a dark window band, a roof with studs
+        const loco = look.style === 'lego-loco', H = 64, roofY = top + H;
+        legoWheels(-half + (loco ? 36 : 30)); legoWheels(half - (loco ? 36 : 30));
+        box(len - 8, 9.6, LW, ABS(lower), 0, top);
+        box(len - 8, H - 9.6, LW, ABS(body), 0, top + 9.6);
+        // window band with pillars of the body colour every 32 mm (4 studs)
+        const wb = top + 30, wh = 20, from = loco ? -half + 36 : -half + 16, to = loco ? half - 36 : half - 16;
+        box(to - from, wh, LW + 0.6, glass, (from + to) / 2, wb);
+        for (let x = from; x <= to + 0.1; x += 32) box(4, wh, LW + 1.2, ABS(body), x, wb);
+        if (loco) {
+          // driving cabs at both ends: a sloped nose and a big windscreen
+          for (const e of [1, -1] as End[]) {
+            const nx = e * (half - 14);
+            box(22, 24, LW + 0.6, glass, nx, wb - 4);
+            box(10, 18, LW, ABS(lower), e * (half - 6), top);
+            cabLamps(e, half - 3, top + 12, top + 46, 13);
+          }
+        } else coachLamps(half - 4, top + 10);
+        box(len - 4, plate, LW + 4, ABS(roof), 0, roofY);
+        studs(-half + 6, half - 6, roofY + plate, LW, roof);
+        if (!loco) for (const e of [1, -1]) box(3, H - 6, LW - 12, '#1b1b1b', e * (half - 3.5), top + 3); // gangways
+        break;
+      }
+    }
+    P.front.set(half - 2, top + 12, 0);
+  }
 
   switch (look.style) {
     case 'ns1600': {

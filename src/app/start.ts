@@ -1,5 +1,6 @@
 // The start page: a new project or carrying on with the current one.
 import { bbox, presets } from '../table.ts';
+import { legoTrains, ownedTrains } from '../trains.ts';
 import { app, changed, history, runningIds, sel } from './context.ts';
 import { designData, esc, loadDesign, readDesigns, renderDesigns, setName } from './designs.ts';
 import { loadOval } from './editing.ts';
@@ -19,6 +20,11 @@ export function showStart(fresh: boolean) {
   setTimeout(() => (fresh ? $<HTMLInputElement>('#np-name') : $<HTMLButtonElement>('#start-continue')).focus());
 }
 const hideStart = () => { startBox.hidden = true; };
+document.addEventListener('change', (e) => {
+  const t = e.target as HTMLInputElement;
+  if (t.name === 'np-sys') $<HTMLSelectElement>('#np-scale').value = t.value === 'lego' ? 'L' : 'H0';
+  if (t.id === 'np-scale') { const r = document.querySelector<HTMLInputElement>(`input[name="np-sys"][value="${t.value === 'L' ? 'lego' : 'marklin-c'}"]`); if (r) r.checked = true; }
+});
 function createProject() {
   const val = (name: string) => (document.querySelector(`input[name="${name}"]:checked`) as HTMLInputElement).value;
   const shape = $<HTMLSelectElement>('#np-shape').value as 'rect' | 'l' | 'u';
@@ -26,9 +32,15 @@ function createProject() {
   history.length = 0; // undo stays within this project
   Object.assign(state, {
     table: presets[shape](w, h), holes: [], pieces: [], signals: [], scenery: [], areas: [], terrain: null, surface: null, nextId: 1,
-    system: { scale: $<HTMLSelectElement>('#np-scale').value, track: val('np-sys'), control: val('np-ctl') as 'digital' | 'analog' },
+    system: { scale: val('np-sys') === 'lego' ? 'L' : $<HTMLSelectElement>('#np-scale').value, track: val('np-sys'), control: val('np-ctl') as 'digital' | 'analog' },
   });
   sel.clear(); app.selConn = null; app.last = null; runningIds.clear(); app.net = null;
+  // LEGO: LEGO trains to start with, and no limit to owned stock (none of it is LEGO)
+  if (state.system.track === 'lego') { state.trains = legoTrains(); state.own.trains = false; state.own.build = false; state.own.generate = false; ui.genStock = 'all'; }
+  // the controls follow
+  for (const k of Object.keys(state.own) as (keyof typeof state.own)[]) { const box = document.getElementById(`own-${k}`) as HTMLInputElement | null; if (box) box.checked = !!state.own[k]; }
+  const gs = document.getElementById('gen-stock') as HTMLSelectElement | null; if (gs && ui.genStock) gs.value = ui.genStock;
+  else if (state.trains.some((t) => t.loco.startsWith('lego-'))) state.trains = ownedTrains();
   setName($<HTMLInputElement>('#np-name').value.trim());
   $<HTMLInputElement>('#table-w').value = String(w); $<HTMLInputElement>('#table-d').value = String(h);
   renderTableForm(); fit();

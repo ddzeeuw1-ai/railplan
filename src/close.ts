@@ -1,5 +1,5 @@
 // Closing aid: finds a short run of track pieces that joins two open ends.
-import { C_TRACK } from './c-track.ts';
+import { activeSystem, C_TRACK } from './c-track.ts';
 import { analyse, attach, exitOf, mates, worldConnectors, TOLERANCE, type Placed, type WorldConn } from './layout.ts';
 import type { Hole, Pt } from './table.ts';
 
@@ -20,7 +20,7 @@ export function movesFor(articles: string[]): Move[] {
   }
   return out;
 }
-export const CLOSING_ARTICLES = Object.values(C_TRACK)
+export const closingArticles = () => Object.values(activeSystem().pieces)
   .filter((p) => p.category === 'straight' || (p.category === 'curve' && p.article !== '24912'))
   .map((p) => p.article);
 
@@ -91,7 +91,7 @@ export function suggestClosures(
   pieces: Placed[], sel: { piece: number; conn: string }, table: Pt[], holes: Hole[],
   stock: Record<string, number> | null, id0: number,
 ): Suggestion[] {
-  const moves = movesFor(CLOSING_ARTICLES);
+  const moves = movesFor(closingArticles());
   const out: Suggestion[] = [];
   let current = pieces, end: { piece: number; conn: string } | null = sel;
   for (let removed = 0; removed <= 2 && end; removed++) {

@@ -20,6 +20,8 @@ export interface MotifDef {
   steps: Step[];
   /** The motif runs on along a through track: entry at one end, exit at the other. */
   inline?: boolean;
+  /** Track system of its pieces (default Märklin C). */
+  system?: string;
 }
 export interface Motif {
   id: string; name: string; category: MotifCategory | 'mine'; note: string;
@@ -33,7 +35,7 @@ export interface Motif {
   closed?: boolean;
 }
 
-const L = '24611', R = '24612', CC = '24224', S = '24188', BUF = '24977';
+const L = '24611', R = '24612', CC = '24224', S = '24188', BUF = '24977', LS = '53401';
 /** A siding off a left (L) or right (R) turnout: counter-curve, straights, buffer stop. */
 const siding = (left: boolean, n: number, extra: Partial<Extract<Step, { a: string }>> = {}): Step[] =>
   [{ a: CC, via: left ? 'b' : 'a' }, ...Array.from({ length: n }, (_, i) => (i === Math.floor(n / 2) ? { a: S, ...extra } : S)), BUF];
@@ -83,6 +85,19 @@ export const BUILT_IN: MotifDef[] = [
   { id: 'crossing-flat', name: 'Shallow crossing', category: 'junctions',
     note: 'Two lines crossing at 24.3° (crossing 24640), as where a branch crosses the main line.',
     steps: [{ a: '24640', exit: 'b' }, S, { from: [0, 'c'] }, S, { from: [0, 'd'] }, S] },
+  // LEGO track: a switch, a curve back and a straight give a parallel track 16 studs over, 48 studs on
+  { id: 'lego-passing-loop', name: 'Passing loop', category: 'loops', inline: true, system: 'lego',
+    note: 'Two tracks 16 studs apart, so trains can pass or wait for each other.',
+    steps: [{ a: '53407', exit: 'b' }, LS, LS, LS, { a: '53404', via: 'b', exit: 'a' }, { from: [0, 'c'] }, { a: '53400', via: 'b' }, LS, { a: '53400', via: 'b' }] },
+  { id: 'lego-station', name: 'Station, 2 tracks', category: 'stations', inline: true, system: 'lego',
+    note: 'A passing loop with a platform beside each track.',
+    steps: [{ a: '53407', exit: 'b' }, LS, { a: LS, platform: 'right' }, { a: LS, platform: 'right' }, LS, LS, { a: '53404', via: 'b', exit: 'a' }, { from: [0, 'c'] }, { a: '53400', via: 'b' }, { a: LS, platform: 'left' }, { a: LS, platform: 'left' }, LS, { a: '53400', via: 'b' }] },
+  { id: 'lego-siding-left', name: 'Siding, left', category: 'sidings', inline: true, system: 'lego',
+    note: 'A stub track with a buffer of bricks, to park a train or a few wagons.',
+    steps: [{ a: '53407', exit: 'b' }, { from: [0, 'c'] }, { a: '53400', via: 'b' }, LS, LS, 'lego-buffer'] },
+  { id: 'lego-siding-right', name: 'Siding, right', category: 'sidings', inline: true, system: 'lego',
+    note: 'A stub track with a buffer of bricks, to park a train or a few wagons.',
+    steps: [{ a: '53404', exit: 'b' }, { from: [0, 'c'] }, { a: '53400', via: 'a' }, LS, LS, 'lego-buffer'] },
   { id: 'double-to-single', name: 'Double to single track', category: 'junctions', inline: true,
     note: 'Where a double track joins into a single one.',
     steps: [{ a: R, via: 'b', exit: 'a' }, { from: [0, 'c'] }, { a: CC, via: 'a' }] },

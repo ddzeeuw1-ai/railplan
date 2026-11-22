@@ -1,7 +1,7 @@
 // The parts palette in the Track tab (including replacements for the selected piece) and the object list in the Table tab.
 import { KIND_NAMES, type SignalKind } from '../signalling.ts';
 import { signalIcon } from './signals.ts';
-import { C_TRACK } from '../c-track.ts';
+import { activeSystem, C_TRACK, inSystem } from '../c-track.ts';
 import { analyse, matedConnectors, pairReplacements, type Placed, replacements, worldConnectors, zOf } from '../layout.ts';
 import { bounds, renderPiece } from '../render.ts';
 import { type AreaKind, AREAS, SCENERY } from '../scenery.ts';
@@ -18,7 +18,7 @@ export function renderPalette() {
   // which pieces fit in the place of the selected piece?
   const hemmed = target ? matedConnectors(target, state.pieces).length >= 2 : false;
   const left = remaining();
-  const fits = new Set(target && hemmed ? Object.keys(C_TRACK).filter((a) => replacements(target, state.pieces, a).length > 0 && (!left || left[a] > 0 || a === target.article)) : []);
+  const fits = new Set(target && hemmed ? Object.keys(activeSystem().pieces).filter((a) => replacements(target, state.pieces, a).length > 0 && (!left || left[a] > 0 || a === target.article)) : []);
   const row = (article: string) => {
     const p = C_TRACK[article], fav = state.favorites.includes(article);
     if (!thumbs.has(article)) {
@@ -38,9 +38,9 @@ export function renderPalette() {
     const pairs = pairsFor(target);
     if (pairs.length) top += `<h2>Two pieces instead</h2>` + pairs.map((pr, i) => pairRow(pr, i)).join('');
   } else if (sel.size > 1) top = `<div class="choice"><b>${sel.size} pieces</b> selected. Drag to move, or use the tool wheel.</div>`;
-  const favs = state.favorites.filter((a) => C_TRACK[a]);
+  const favs = state.favorites.filter((a) => C_TRACK[a] && inSystem(a));
   $('#palette').innerHTML = top + (favs.length ? `<h2>Favourites</h2>${favs.map(row).join('')}` : '') +
-    groups.map(([cat, title]) => `<h2>${title}</h2>` + Object.values(C_TRACK).filter((p) => p.category === cat).map((p) => row(p.article)).join('')).join('') +
+    groups.map(([cat, title]) => { const list = Object.values(activeSystem().pieces).filter((p) => p.category === cat); return list.length ? `<h2>${title}</h2>` + list.map((p) => row(p.article)).join('') : ''; }).join('') +
     `<h2>Signals</h2><div class="row"><button id="signals-auto" title="Replaces the signals with a full set at logical places">Place signals automatically</button></div>` +
     SIGNAL_KINDS.map((k) => `<div class="piece" data-obj="signal:${k}" title="Drag onto a joint in the track"><svg viewBox="-14 -22 28 44" width="22" height="36">${signalIcon(k)}</svg><span><b>${KIND_NAMES[k]}</b>${SIGNAL_HINTS[k]}</span></div>`).join('');
   if (target) $('#right-body').scrollTop = 0;
@@ -61,7 +61,7 @@ function pairsFor(target: Placed): [Placed, Placed][] {
   const left = remaining();
   // with "own pieces only", both pieces must be in stock (the replaced piece comes back into stock)
   const have = (a: string, n = 1) => !left || (left[a] ?? 0) + (a === target.article ? 1 : 0) >= n;
-  const arts = Object.keys(C_TRACK).filter((a) => have(a));
+  const arts = Object.keys(activeSystem().pieces).filter((a) => have(a));
   const all = pairReplacements(target, state.pieces, arts, state.nextId).filter(([p, q]) => have(p.article, p.article === q.article ? 2 : 1));
   // turnouts and crossings first: those are the interesting swaps
   const rank = (pr: [Placed, Placed]) => (pr.some((p) => ['turnout', 'crossing'].includes(C_TRACK[p.article].category)) ? 0 : 1);

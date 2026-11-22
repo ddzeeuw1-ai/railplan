@@ -1,6 +1,6 @@
 # Model railway (Märklin H0, C track)
 
-A layout designer for Märklin C track: draw the table, lay track at true size, build from a
+A layout designer for Märklin C track and LEGO train track: draw the table, lay track at true size, build from a
 library of motifs (stations, passing loops, yards, junctions), generate whole layouts that fit
 the table and the track you own, shape the landscape in 3D, and drive trains in 2D and 3D, by
 hand or automatically from block to block, from above or from the cab, by day or by night, in
@@ -37,6 +37,38 @@ on the running line. Choose which track may be used (only your own, your own plu
 or no limit) and what matters to you (stations, passing, sidings and yards, double track, a long
 run); proposals are sorted by that and say what they offer and how many trains they suit.
 
+## Signals and the signal box
+
+Five kinds of signal, as on the real railway (German H/V and Dutch NS'54 work alike): **block**
+signals on the open line, **entry** signals before the points into a station, **exit** signals at
+the end of station tracks, **shunting** (dwarf) signals at the end of sidings, and **distant**
+signals that show ahead of time what the next main signal will show (they never stop a train).
+Main signals show stop, clear, or *proceed slowly* when the route beyond takes a turnout's
+diverging track. *Place signals automatically* (Track tab, Drive tab, and with every generated
+layout) puts a full set at logical places.
+
+Drive tab: click a signal to set it, click a turnout's lever to switch it, or drag from one signal
+to the next to set the whole route between them (entrance–exit, as on a signaller's NX panel); the
+signal goes back to stop once a train has passed. *Signal box* opens a window with the layout as
+a signaller's display: occupied track, routes set and reserved, turnouts, aspects and train
+numbers; it works the same way.
+
+## Figure eights and viaducts
+
+The generator also makes figure eights: on the level through a crossing, or with one track over
+the other on a viaduct, the line climbing all the way round one half and coming down round the
+other (3% where the table allows, up to 4.5% for short trains). Both are motifs as well, with two
+crossing motifs.
+
+## LEGO train track
+
+Choose *LEGO train track* for a new project. The pieces (straight, R40 curve, left and right
+switch, the 9V 90° crossing, a buffer of bricks) are data in `systems/lego.json`; the parts list,
+motifs, generator, drawing (plan and 3D) and rolling stock follow the project's system. The LEGO
+trains are brick-built versions of well-known sets (Passenger Train 60197, Express Passenger Train
+60337, Horizon Express 10233, Crocodile 10277, Emerald Night 10194, and generic cargo wagons);
+their lengths are estimates. Platforms and buildings are still H0-sized.
+
 ## Automatic running
 
 Drive tab: set a train to *Automatic*. The track is divided into blocks: turnouts and crossings
@@ -52,7 +84,7 @@ Turnout and signal changes go to the Central Station as for manual driving.
 
 | Path | What it holds |
 |---|---|
-| `systems/*.json` | Track systems as data (pieces, radii, geometry checks); see `systems/README.md` |
+| `systems/*.json` | Track systems as data (Märklin C, LEGO): pieces, radii, geometry checks; see `systems/README.md` |
 | `src/track-system.ts` | Loads and validates a track system |
 | `src/c-track.ts` | Märklin C track, loaded from `systems/marklin-c.json`, and the track we own |
 | `src/geometry.ts` | Geometry core: connectors, routes, placing pieces |
@@ -66,6 +98,9 @@ Turnout and signal changes go to the Central Station as for manual driving.
 | `src/generator.ts` | Layout proposals that follow the table shape, dressed with motifs |
 | `src/sim.ts` | Track network, turnouts, trains running (with bogie angles) |
 | `src/blocks.ts` | Blocks: the track divided into sections, stops, route search |
+| `src/signalling.ts` | Signal kinds and aspects, and placing signals at logical places |
+| `src/figure8.ts` | Figure eights, on the level and over a viaduct |
+| `src/lego-gen.ts` | Layout proposals for LEGO track |
 | `src/auto.ts` | The dispatcher: reservations, turnout locking, braking, stops |
 | `src/trains.ts` | Locomotives and wagons, with their looks |
 | `src/digital.ts` | Digital control: commands, Central Station encoding (not yet tried on hardware) |
@@ -86,7 +121,7 @@ layout and saves it in the browser; `context.ts` holds what changes while you wo
 undo, simulation). Each other module covers one part of the interface — `plan.ts` (the 2D
 plan), `input.ts` (mouse and keyboard), `editing.ts`, `palette.ts`, `ghost.ts`, `panels.ts`,
 `table-panel.ts`, `height-panel.ts`, `stock-panel.ts`, `landscape.ts`, `signals.ts`,
-`generator-panel.ts`, `motifs-panel.ts`, `drive.ts`, `digital-panel.ts`, `view3d-panel.ts`, `designs.ts`,
+`generator-panel.ts`, `motifs-panel.ts`, `drive.ts`, `control.ts` (turnouts, signals, routes), `signal-box.ts`, `digital-panel.ts`, `view3d-panel.ts`, `designs.ts`,
 `start.ts`, `share-panel.ts`, `decals-panel.ts` — and does its wiring in an `init()` function.
 
 Still to check against the real thing: the roadbed width (estimated at 40 mm) and the derived

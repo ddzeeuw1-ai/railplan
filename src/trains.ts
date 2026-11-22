@@ -5,13 +5,13 @@ import type { Livery } from './livery.ts';
 import type { Vehicle } from './sim.ts';
 
 /** How a vehicle is drawn: its build (steam, diesel, coach…) and its colours. */
-export type Style = 'ns1600' | 'diesel-twin' | 'steam' | 'steam-tender' | 'diesel-centre' | 'diesel-cab' | 'shunter' | 'electric' | 'coach' | 'double' | 'double-cab' | 'freight-box' | 'freight-tank';
+export type Style = 'lego-loco' | 'lego-steam' | 'lego-tender' | 'lego-coach' | 'lego-flat' | 'lego-tank' | 'ns1600' | 'diesel-twin' | 'steam' | 'steam-tender' | 'diesel-centre' | 'diesel-cab' | 'shunter' | 'electric' | 'coach' | 'double' | 'double-cab' | 'freight-box' | 'freight-tank';
 export interface Look {
   style: Style; body: string; roof?: string; lower?: string;
   /** A livery painted in code (livery.ts), with its number or class where it has one. */
   livery?: Livery; number?: string; cls?: '1' | '2' | '12';
 }
-export interface LocoModel { id: string; name: string; kind: 'steam' | 'diesel' | 'electric'; len: number; article?: string; note?: string; look?: Look }
+export interface LocoModel { id: string; name: string; kind: 'steam' | 'diesel' | 'electric'; len: number; article?: string; note?: string; look?: Look; /** the track system it runs on (default Märklin H0) */ system?: string }
 export const LOCOS: LocoModel[] = [
   // Our own rolling stock (as given on 16 November 2026). Lengths are estimates unless stated.
   { id: 'm3526', name: 'NS 1600 yellow', kind: 'electric', len: 200, article: 'Märklin 3526', look: { style: 'ns1600', body: '#f2b300', roof: '#3a4045', lower: '#3a4045', livery: 'ns1600', number: '1657' } },
@@ -34,8 +34,14 @@ export const LOCOS: LocoModel[] = [
   { id: 'vectron', name: 'BR 193 (Vectron)', kind: 'electric', len: 218, look: { style: 'electric', body: '#8a949b', roof: '#5b6066', lower: '#2b2b2b' } },
   { id: 'br101', name: 'BR 101', kind: 'electric', len: 220 },
   { id: 'br103', name: 'BR 103', kind: 'electric', len: 224, look: { style: 'electric', body: '#a8232a', roof: '#7d8388', lower: '#d9c9a3' } },
+  // LEGO trains (L gauge), built from bricks: 6 studs wide; lengths in studs × 8 mm, colours as the sets' main colours
+  { id: 'lego-60197', name: 'Passenger Train locomotive', kind: 'electric', len: 256, article: 'LEGO 60197', system: 'lego', note: 'length estimated', look: { style: 'lego-loco', body: '#f2cd37', roof: '#6c6e68', lower: '#1b2a34' } },
+  { id: 'lego-60337', name: 'Express Passenger Train locomotive', kind: 'electric', len: 256, article: 'LEGO 60337', system: 'lego', note: 'length estimated', look: { style: 'lego-loco', body: '#4b9f4a', roof: '#f4f4f4', lower: '#1b2a34' } },
+  { id: 'lego-10233', name: 'Horizon Express power car', kind: 'electric', len: 320, article: 'LEGO 10233', system: 'lego', note: 'after the TGV; length estimated', look: { style: 'lego-loco', body: '#e76318', roof: '#a0a5a9', lower: '#f4f4f4' } },
+  { id: 'lego-10277', name: 'Crocodile Locomotive', kind: 'electric', len: 352, article: 'LEGO 10277', system: 'lego', note: 'length estimated', look: { style: 'lego-loco', body: '#7c503a', roof: '#6c6e68', lower: '#1b2a34' } },
+  { id: 'lego-10194', name: 'Emerald Night locomotive', kind: 'steam', len: 256, article: 'LEGO 10194', system: 'lego', note: 'length estimated; runs with its tender', look: { style: 'lego-steam', body: '#184632', roof: '#1b2a34', lower: '#720e0f' } },
 ];
-export interface WagonModel { id: string; name: string; len: number; article?: string; note?: string; look?: Look }
+export interface WagonModel { id: string; name: string; len: number; article?: string; note?: string; look?: Look; system?: string }
 export const WAGONS: WagonModel[] = [
   { id: 'm43584', name: 'DB double-deck coach 1st/2nd class', len: 268, article: 'Märklin 43584', look: { style: 'double', body: '#c3161c', roof: '#8a8f94', lower: '#d6d7d3', livery: 'db-double', cls: '12' } },
   { id: 'm43585', name: 'DB double-deck coach 2nd class', len: 268, article: 'Märklin 43585', look: { style: 'double', body: '#c3161c', roof: '#8a8f94', lower: '#d6d7d3', livery: 'db-double', cls: '2' } },
@@ -47,6 +53,21 @@ export const WAGONS: WagonModel[] = [
   { id: 'p240', name: 'Coach 240 mm', len: 240 },
   { id: 'p264', name: 'Coach 264 mm', len: 264 },
   { id: 'p282', name: 'Coach 282 mm', len: 282 },
+  { id: 'lego-60197-c', name: 'Passenger Train coach', len: 192, article: 'LEGO 60197', system: 'lego', note: '24 studs', look: { style: 'lego-coach', body: '#f2cd37', roof: '#6c6e68', lower: '#1b2a34' } },
+  { id: 'lego-60337-c', name: 'Express Passenger Train coach', len: 256, article: 'LEGO 60337', system: 'lego', note: '32 studs', look: { style: 'lego-coach', body: '#4b9f4a', roof: '#f4f4f4', lower: '#1b2a34' } },
+  { id: 'lego-10233-c', name: 'Horizon Express coach', len: 288, article: 'LEGO 10233', system: 'lego', note: 'length estimated', look: { style: 'lego-coach', body: '#e76318', roof: '#a0a5a9', lower: '#f4f4f4' } },
+  { id: 'lego-10194-t', name: 'Emerald Night tender', len: 144, article: 'LEGO 10194', system: 'lego', note: 'length estimated', look: { style: 'lego-tender', body: '#184632', roof: '#1b2a34', lower: '#720e0f' } },
+  { id: 'lego-10194-c', name: 'Emerald Night coach', len: 288, article: 'LEGO 10194', system: 'lego', note: 'length estimated', look: { style: 'lego-coach', body: '#184632', roof: '#1b2a34', lower: '#720e0f' } },
+  { id: 'lego-flat', name: 'Container wagon', len: 224, system: 'lego', note: 'a typical LEGO cargo wagon, 28 studs', look: { style: 'lego-flat', body: '#0055bf', roof: '#6c6e68', lower: '#1b2a34' } },
+  { id: 'lego-tank', name: 'Tank wagon', len: 192, system: 'lego', note: 'a typical LEGO tank wagon, 24 studs', look: { style: 'lego-tank', body: '#f4f4f4', roof: '#6c6e68', lower: '#1b2a34' } },
+];
+/** Rolling stock that runs on a track system. */
+export const locosFor = (system: string) => LOCOS.filter((l) => (l.system ?? 'marklin-c') === system);
+export const wagonsFor = (system: string) => WAGONS.filter((w) => (w.system ?? 'marklin-c') === system);
+/** Two LEGO trains to start a LEGO layout with. */
+export const legoTrains = (): TrainSpec[] => [
+  { id: 1, loco: 'lego-60197', customLen: 256, cars: ['lego-60197-c', 'lego-60197-c'], speed: 300 },
+  { id: 2, loco: 'lego-10194', customLen: 256, cars: ['lego-10194-t', 'lego-10194-c'], speed: 260 },
 ];
 
 /** What we own, per id from LOCOS and WAGONS. */

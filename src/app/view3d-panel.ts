@@ -48,7 +48,7 @@ export function trainViews(): TrainView[] {
 }
 export function update3d() {
   if (!app.v3) return;
-  app.v3.setLayout({ table: state.table, holes: state.holes, pieces: state.pieces, scenery: [...state.scenery, ...grownItems()], areas: state.areas, terrain: state.terrain, surface: state.surface, glass: app.glass, signals: state.signals.flatMap((sg) => { const q = signalPose(sg); return q ? [{ x: q.x, y: q.y, z: q.z, red: sg.red, heading: q.heading, kind: sg.kind ?? 'block', lamps: lamps(sg.kind, aspectOf(sg)) }] : []; }) });
+  app.v3.setLayout({ table: state.table, holes: state.holes, pieces: state.pieces, scenery: [...state.scenery, ...grownItems()], areas: state.areas, terrain: state.terrain, surface: state.surface, glass: app.glass, signals: state.signals.flatMap((sg) => { const q = signalPose(sg); return q ? [{ x: q.x, y: q.y, z: q.z, red: sg.red, heading: q.heading, kind: sg.kind ?? 'block', lamps: lamps(sg.kind, aspectOf(sg)), scale: state.system.track === 'lego' ? 2.1 : 1 }] : []; }) });
   app.v3.setTrains(trainViews());
 }
 export function show3d(on: boolean) {

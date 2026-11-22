@@ -4,7 +4,7 @@ import { type Blocks, buildBlocks, plainRuns, underTrain } from '../blocks.ts';
 import { worldConnectors } from '../layout.ts';
 import { kindOf } from '../scenery.ts';
 import { blockedBy, bodyPoints, buildNetwork, placeTrain, poseAt, recompose, reverse, stepTrain, vehiclePoses } from '../sim.ts';
-import { composition, gearUse, locoName, LOCOS, lookOf, newTrain, type TrainSpec, WAGONS } from '../trains.ts';
+import { composition, gearUse, locoName, LOCOS as ALL_LOCOS, locosFor, lookOf, newTrain, type TrainSpec, WAGONS as ALL_WAGONS, wagonsFor } from '../trains.ts';
 import { app, runningIds, sims, switches, station } from './context.ts';
 import { renderDigital, signalAddress, tellSpeed, turnoutAddress } from './digital-panel.ts';
 import { render } from './plan.ts';
@@ -126,8 +126,9 @@ export function drawTrain() {
     out += vehiclePoses(sim.train).map((v) => {
       // seen from above: the body in the model's colour, the roof down the middle, the train's colour as outline
       const h = v.len / 2, look = lookOf(v.model, v.loc), roof = look.roof ?? look.body;
-      const steam = look.style.startsWith('steam');
-      return `<g transform="translate(${v.x.toFixed(2)} ${(-v.y).toFixed(2)}) rotate(${(-v.angle).toFixed(2)})" pointer-events="none"><rect x="${-h}" y="-16.5" width="${v.len}" height="33" rx="6" fill="${look.body}" stroke="${colour}" stroke-width="3"/>` +
+      const steam = look.style.startsWith('steam') || look.style === 'lego-steam';
+      const W = look.style.startsWith('lego') ? 48 : 33;
+      return `<g transform="translate(${v.x.toFixed(2)} ${(-v.y).toFixed(2)}) rotate(${(-v.angle).toFixed(2)})" pointer-events="none"><rect x="${-h}" y="${-W / 2}" width="${v.len}" height="${W}" rx="6" fill="${look.body}" stroke="${colour}" stroke-width="3"/>` +
         (steam ? `<rect x="${-h + 30}" y="-10" width="${v.len - 42}" height="20" rx="10" fill="#3a3c40"/><circle cx="${h - 16}" r="4" fill="#111"/>` : `<rect x="${-h + 5}" y="-11" width="${v.len - 10}" height="22" rx="5" fill="${roof}" opacity=".85"/>`) +
         (v.loc && !steam ? `<rect x="${h - 9}" y="-11" width="5" height="22" rx="2" fill="#1d2730"/>` : '') + `</g>`;
     }).join('');
@@ -214,6 +215,8 @@ export function renderTrains() {
   renderStops();
   const trackLen = app.ana.length, own = state.own.trains, have = gear(), use = gearUse(state.trains);
   const tag = (m: { article?: string; note?: string }) => (m.article ? ` · ${m.article}` : '');
+  // only rolling stock for the project's track system (Märklin H0 or LEGO)
+  const LOCOS = locosFor(state.system.track), WAGONS = wagonsFor(state.system.track).length ? wagonsFor(state.system.track) : ALL_WAGONS;
   $('#trains').innerHTML = `<h2>Trains</h2>` + state.trains.map((spec, i) => {
     const len = sims.get(spec.id)?.train.length ?? 0, on = runningIds.has(spec.id);
     const opt = (l: (typeof LOCOS)[number]) => `<option value="${l.id}"${l.id === spec.loco ? ' selected' : ''}>${l.name} (${l.len} mm)${tag(l)}</option>`;
@@ -224,15 +227,15 @@ export function renderTrains() {
       (own ? (LOCOS.some((l) => l.id === spec.loco) && !(have[spec.loco] > 0) ? `<optgroup label="Not owned">${opt(LOCOS.find((l) => l.id === spec.loco)!)}</optgroup>` : '')
         : (['steam', 'diesel', 'electric'] as const).map((kind) => `<optgroup label="${{ steam: 'Steam', diesel: 'Diesel', electric: 'Electric' }[kind]}">${LOCOS.filter((l) => l.kind === kind && !(have[l.id] > 0)).map(opt).join('')}</optgroup>`).join(''));
     const cars = spec.cars.map((id, k) => {
-      const w = WAGONS.find((x) => x.id === id) ?? WAGONS[0];
+      const w = ALL_WAGONS.find((x) => x.id === id) ?? WAGONS[0];
       return `<div class="wagon"><span>${k + 1}. ${w.name}${tag(w)} <i>${w.len} mm</i></span><button data-act="car-del" data-i="${k}" title="Remove wagon">×</button></div>`;
     }).join('') || '<div class="hint" style="margin:0 0 4px">Locomotive only, no wagons.</div>';
     const left = (id: string) => (have[id] ?? 0) - (use.get(id) ?? 0);
     const addable = WAGONS.filter((w) => (own ? left(w.id) > 0 : true));
     const addOpts = addable.map((w) => `<option value="${w.id}">${w.name} (${w.len} mm)${tag(w)}${have[w.id] > 0 ? ` · ${Math.max(0, left(w.id))} left` : ''}</option>`).join('');
     const over = [...new Set([spec.loco, ...spec.cars])].filter((id) => id !== 'custom' && (use.get(id) ?? 0) > (have[id] ?? 0))
-      .map((id) => LOCOS.find((l) => l.id === id)?.name ?? WAGONS.find((w) => w.id === id)?.name ?? id);
-    const notes = [LOCOS.find((l) => l.id === spec.loco), ...spec.cars.map((id) => WAGONS.find((w) => w.id === id))].filter((m) => m?.note).map((m) => `${m!.article}: ${m!.note}`);
+      .map((id) => ALL_LOCOS.find((l) => l.id === id)?.name ?? ALL_WAGONS.find((w) => w.id === id)?.name ?? id);
+    const notes = [ALL_LOCOS.find((l) => l.id === spec.loco), ...spec.cars.map((id) => ALL_WAGONS.find((w) => w.id === id))].filter((m) => m?.note).map((m) => `${m!.article}: ${m!.note}`);
     return `<div class="train" data-train="${spec.id}">
       <div class="head"><i class="chip" style="background:${colorOf(spec)}"></i><b>Train ${i + 1}: ${locoName(spec)}</b><button data-act="del" title="Remove train">×</button></div>
       <div class="row modes"><button data-act="manual" class="${spec.auto ? '' : 'on'}" title="You set speed, turnouts and signals">By hand</button><button data-act="auto" class="${spec.auto ? 'on' : ''}" title="The dispatcher sends the train from block to block, sets the turnouts and stops at platforms and in sidings">Automatic</button></div>
@@ -243,7 +246,7 @@ export function renderTrains() {
       <label>${spec.auto ? 'Top speed' : 'Speed'}<input type="range" min="50" max="600" step="10" data-f="speed" value="${spec.speed}"></label>
       <div class="row"><button data-act="run">${on ? 'Pause' : 'Start'}</button><button data-act="rev">Reverse</button><button data-act="cab" title="Ride along in the driver's cab (3D)">${app.cabId === spec.id ? 'Leave cab' : 'Cab view'}</button></div>
       <div class="hint" style="margin-top:4px">Length ${Math.round(len)} mm · <span data-status="${spec.id}"></span></div>
-      ${over.length ? `<div class="warn" style="font-weight:400">Not owned, or used more often than owned: ${[...new Set(over)].join(', ')}.</div>` : ''}
+      ${over.length && own ? `<div class="warn" style="font-weight:400">Not owned, or used more often than owned: ${[...new Set(over)].join(', ')}.</div>` : ''}
       ${notes.length ? `<div class="hint" style="margin-top:4px">${[...new Set(notes)].join('; ')}.</div>` : ''}
       ${len > trackLen && trackLen ? '<div class="warn">This train is longer than the track.</div>' : ''}
     </div>`;
@@ -258,9 +261,10 @@ export function init() {
     const el = e.target as HTMLElement;
     if (el.id === 'train-add') {
       const fresh = newTrain(Math.max(0, ...state.trains.map((t) => t.id)) + 1);
+      if (state.system.track === 'lego') { fresh.loco = 'lego-60337'; fresh.cars = ['lego-60337-c', 'lego-60337-c']; fresh.speed = 300; }
       if (state.own.trains) {
         const use = gearUse(state.trains);
-        fresh.loco = LOCOS.find((l) => (gear()[l.id] ?? 0) - (use.get(l.id) ?? 0) > 0)?.id ?? 'custom';
+        fresh.loco = locosFor(state.system.track).find((l) => (gear()[l.id] ?? 0) - (use.get(l.id) ?? 0) > 0)?.id ?? 'custom';
         fresh.cars = [];
       }
       state.trains.push(fresh);

@@ -1,6 +1,7 @@
 // Track tab, Motifs pane: ready-made arrangements to drop onto the layout, and your own saved ones.
 // Drag a motif onto an open end (Tab: join it by another of its ends; R: turn it while it floats
 // free), or click it to attach it at the selected open end.
+import { inSystem } from '../c-track.ts';
 import { C_TRACK } from '../c-track.ts';
 import { analyse, type Placed, type WorldConn } from '../layout.ts';
 import { type Motif, motifCounts, motifFrom, motifs, placeMotif } from '../motifs.ts';
@@ -45,7 +46,8 @@ export function renderMotifs() {
   if (box.hidden) return;
   const left = state.own.build && state.inventory.enabled ? (a: string) => (state.inventory.stock[a] ?? 0) - (app.ana.counts.get(a) ?? 0) : null;
   const short = (m: Motif) => (left ? [...motifCounts(m)].reduce((n, [a, c]) => n + Math.max(0, c - Math.max(0, left(a))), 0) : 0);
-  const list = all();
+  // only motifs made of the project's track system
+  const list = all().filter((m) => m.pieces.every((p) => inSystem(p.article)));
   const row = (m: Motif) => {
     const s = short(m);
     return `<div class="motif" role="button" tabindex="0" data-motif="${m.id}" title="Drag onto an open end of the track, or click to attach at the selected end">${thumb(m)}<span><b>${m.name}</b>${m.note}<em class="rest${s ? ' op' : ''}">${m.pieces.length} pieces${s ? ` · ${s} short` : ''}</em></span>${m.category === 'mine' ? `<button class="x" data-motif-del="${m.id}" title="Delete this motif">×</button>` : ''}</div>`;

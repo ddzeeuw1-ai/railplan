@@ -7,7 +7,7 @@
 // turned through 180° about the crossing. Each half is: straights, a 90° curve, straights, a
 // 114.3° curve (with the 24.3° piece), straights. The first two straights are solved exactly
 // from the third; the third is tried over every length the straight pieces can make.
-import { C_TRACK } from './c-track.ts';
+import { SYSTEM, C_TRACK } from './c-track.ts';
 import { applyHeights, gradeStats, type Link, rampProfile, RULES } from './elevation.ts';
 import { analyse, attach, exitOf, type Placed, worldConnectors } from './layout.ts';
 import { bbox, type Hole, type Pt } from './table.ts';
@@ -16,7 +16,7 @@ type Stock = Record<string, number> | null;
 type Pose = { x: number; y: number; heading: number };
 export interface Eight { name: string; note: string; pieces: Placed[]; viaduct: boolean }
 
-const STRAIGHTS = Object.values(C_TRACK).filter((p) => p.category === 'straight').map((p) => ({ a: p.article, len: p.routes[0].length }));
+const STRAIGHTS = Object.values(SYSTEM.pieces).filter((p) => p.category === 'straight').map((p) => ({ a: p.article, len: p.routes[0].length }));
 const CROSS_ANGLE = 24.3;
 /** Radii to try: the 30° curve of each, with the 24.3° piece (R2) to make up the angle. */
 const CURVES = ['24230', '24330', '24430', '24130'];

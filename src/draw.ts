@@ -1,6 +1,6 @@
 // Drawing and dragging: pulling track from an open end, and snapping a loose piece into place.
-import { C_TRACK } from './c-track.ts';
-import { CLOSING_ARTICLES, buildClosure, findClosures, movesFor, step, type Move } from './close.ts';
+import { activeSystem, C_TRACK } from './c-track.ts';
+import { closingArticles, buildClosure, findClosures, movesFor, step, type Move } from './close.ts';
 import { analyse, attach, replacements, worldConnectors, type Placed, type WorldConn } from './layout.ts';
 import type { Hole, Pt } from './table.ts';
 
@@ -9,17 +9,27 @@ type Pose = { x: number; y: number; heading: number };
 /** Curves of the same radius, from large to small (30°, 15°, 7.5°). */
 export const CURVE_FAMILY: Record<string, string[]> = {
   '24130': ['24130', '24115', '24107'], '24230': ['24230', '24215', '24207'], '24330': ['24330', '24315'],
-  '24430': ['24430'], '24530': ['24530'],
+  '24430': ['24430'], '24530': ['24530'], '53400': ['53400'],
 };
+/** The standard curve of the project's system (R1 for Märklin C, R40 for LEGO). */
+export const baseCurve = () => (activeSystem().pieces['24130'] ? '24130' : Object.values(activeSystem().pieces).find((p) => p.category === 'curve')?.article ?? '24130');
+const arcOf = (article: string) => { const s = C_TRACK[article].routes[0].segments.find((g) => g.kind === 'arc'); return s && s.kind === 'arc' ? s : { radius: 360, angle: 30 }; };
 /** The 30° curve of this article's radius; R1 if it is not a curve. */
 export function familyOf(article: string | undefined): string {
   for (const [base, list] of Object.entries(CURVE_FAMILY)) if (article && list.includes(article)) return base;
-  return '24130';
+  return baseCurve();
 }
 
-const STRAIGHT_MOVES = movesFor(Object.values(C_TRACK).filter((p) => p.category === 'straight').map((p) => p.article))
-  .sort((a, b) => b.len - a.len);
-const CLOSE_MOVES = movesFor(CLOSING_ARTICLES);
+// moves of the project's system, worked out once per system
+const memo = new Map<string, { straight: Move[]; close: Move[] }>();
+const movesOf = () => {
+  const id = activeSystem().id;
+  if (!memo.has(id)) memo.set(id, {
+    straight: movesFor(Object.values(activeSystem().pieces).filter((p) => p.category === 'straight').map((p) => p.article)).sort((a, b) => b.len - a.len),
+    close: movesFor(closingArticles()),
+  });
+  return memo.get(id)!;
+};
 const offTo = (p: Pose, t: Pt) => {
   const bearing = (Math.atan2(t.y - p.y, t.x - p.x) * 180) / Math.PI;
   return ((((bearing - p.heading) % 360) + 540) % 360) - 180;
@@ -32,12 +42,12 @@ const offTo = (p: Pose, t: Pt) => {
 /** How many of each article are left; null means anything goes. */
 export type Left = Record<string, number> | null;
 
-export function greedyPath(start: Pose, target: Pt, curve = '24130', coarse = false, left: Left = null): Move[] {
+export function greedyPath(start: Pose, target: Pt, curve = baseCurve(), coarse = false, left: Left = null): Move[] {
   const used = new Map<string, number>();
   const free = (m: Move) => !left || (left[m.article] ?? 0) - (used.get(m.article) ?? 0) > 0;
   // coarse: only 30° curves, so what follows is easy to close exactly
   const family = CURVE_FAMILY[familyOf(curve)].slice(0, coarse ? 1 : 3).map((a) => movesFor([a])); // per angle: [left, right]
-  const radius = C_TRACK[familyOf(curve)].routes[0].length / (Math.PI / 6);
+  const radius = arcOf(familyOf(curve)).radius;
   const out: Move[] = [];
   let pose = start, sameWay = 0, lastTurn = 0, turned = 0;
   // distance to the target after each piece; the path ends where it came closest
@@ -48,12 +58,12 @@ export function greedyPath(start: Pose, target: Pt, curve = '24130', coarse = fa
     if (d < 45) break;
     const off = offTo(pose, target), abs = Math.abs(off);
     let move: Move | undefined, forced = false;
-    if (abs <= (coarse ? 15 : 4)) move = STRAIGHT_MOVES.find((m) => m.len <= d + 20 && free(m));
+    if (abs <= (coarse ? 15 : 4)) move = movesOf().straight.find((m) => m.len <= d + 20 && free(m));
     else {
       // if the target lies inside the turning circle, first go straight a little to make room
       const h = ((pose.heading + (off > 0 ? 90 : -90)) * Math.PI) / 180;
       const centre = { x: pose.x + radius * Math.cos(h), y: pose.y + radius * Math.sin(h) };
-      if (Math.hypot(target.x - centre.x, target.y - centre.y) < radius - 25 && abs < 100) { move = STRAIGHT_MOVES.find((m) => m.len <= 190 && free(m)); forced = true; }
+      if (Math.hypot(target.x - centre.x, target.y - centre.y) < radius - 25 && abs < 100) { move = movesOf().straight.find((m) => m.len <= 190 && free(m)); forced = true; }
       else {
         // the curve whose angle fits best, from what is (still) available
         const usable = family.filter((f) => free(f[0]));
@@ -128,10 +138,10 @@ export function drawPath(
   const h = (to.heading * Math.PI) / 180;
   const aim = { x: to.x + 260 * Math.cos(h), y: to.y + 260 * Math.sin(h) };
   const base = familyOf(curve);
-  const fast = movesFor([...STRAIGHT_MOVES.map((m) => m.article), base]).filter(owned);
-  const all = CLOSE_MOVES.filter(owned);
+  const fast = movesFor([...movesOf().straight.map((m) => m.article), base]).filter(owned);
+  const all = movesOf().close.filter(owned);
   const leads: Move[][] = [greedyPath(from, aim, curve, true, left)];
-  for (const s of STRAIGHT_MOVES.filter(owned)) leads.push([s, ...greedyPath(step(from, s), aim, curve, true, left)]);
+  for (const s of movesOf().straight.filter(owned)) leads.push([s, ...greedyPath(step(from, s), aim, curve, true, left)]);
   let fallback: Placed[] | null = null;
   const attempt = (prefix: Move[], moves: Move[]): Drawn | null => {
     const end = prefix.reduce(step, from as Pose);
@@ -189,10 +199,10 @@ export function snapPlacement(article: string, cursor: Pt, rot: number, open: Wo
   return { placed: { ...free, x: free.x + cursor.x - m.x, y: free.y + cursor.y - m.y }, target: null, via: 'a' };
 }
 
-export const TURNOUTS = ['24611', '24612', '24671', '24672', '24711', '24712'];
+export const TURNOUTS = ['24611', '24612', '24671', '24672', '24711', '24712', '53407', '53404'];
 
 const turning = (pieces: Placed[]) =>
-  pieces.reduce((sum, p) => sum + (C_TRACK[p.article].category === 'curve' ? C_TRACK[p.article].routes[0].length / (C_TRACK[familyOf(p.article)].routes[0].length / 30) : 0), 0);
+  pieces.reduce((sum, p) => sum + (C_TRACK[p.article].category === 'curve' ? arcOf(p.article).angle : 0), 0);
 
 /**
  * Drawing onto existing track: puts a turnout into the track near the cursor (the piece pointed
@@ -226,7 +236,7 @@ export function turnoutConnect(
   }
   options.sort((a, b) => a.score - b.score);
   let best: (Drawn & { swap: Placed; cost: number }) | null = null;
-  const owned = CLOSE_MOVES.filter((m) => !left || (left[m.article] ?? 0) > 0);
+  const owned = movesOf().close.filter((m) => !left || (left[m.article] ?? 0) > 0);
   // preferably only straight track, curves of the radius being built and the turnout's counter-curve
   const family = new Set([...CURVE_FAMILY[familyOf(curve)], '24224', '24206']);
   const tidy = owned.filter((m) => C_TRACK[m.article].category === 'straight' || family.has(m.article));
