@@ -6,5 +6,5 @@ which runs on your own computer and passes messages between the app and a Märkl
 on your home network.
 
 If you find a security problem, please do not open a public issue: write to the maintainers at
-TODO-contact-address (set this before publishing), or use GitHub's private vulnerability
+Daniel.dezeeuw@icloud.com, or use GitHub's private vulnerability
 reporting on the repository. We will reply within two weeks.
