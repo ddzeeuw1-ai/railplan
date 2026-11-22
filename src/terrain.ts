@@ -169,6 +169,33 @@ export function trackSamples(pieces: Placed[], t: Terrain | null, step = 20): Tr
   }
   return out;
 }
+/**
+ * Stretches of track inside a tunnel, each as a list of points along one route, running one
+ * point out of the tunnel at each end so the lining reaches the portals.
+ */
+export function tunnelRuns(pieces: Placed[], t: Terrain | null, step = 20): TrackSample[][] {
+  if (!t) return [];
+  const all = trackSamples(pieces, t, step), runs: TrackSample[][] = [];
+  // trackSamples lists each route's points in order; split them back into routes
+  let route: TrackSample[] = [];
+  const flush = () => {
+    let cur: TrackSample[] | null = null;
+    route.forEach((s, i) => {
+      if (s.tunnel) {
+        if (!cur) { cur = i > 0 ? [route[i - 1]] : []; runs.push(cur); }
+        cur.push(s);
+      } else if (cur) { cur.push(s); cur = null; }
+    });
+    route = [];
+  };
+  for (const s of all) {
+    const last = route[route.length - 1];
+    if (last && (last.piece !== s.piece || Math.hypot(last.x - s.x, last.y - s.y) > step * 1.6)) flush();
+    route.push(s);
+  }
+  flush();
+  return runs.filter((r) => r.length >= 2);
+}
 /** Cover that still counts as inside the hill, and how far a dip may stretch. */
 const DIP_COVER = 12, DIP_SPAN = 400;
 /** How far the cutting continues into a tunnel mouth (mm). */
