@@ -867,6 +867,8 @@ export interface View3D {
    * Null switches the brush off.
    */
   setBrush(b: { radius: number; colour: string } | null, on?: (phase: 'start' | 'move' | 'end', x: number, y: number) => void): void;
+  /** Called with the point on the plan where the user clicks (not drags) in the view; null to stop. */
+  setPicker(on: ((x: number, y: number) => void) | null): void;
   /** Shows a stroke at once, before the full rebuild that follows at the end of the stroke. */
   previewStroke(kind: 'sculpt' | 'paint', t: Terrain | null, sf: Surface | null, x: number, y: number, r: number): void;
 }
@@ -1020,6 +1022,18 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
     brushDown = true; canvas.setPointerCapture(e.pointerId);
     onBrush?.('start', p.x, p.y);
   });
+  // a click (not a drag of the view) on the layout: where on the plan it fell
+  let onPick: ((x: number, y: number) => void) | null = null, press: { x: number; y: number } | null = null;
+  canvas.addEventListener('pointerdown', (e) => { if (!brush && !cab && e.button === 0) press = { x: e.clientX, y: e.clientY }; });
+  canvas.addEventListener('pointerup', (e) => {
+    const p0 = press; press = null;
+    if (!p0 || !onPick || Math.hypot(e.clientX - p0.x, e.clientY - p0.y) > 5) return;
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObjects([land, world, sigs, trainGroup], true)[0];
+    if (hit) onPick(hit.point.x, -hit.point.z);
+  });
   const endStroke = () => { if (!brushDown) return; brushDown = false; onBrush?.('end', 0, 0); };
   canvas.addEventListener('pointerup', endStroke);
   canvas.addEventListener('pointercancel', endStroke);
@@ -1149,6 +1163,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       }
       draw();
     },
+    setPicker(on) { onPick = on; },
     follow(id) {
       if (id == null) {
         cab = null; controls.enabled = true; camera.fov = 40; camera.near = 5; camera.updateProjectionMatrix();
