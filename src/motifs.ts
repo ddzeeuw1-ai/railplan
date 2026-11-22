@@ -8,8 +8,9 @@
 import { C_TRACK } from './c-track.ts';
 import { analyse, attach, exitOf, worldConnectors, type Placed, type WorldConn } from './layout.ts';
 import { snapPlatform, type SceneryItem } from './scenery.ts';
+import { figureEights } from './figure8.ts';
 
-export type MotifCategory = 'stations' | 'loops' | 'sidings' | 'junctions';
+export type MotifCategory = 'stations' | 'loops' | 'sidings' | 'junctions' | 'eights';
 type Step =
   | string // an article, laid on from the current end
   | { a: string; via?: string; exit?: string; n?: number; platform?: 'left' | 'right'; building?: { kind: string; side: 'left' | 'right'; off?: number } }
@@ -28,6 +29,8 @@ export interface Motif {
   inline: boolean;
   /** Length along the through track (inline motifs), in mm. */
   span: number;
+  /** A whole layout in itself (no open ends): it lies free, it does not join other track. */
+  closed?: boolean;
 }
 
 const L = '24611', R = '24612', CC = '24224', S = '24188', BUF = '24977';
@@ -74,6 +77,12 @@ export const BUILT_IN: MotifDef[] = [
   { id: 'branch-right', name: 'Branch line, right', category: 'junctions', inline: true,
     note: 'A turnout where a branch line leaves at a right angle.',
     steps: [{ a: R, exit: 'b' }, { from: [0, 'c'] }, { a: '24206', via: 'b' }, { a: '24230', via: 'b' }, { a: '24230', via: 'b' }] },
+  { id: 'crossing', name: 'Level crossing of two lines', category: 'junctions',
+    note: 'Two lines crossing on the level at 48.6° (crossing 24649), with a straight on each side.',
+    steps: [{ a: '24649', exit: 'b' }, S, { from: [0, 'c'] }, S, { from: [0, 'd'] }, S] },
+  { id: 'crossing-flat', name: 'Shallow crossing', category: 'junctions',
+    note: 'Two lines crossing at 24.3° (crossing 24640), as where a branch crosses the main line.',
+    steps: [{ a: '24640', exit: 'b' }, S, { from: [0, 'c'] }, S, { from: [0, 'd'] }, S] },
   { id: 'double-to-single', name: 'Double to single track', category: 'junctions', inline: true,
     note: 'Where a double track joins into a single one.',
     steps: [{ a: R, via: 'b', exit: 'a' }, { from: [0, 'c'] }, { a: CC, via: 'a' }] },
@@ -106,7 +115,20 @@ export function buildMotif(def: MotifDef): Motif {
 const rank = (e: WorldConn) => (Math.hypot(e.x, e.y) < 1 ? 0 : Math.abs(e.y) < 1 ? 1 : 2);
 
 let library: Motif[] | null = null;
-export const motifs = (): Motif[] => (library ??= BUILT_IN.map(buildMotif));
+export const motifs = (): Motif[] => (library ??= [...BUILT_IN.map(buildMotif), ...eightMotifs()]);
+/** Figure eights as motifs: complete small layouts, on the level and over a viaduct. */
+function eightMotifs(): Motif[] {
+  const room = [{ x: 0, y: 0 }, { x: 5000, y: 0 }, { x: 5000, y: 3000 }, { x: 0, y: 3000 }];
+  const all = figureEights(room, [], null);
+  const pick = (via: boolean) => all.filter((e) => e.viaduct === via).sort((a, b) => a.pieces.length - b.pieces.length)[0];
+  return [pick(false), pick(true)].filter(Boolean).map((e, i) => {
+    // centred on the origin
+    const xs = e.pieces.map((p) => p.x), ys = e.pieces.map((p) => p.y);
+    const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+    const pieces = e.pieces.map((p) => ({ ...p, x: p.x - cx, y: p.y - cy }));
+    return { id: i ? 'eight-viaduct' : 'eight-level', name: i ? 'Figure eight over a viaduct' : 'Figure eight with crossing', category: 'eights' as const, note: e.note, pieces, scenery: [], ends: [{ piece: 0, conn: '', x: 0, y: 0, heading: 180 }], inline: false, span: 0, closed: true };
+  });
+}
 export const motifById = (id: string) => motifs().find((m) => m.id === id);
 
 /**

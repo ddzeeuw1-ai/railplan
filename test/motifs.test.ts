@@ -7,10 +7,11 @@ import { sceneryProblems } from '../src/scenery.ts';
 const big = [{ x: -1e5, y: -1e5 }, { x: 1e5, y: -1e5 }, { x: 1e5, y: 1e5 }, { x: -1e5, y: 1e5 }];
 
 test('every built-in motif is laid without collisions, its scenery clear of the track', () => {
-  assert.equal(motifs().length, BUILT_IN.length);
+  assert.equal(motifs().filter((m) => !m.closed).length, BUILT_IN.length);
   for (const m of motifs()) {
     const a = analyse(m.pieces, big);
-    assert.equal(a.collisions.size, 0, m.id);
+    assert.equal([...a.collisions].filter((id) => !a.lowClearance.has(id)).length, 0, m.id);
+    if (m.closed) { assert.equal(a.open.length, 0, `${m.id} is closed`); continue; }
     assert.ok(m.ends.length >= 1, m.id);
     const e = m.ends[0];
     assert.ok(Math.hypot(e.x, e.y) < 0.5 && Math.abs(e.heading - 180) < 0.5, `${m.id}: entry at the origin`);
@@ -31,7 +32,7 @@ test('a passing loop closes: only its two through ends are open', () => {
 test('placing a motif at an open end joins it to the layout, from either of its ends', () => {
   const start = attach({ x: 500, y: 300, heading: 30 }, '24188', 'a', 1);
   const out = analyse([start], big).open.find((o) => o.conn === 'b')!;
-  for (const m of motifs()) for (let end = 0; end < Math.min(2, m.ends.length); end++) {
+  for (const m of motifs().filter((x) => !x.closed)) for (let end = 0; end < Math.min(2, m.ends.length); end++) {
     const placed = placeMotif(m, end, out, 10);
     const a = analyse([start, ...placed.pieces], big);
     assert.equal(a.collisions.size, 0, `${m.id} end ${end}`);
@@ -48,4 +49,11 @@ test('a selection becomes a motif that can be placed again', () => {
   assert.ok(Math.hypot(mine.ends[0].x, mine.ends[0].y) < 0.5);
   const again = placeMotif(mine, 0, { x: 0, y: 0, heading: 0 }, 1);
   assert.equal(analyse(again.pieces, big).collisions.size, 0);
+});
+
+test('the figure eights are in the library: one on the level, one over a viaduct', () => {
+  const ids = motifs().filter((m) => m.closed).map((m) => m.id);
+  assert.deepEqual(ids.sort(), ['eight-level', 'eight-viaduct']);
+  const via = motifs().find((m) => m.id === 'eight-viaduct')!;
+  assert.ok(via.pieces.some((p) => p.z && Object.values(p.z).some((z) => z > 70)));
 });

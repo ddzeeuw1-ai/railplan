@@ -30,7 +30,7 @@ function ensureSim() {
     if (cur) { recompose(app.net!, cur.train, vehicles, switches); cur.key = key; return; }
     // spread the trains over the track, each whole and clear of the others
     const others = [...sims.values()].flatMap((s) => bodyPoints(s.train, 10));
-    const t = placeTrain(app.net!, vehicles, others, Math.floor((i * routes) / n) % routes, switches);
+    const t = placeTrain(app.net!, vehicles, others, Math.floor((i * routes) / n) % routes, switches, [...sims.values()].map((s) => s.train));
     sims.set(spec.id, { train: t, key, waiting: false });
   });
 }

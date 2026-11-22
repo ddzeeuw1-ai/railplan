@@ -47,3 +47,20 @@ test('features: a plain oval is for one train, a station adds a passing place', 
   const st = ps.find((p) => p.features!.stations > 0);
   if (st) assert.ok(st.features!.passing >= 1);
 });
+
+test('figure eights: on the level through a crossing, and over a viaduct with a gentle enough grade', async () => {
+  const { figureEights } = await import('../src/figure8.ts');
+  const { gradeStats } = await import('../src/elevation.ts');
+  const table = presets.rect(3000, 1500);
+  const es = figureEights(table, [], null);
+  assert.ok(es.some((e) => !e.viaduct), 'a level figure eight');
+  assert.ok(es.some((e) => e.viaduct), 'a figure eight over a viaduct');
+  for (const e of es) {
+    const a = analyse(e.pieces, table, []);
+    assert.equal(a.open.length, 0, e.name);
+    assert.equal([...a.collisions].filter((id) => !a.lowClearance.has(id)).length, 0, e.name);
+    assert.equal(a.lowClearance.size, 0, `${e.name}: enough room under the viaduct`);
+    assert.equal(a.outside.size, 0, e.name);
+    assert.ok(gradeStats(e.pieces).steepest <= 0.047, `${e.name}: grade`);
+  }
+});

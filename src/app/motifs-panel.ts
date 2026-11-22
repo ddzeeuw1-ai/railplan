@@ -12,7 +12,7 @@ import { drawLine, render, toWorld } from './plan.ts';
 import { $, state, svg } from './state.ts';
 
 const KEY = 'modelspoor.motifs.v1';
-const CATEGORIES: [string, string][] = [['stations', 'Stations'], ['loops', 'Passing loops'], ['sidings', 'Sidings and yards'], ['junctions', 'Junctions and crossovers'], ['mine', 'My motifs']];
+const CATEGORIES: [string, string][] = [['stations', 'Stations'], ['loops', 'Passing loops'], ['sidings', 'Sidings and yards'], ['junctions', 'Junctions, crossovers and crossings'], ['eights', 'Figure eights and viaducts'], ['mine', 'My motifs']];
 
 // ---- your own motifs, kept in this browser ----
 function mine(): Motif[] {
@@ -76,7 +76,7 @@ function follow() {
   const w = toWorld(carry.cx - r.left, carry.cy - r.top);
   // the nearest open end of the layout within reach takes the motif
   let best: WorldConn | null = null, bd = SNAP_PX / state.view.s;
-  for (const o of app.ana.open) { const d = Math.hypot(o.x - w.x, o.y - w.y); if (d < bd) { bd = d; best = o; } }
+  if (!carry.m.closed) for (const o of app.ana.open) { const d = Math.hypot(o.x - w.x, o.y - w.y); if (d < bd) { bd = d; best = o; } }
   const laid = best ? layAt(carry.m, carry.end, best) : layAt(carry.m, carry.end, { x: w.x, y: w.y, heading: carry.turn }, 0);
   carry.result = { ...laid, joined: !!best };
   paint();
