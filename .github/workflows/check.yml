@@ -1,0 +1,30 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npx tsc -p .
+      - name: Tests
+        run: npm test
+      - name: Track systems
+        run: npm run check-systems
+      - name: Build
+        run: npm run build
+      - name: Built page is up to date
+        run: git diff --exit-code -- dist/index.html || (echo "dist/index.html is out of date: run npm run build and commit it" && exit 1)

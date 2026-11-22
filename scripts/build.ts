@@ -10,7 +10,7 @@ const out = await build({
 const js = out.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
 const css = readFileSync(new URL('src/app/style.css', root), 'utf8');
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Model railway – layout designer</title><style>${css}</style></head><body>
+<title>Railplan – model railway layout designer</title><style>${css}</style></head><body>
 <div id="shared-bar" hidden role="status"><span id="shared-text"></span><button id="shared-keep" class="primary">Keep a copy</button><button id="shared-back">Back to my layout</button></div>
 <svg id="plan" xmlns="http://www.w3.org/2000/svg"></svg>
 <canvas id="view3d"></canvas>
@@ -21,7 +21,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 
 <aside class="side left" id="left">
 <div class="side-body">
-  <h1>Model railway</h1><div class="sub" id="sub">Untitled</div>
+  <h1>Railplan</h1><div class="sub" id="sub">Untitled</div>
 
   <section class="t-project">
     <details class="sec" id="sec-project" open><summary>Project</summary>
@@ -48,6 +48,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     </details>
     <details class="sec" id="sec-sheet"><summary>Sheet</summary>
       <dl class="sheet"><dt>Project</dt><dd id="sheet-name">Untitled</dd><dt>Sheet</dt><dd>01 · layout design</dd><dt>System</dt><dd id="sheet-system">Märklin H0 · C track</dd><dt>Control</dt><dd id="sheet-control">digital</dd><dt>Units</dt><dd>millimetres</dd></dl>
+      <p class="about">Railplan: source-available for non-commercial use (PolyForm Noncommercial 1.0.0); track and rolling-stock data CC BY 4.0. Not affiliated with or endorsed by Märklin, the LEGO Group or any railway; their names and trademarks belong to their owners.</p>
     </details>
   </section>
 
@@ -199,7 +200,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 
 <div id="start" hidden role="dialog" aria-modal="true" aria-labelledby="start-title">
  <div class="start-card">
-  <header><h1 id="start-title">Model railway</h1><p>Design a layout on your own table, lay the track, landscape it and drive your trains.</p></header>
+  <header><h1 id="start-title">Railplan</h1><p>Design a model railway on your own table, lay the track, landscape it and drive your trains.</p></header>
   <div class="start-cols">
    <div class="start-new" id="np">
     <h2>New project</h2>
@@ -236,7 +237,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     <div class="row"><input id="start-link" type="text" placeholder="Paste a layout link" aria-label="Shared layout link" style="flex:1;min-width:0"><button id="start-link-open">Open</button></div>
    </section>
   </div>
-  <footer><label class="check" style="font-weight:400"><input type="checkbox" id="start-show"> Show this page when the app opens</label></footer>
+  <footer><label class="check" style="font-weight:400"><input type="checkbox" id="start-show"> Show this page when the app opens</label><p class="about">Railplan is source-available for non-commercial use (PolyForm Noncommercial 1.0.0); its track and rolling-stock data are CC BY 4.0. Not affiliated with or endorsed by Märklin, the LEGO Group or any railway.</p></footer>
  </div>
 </div>
 
