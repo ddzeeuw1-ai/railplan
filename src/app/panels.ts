@@ -64,7 +64,23 @@ export function renderObjSel() {
 }
 
 /** Wires up this part of the interface; called once at start-up. */
+/**
+ * The left panel is only as tall as its content. When there is room below it, the tool wheel
+ * (and the brush settings, if they fit too) sit there instead of beside the panel.
+ */
+function fitTools() {
+  const left = $<HTMLElement>('#left'), brush = $<HTMLElement>('#brush-panel');
+  const free = window.innerHeight - left.getBoundingClientRect().bottom;
+  const wheel = free >= 48 + 178 + 14;
+  document.body.classList.toggle('tools-under', wheel);
+  document.body.classList.toggle('brush-under', wheel && free >= 238 + (brush.offsetHeight || 190) + 14);
+}
+
 export function init() {
+  const ro = new ResizeObserver(fitTools);
+  ro.observe($('#left')); ro.observe($('#left .side-body')); ro.observe($('#brush-panel'));
+  window.addEventListener('resize', fitTools);
+
   for (const key of ['rect', 'l', 'u'] as const)
     $(`#shape-${key}`).addEventListener('click', () => {
       state.table = presets[key](num('#table-w'), num('#table-d'));

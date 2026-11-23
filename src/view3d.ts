@@ -1175,11 +1175,18 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
         const k = j * cols + i, x = P.bx + Math.min(i * step, P.W), y = P.by + Math.min(j * step, P.H);
         pos.set([x, 0, -y], k * 3); uv.set([(x - P.bx) / P.W, (y - P.by) / P.H], k * 2);
       }
-      for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) { const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1; idx.push(a, b, c, b, d, c); }
+      // only squares on the table: off it (an L or U table's missing corner, a hole) nothing is drawn
+      const edge = edgeDistance(lastLayout.table, lastLayout.holes);
+      const on = new Uint8Array(cols * rows);
+      for (let k = 0; k < cols * rows; k++) on[k] = edge(pos[k * 3], -pos[k * 3 + 2]) >= 0 ? 1 : 0;
+      for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+        const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
+        if (on[a] && on[b] && on[c] && on[d]) idx.push(a, b, c, b, d, c);
+      }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
       live = new THREE.Mesh(geo, snowy(new THREE.MeshStandardMaterial({ map: P.tex, roughness: 1, side: THREE.DoubleSide })));
-      live.receiveShadow = true; live.userData.edge = edgeDistance(lastLayout.table, lastLayout.holes);
+      live.receiveShadow = true; live.userData.edge = edge;
       live.userData.dirty = true;
       scene.add(live);
       const hill = land.userData.hill as THREE.Mesh | undefined;

@@ -183,8 +183,8 @@ export function pierSpots(pieces: Placed[]): { piers: Pier[]; dropped: number } 
     // the pieces that meet at this joint
     const here: { p: Placed; conn: string }[] = [{ p, conn: c.conn }];
     for (const q of raised) if (q.id !== p.id) for (const d of conns.get(q.id)!) if (mates(c, d)) here.push({ p: q, conn: d.conn });
-    // a joint on an embankment needs no pier
-    if (here.every((x) => x.p.bank)) continue;
+    // a joint on an embankment or on a run that is a bridge end to end needs no pier
+    if (here.every((x) => x.p.bank || x.p.bridge)) continue;
     const own = new Set(here.map((x) => x.p.id));
     if (!blocked(c.x, c.y, z, own)) { piers.push({ x: c.x, y: c.y, z, heading: c.heading, moved: false }); continue; }
     const options = here.flatMap((x) => along(x.p, x.conn)).sort((a, b) => a.d - b.d);
