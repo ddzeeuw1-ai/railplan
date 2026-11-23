@@ -17,6 +17,14 @@
 - W A S D or the arrow keys move the view, in 2D and in 3D.
 - Hills run straight into the table edge (and the edge of a hole), closed off by a fascia board
   whose top follows the ground, instead of sloping down before the edge.
+- Choosing a bridge model for a selected run (Track tab, Height, Bridge) makes the whole raised
+  part from A to B a bridge of that model, a curve as short straight spans; "Only over track"
+  keeps a plate girder just where it crosses other track.
+- The left panel is only as tall as what it shows, and the tool wheel and brush settings move in
+  underneath it when there is room.
+- Raising terrain on an L or U shaped table no longer briefly shows the missing corner while
+  the mouse button is down.
+- Dragging an object, area or track piece from a list no longer selects text on the page.
 
 ## 0.5.1, November 2026
 

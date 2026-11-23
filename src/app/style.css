@@ -70,7 +70,9 @@ svg text[data-edge]{fill:var(--accent);text-decoration:underline}
 #marquee{position:absolute;display:none;border:1.5px dashed var(--accent);background:#c2553a14;pointer-events:none}
 
 .piece{user-select:none;-webkit-user-select:none;touch-action:none}
-body.dragging,body.dragging *{cursor:grabbing!important}
+body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
+/* rows that are dragged onto the table never start a text selection */
+[data-obj],[data-area-tool],[data-add],[data-motif]{user-select:none;-webkit-user-select:none}
 [data-conn]{cursor:crosshair}
 
 .train{border:1px solid var(--line);padding:8px;margin-top:8px;font-size:11.5px}
@@ -112,6 +114,11 @@ button.on{background:var(--ink);color:#fff}
 body.left-closed{--lw:0px}body.right-closed{--rw:0px}
 .side{position:absolute;top:20px;bottom:20px;width:268px;background:#fbfaf5;border:1.5px solid var(--ink);transition:transform .22s ease;z-index:3}
 .side.left{left:20px}.side.right{right:20px}
+/* the left panel is only as tall as what it shows; the wheel and brush settings move in underneath when they fit */
+.side.left{bottom:auto;max-height:calc(100% - 40px);display:flex;flex-direction:column}
+.side.left .side-body{height:auto;min-height:0;flex:0 1 auto}
+body.tools-under:not(.left-closed) #wheel,body.tools-under:not(.left-closed) #twheel{left:76px}
+body.brush-under:not(.left-closed) #brush-panel{left:28px}
 body.left-closed .side.left{transform:translateX(calc(-100% - 24px))}
 body.right-closed .side.right{transform:translateX(calc(100% + 24px))}
 .side-body{height:100%;overflow:auto;padding:14px 14px 18px}

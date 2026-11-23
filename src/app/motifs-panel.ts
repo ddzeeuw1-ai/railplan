@@ -123,7 +123,7 @@ export function init() {
     if (e.buttons === 0) { carry = null; app.ghost = null; return drawGhost(); }
     if (!carry.active && Math.hypot(e.clientX - carry.x, e.clientY - carry.y) < 6) return;
     carry.active = true; carry.cx = e.clientX; carry.cy = e.clientY;
-    document.body.classList.add('dragging');
+    document.body.classList.add('dragging'); window.getSelection()?.removeAllRanges();
     follow();
   });
   window.addEventListener('pointerup', () => {
