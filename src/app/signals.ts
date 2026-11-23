@@ -1,13 +1,14 @@
 // Signals, and dragging objects and areas from the Table tab onto the plan.
 import { worldConnectors } from '../layout.ts';
 import { type Aspect, ASPECT_NAMES, KIND_NAMES, lamps, type SignalKind } from '../signalling.ts';
-import { type AreaKind, AREAS, defaultArea, outlineOf, snapPlatform } from '../scenery.ts';
+import { type AreaKind, AREAS, defaultArea, kindOf, outlineOf, snapPlatform, widthOf } from '../scenery.ts';
 import { type Train } from '../sim.ts';
 import { app, sel, snapshot } from './context.ts';
 import { drawGhost } from './ghost.ts';
 import { pathOf, sceneryShape, setBrush } from './landscape.ts';
-import { render, toWorld } from './plan.ts';
-import { $, save, state, svg } from './state.ts';
+import { render } from './plan.ts';
+import { $, save, state } from './state.ts';
+import { planPoint, setCarry3d } from './edit3d.ts';
 
 // Signals
 /** Where a signal stands: to the right of the track, seen in the direction it applies to. */
@@ -57,7 +58,7 @@ export function signalSvg(sg: { id?: number; piece: number; conn: string; red: b
 }
 /** The joint nearest the cursor; the side of the track decides which direction the signal applies to. */
 function signalSpot(w: { x: number; y: number }): { piece: number; conn: string } | null {
-  let best: { piece: number; conn: string } | null = null, score = Math.max(110, 60 / state.view.s);
+  let best: { piece: number; conn: string } | null = null, score = app.is3d ? 140 : Math.max(110, 60 / state.view.s);
   for (const p of state.pieces) for (const c of worldConnectors(p)) {
     const d = Math.hypot(c.x - w.x, c.y - w.y);
     const h = ((c.heading - 90) * Math.PI) / 180, right = (w.x - c.x) * Math.cos(h) + (w.y - c.y) * Math.sin(h) > 0;
@@ -84,13 +85,35 @@ export function init() {
   });
   window.addEventListener('pointermove', (e) => {
     if (!carrySignal) return;
-    if (e.buttons === 0) { carrySignal = null; document.body.classList.remove('dragging'); return drawGhost(); }
+    if (e.buttons === 0) { carrySignal = null; document.body.classList.remove('dragging'); setCarry3d({}); return drawGhost(); }
     if (!carrySignal.active && Math.hypot(e.clientX - carrySignal.x, e.clientY - carrySignal.y) < 6) return;
     carrySignal.active = true;
     document.body.classList.add('dragging');
-    const r = svg.getBoundingClientRect(), over = document.elementFromPoint(e.clientX, e.clientY);
-    const w = over && svg.contains(over) ? toWorld(e.clientX - r.left, e.clientY - r.top) : null;
+    // over the plan or over the 3D view; in 3D the preview is drawn over the layout
+    const w = planPoint(e.clientX, e.clientY);
     const g = document.getElementById('ghost');
+    if (app.is3d) {
+      const c = carrySignal;
+      if (c.kind.startsWith('area:')) {
+        const kind = c.kind.slice(5) as AreaKind, def = AREAS[kind];
+        c.at = w ? { x: Math.round(w.x), y: Math.round(w.y) } : null;
+        const shape = c.at ? outlineOf({ id: 0, kind, pts: defaultArea(kind, c.at), round: true }) : [];
+        setCarry3d(shape.length ? { bands: [{ pts: shape.map((q) => ({ ...q, z: 2 })), colour: def.colour, width: def.line ? def.width : 8, opacity: 0.7, closed: !def.line }] } : {});
+      } else if (!c.kind.startsWith('signal')) {
+        const sn = w ? snapPlatform(c.kind, w, state.pieces) : null, k = kindOf(c.kind);
+        c.at = sn ?? (w ? { x: Math.round(w.x), y: Math.round(w.y) } : null);
+        if (c.at && k) {
+          const r = ((sn?.rot ?? 0) * Math.PI) / 180, cs = Math.cos(r), sn2 = Math.sin(r), wd = widthOf({ kind: c.kind, w: sn?.w }), at = c.at;
+          const pts = [[-wd / 2, -k.d / 2], [wd / 2, -k.d / 2], [wd / 2, k.d / 2], [-wd / 2, k.d / 2]].map(([u, v]) => ({ x: at.x + cs * u - sn2 * v, y: at.y + sn2 * u + cs * v, z: 4 }));
+          setCarry3d({ bands: [{ pts, colour: sn || k.group !== 'platform' ? '#2f6b4a' : '#c2553a', width: Math.min(k.d, 14), opacity: 0.8, closed: true }] });
+        } else setCarry3d({});
+      } else {
+        c.spot = w ? signalSpot(w) : null;
+        const q = c.spot ? signalPose(c.spot) : null;
+        setCarry3d(q ? { dots: [{ x: q.x, y: q.y, z: q.z, colour: '#1d2a35', fill: '#e0342c', px: 16 }] } : {});
+      }
+      return;
+    }
     if (carrySignal.kind.startsWith('area:')) {
       const kind = carrySignal.kind.slice(5) as AreaKind, def = AREAS[kind];
       carrySignal.at = w ? { x: Math.round(w.x), y: Math.round(w.y) } : null;
@@ -112,6 +135,7 @@ export function init() {
     if (!c) return;
     carrySignal = null;
     document.body.classList.remove('dragging');
+    if (c.active) setCarry3d({});
     if (c.kind.startsWith('area:')) {
       if (!c.active) return; // a plain click: the list's click handler starts drawing point by point
       app.skipAreaClick = true; setTimeout(() => (app.skipAreaClick = false));

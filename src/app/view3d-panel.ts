@@ -7,6 +7,7 @@ import { createView, type TrainView } from '../view3d.ts';
 import { app, sel, sims, switches } from './context.ts';
 import { colorOf, renderTrains } from './drive.ts';
 import { cancelDrag } from './input.ts';
+import { hint3d, refresh3d, syncEditor3d } from './edit3d.ts';
 import { grownItems, setBrush, syncBrush3d } from './landscape.ts';
 import { render } from './plan.ts';
 import { signalPose, aspectOf } from './signals.ts';
@@ -24,13 +25,14 @@ function setPanels(left: boolean, right: boolean) {
   setTimeout(() => { if (app.is3d) app.v3?.resize(); }, 260);
 }
 export function enterCab(id: number) {
-  app.cabId = id; app.v3!.follow(id); document.body.classList.add('in-cab');
+  app.cabId = id; app.v3!.follow(id); document.body.classList.add('in-cab'); syncEditor3d(); refresh3d();
   if (!app.panelsBeforeCab) { app.panelsBeforeCab = { left: ui.left, right: ui.right }; setPanels(false, false); }
 }
 export function leaveCab() {
   app.cabId = null; document.body.classList.remove('in-cab');
   if (app.panelsBeforeCab) { const p = app.panelsBeforeCab; app.panelsBeforeCab = null; setPanels(p.left, p.right); }
   app.v3?.follow(null);
+  syncEditor3d(); refresh3d();
   if (state.mode === 'drive') renderTrains();
 }
 export function trainViews(): TrainView[] {
@@ -54,11 +56,14 @@ export function update3d() {
   app.v3.setTrains(trainViews());
   // in the Drive tab, a click on a signal or a turnout in 3D works it, as on the plan
   app.v3.setPicker(state.mode === 'drive' ? (x, y) => { if (pickAt(x, y)) { computeAspects(); startLoop(); } render(); } : null);
+  // in the Track tab the track is edited in 3D as on the plan
+  syncEditor3d(); refresh3d(); hint3d();
 }
 export function show3d(on: boolean) {
   if (!on && app.cabId != null) leaveCab();
   if (!on && app.brush) setBrush(null);
-  if (on) { cancelDrag(); app.areaTool = null; sel.clear(); app.selConn = null; app.selScenery = null; app.selArea = null; app.selSignal = null; app.note = ''; }
+  // the track selection stays: the track can be edited in 3D as well
+  if (on) { cancelDrag(); app.areaTool = null; if (state.mode !== 'track') { sel.clear(); app.selConn = null; app.selScenery = null; app.selSignal = null; } app.selArea = null; app.note = ''; }
   if (on && !app.v3) {
     document.body.dataset.view = '3d';
     app.v3 = createView(canvas3d);
@@ -66,6 +71,7 @@ export function show3d(on: boolean) {
   }
   app.is3d = on;
   document.body.dataset.view = on ? '3d' : '2d';
+  syncEditor3d();
   if (on) { syncBrush3d(); app.v3!.resize(); app.v3!.setWeather((ui.weather ?? 'clear') as WeatherKind); app.v3!.setTime(ui.hour); update3d(); }
   if (location.hash === '#debug') Object.assign(window, { modelspoor: { ...(window as unknown as { modelspoor?: object }).modelspoor, view: app.v3, tunnels: () => app.tun, state, trains: trainViews, setHour, setWeather } });
   render();
