@@ -15,6 +15,9 @@
   it is there already), as keeping a shared layout did.
 - Deleting a saved design works again (the × button did nothing).
 - A workflow to publish the app on GitHub Pages, off until switched on.
+- Someone new starts with no track or rolling stock of their own filled in and no "own pieces
+  only" limits, instead of the author's own collection; a layout saved earlier keeps its stock.
+  The "Fill in our stock" button is gone.
 
 - Raised track (Track tab, Height) can now be carried on a closed grass or gravel embankment,
   or on a brick, stone or concrete wall, instead of open piers.
