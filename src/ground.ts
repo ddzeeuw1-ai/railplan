@@ -239,8 +239,9 @@ export function groundCanvas(p: GroundPicture): HTMLCanvasElement {
   const codes = new Int8Array(gc * gr), shade = new Float32Array(gc * gr);
   for (let j = 0; j < gr; j++) for (let i = 0; i < gc; i++) {
     const x = p.x0 + i * cell, y = p.y0 + j * cell;
-    const ox = (noise(x / 34, y / 34, 1) - 0.5) * 22 + (noise(x / 7, y / 7, 3) - 0.5) * 6;
-    const oy = (noise(x / 34, y / 34, 2) - 0.5) * 22 + (noise(x / 7, y / 7, 4) - 0.5) * 6;
+    // a gentle wobble keeps borders natural; kept small so a narrow stroke keeps a clean edge
+    const ox = (noise(x / 34, y / 34, 1) - 0.5) * 11 + (noise(x / 7, y / 7, 3) - 0.5) * 3;
+    const oy = (noise(x / 34, y / 34, 2) - 0.5) * 11 + (noise(x / 7, y / 7, 4) - 0.5) * 3;
     codes[j * gc + i] = p.code(x + ox, y + oy);
     shade[j * gc + i] = 0.9 + noise(x / 260, y / 260, 5) * 0.14 + noise(x / 60, y / 60, 6) * 0.06;
   }

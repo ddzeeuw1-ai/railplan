@@ -7,6 +7,8 @@ import { bbox, distToSegment, pointInPolygon, type Hole, type Pt } from './table
 
 export interface Terrain { cell: number; x0: number; y0: number; cols: number; rows: number; h: number[] }
 export type Brush = 'raise' | 'lower' | 'smooth';
+/** How much one brush step raises or lowers (mm), or how strongly it smooths, at a strength of 1–10 (5 is the default). */
+export const brushAmount = (brush: Brush, strength = 5) => (brush === 'smooth' ? 2.4 : 1.4) * Math.max(1, Math.min(10, strength));
 
 // ---- The table edge: terrain stays on the table and slopes down to its edges and holes ----
 /** Distance from a point to the nearest edge of the table or of a hole; negative when off the table or in a hole. */
@@ -67,6 +69,40 @@ export const surfaceAt = (sf: Surface | null, x: number, y: number) => {
   const i = Math.floor((x - sf.x0) / sf.cell), j = Math.floor((y - sf.y0) / sf.cell);
   return i < 0 || j < 0 || i >= sf.cols || j >= sf.rows ? 0 : sf.s[j * sf.cols + i];
 };
+/**
+ * Painted surface at a point, with smooth borders: the cells within two cells' distance vote,
+ * nearer cells weighing more, and the surface with the most weight wins. A round stroke then has
+ * a round edge rather than the staircase of its 25 mm cells. Points beyond the grid take the
+ * nearest cells, so paint runs right up to the table edge.
+ */
+const SMOOTH_R = 2;
+const votes: number[] = [], weights: number[] = [];
+export function surfaceSmooth(sf: Surface | null, x: number, y: number): number {
+  if (!sf) return 0;
+  const gx = (x - sf.x0) / sf.cell - 0.5, gy = (y - sf.y0) / sf.cell - 0.5, i0 = Math.round(gx), j0 = Math.round(gy);
+  const cols = sf.cols, rows = sf.rows, s = sf.s;
+  // most points lie well inside one surface: all nearby cells alike
+  const first = s[Math.max(0, Math.min(rows - 1, j0)) * cols + Math.max(0, Math.min(cols - 1, i0))];
+  let alike = true;
+  for (let j = j0 - SMOOTH_R; j <= j0 + SMOOTH_R && alike; j++) {
+    const row = Math.max(0, Math.min(rows - 1, j)) * cols;
+    for (let i = i0 - SMOOTH_R; i <= i0 + SMOOTH_R; i++) if (s[row + Math.max(0, Math.min(cols - 1, i))] !== first) { alike = false; break; }
+  }
+  if (alike) return first;
+  votes.length = 0; weights.length = 0;
+  for (let j = j0 - SMOOTH_R; j <= j0 + SMOOTH_R; j++) {
+    const row = Math.max(0, Math.min(rows - 1, j)) * cols;
+    for (let i = i0 - SMOOTH_R; i <= i0 + SMOOTH_R; i++) {
+      const d2 = ((i - gx) ** 2 + (j - gy) ** 2) / (SMOOTH_R * SMOOTH_R);
+      if (d2 >= 1) continue;
+      const w = (1 - d2) ** 2, c = s[row + Math.max(0, Math.min(cols - 1, i))], k = votes.indexOf(c);
+      if (k < 0) { votes.push(c); weights.push(w); } else weights[k] += w;
+    }
+  }
+  let best = first, bw = -1;
+  for (let k = 0; k < votes.length; k++) if (weights[k] > bw) { bw = weights[k]; best = votes[k]; }
+  return best;
+}
 /** Keeps the paint where it was when the table changed size. */
 export function fitSurface(sf: Surface | null, table: Pt[]): Surface {
   const fresh = makeSurface(table, sf?.cell ?? 25);
@@ -76,7 +112,7 @@ export function fitSurface(sf: Surface | null, table: Pt[]): Surface {
     fresh.s[j * fresh.cols + i] = surfaceAt(sf, fresh.x0 + (i + 0.5) * fresh.cell, fresh.y0 + (j + 0.5) * fresh.cell);
   return fresh;
 }
-/** Paints (or with code 0 erases) a round patch, on the table only. */
+/** Paints (or with code 0 erases) a round patch, on the table only (cells that reach over the table edge count as on it). */
 export function paint(sf: Surface, x: number, y: number, radius: number, code: number, onTable: (x: number, y: number) => boolean): void {
   const i0 = Math.max(0, Math.floor((x - radius - sf.x0) / sf.cell)), i1 = Math.min(sf.cols - 1, Math.floor((x + radius - sf.x0) / sf.cell));
   const j0 = Math.max(0, Math.floor((y - radius - sf.y0) / sf.cell)), j1 = Math.min(sf.rows - 1, Math.floor((y + radius - sf.y0) / sf.cell));
