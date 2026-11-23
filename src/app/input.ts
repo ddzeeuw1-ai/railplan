@@ -3,7 +3,7 @@ import { toggleTurnout } from './control.ts';
 import { C_TRACK } from '../c-track.ts';
 import { drawPath } from '../draw.ts';
 import { analyse, snapGroup, type WorldConn, worldSamples } from '../layout.ts';
-import { AREAS, snapPlatform } from '../scenery.ts';
+import { AREAS, kindOf, snapPlatform } from '../scenery.ts';
 import { type Pt, resizeEdge, snap } from '../table.ts';
 import { fitSurface, fitTerrain } from '../terrain.ts';
 import { app, changed, sel, snapshot, station, switches } from './context.ts';
@@ -17,6 +17,7 @@ import { render, toWorld } from './plan.ts';
 import { $, edit, save, state, svg, ui } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
 import { leaveCab } from './view3d-panel.ts';
+import { dragging3d } from './edit3d.ts';
 
 // Mouse and keys
 export type Drag =
@@ -136,8 +137,10 @@ export function init() {
     }
     app.selSignal = null;
     const scEl = el.closest('[data-scenery]');
-    if (scEl && state.mode === 'table') {
-      const it = state.scenery.find((x) => x.id === Number(scEl.getAttribute('data-scenery')));
+    // objects are moved in the Table tab; platforms belong to the track, so also in the Track tab
+    const scIt = scEl ? state.scenery.find((x) => x.id === Number(scEl.getAttribute('data-scenery'))) : undefined;
+    if (scEl && (state.mode === 'table' || (state.mode === 'track' && scIt && kindOf(scIt.kind)?.group === 'platform'))) {
+      const it = scIt;
       if (!it) return;
       const w = toWorld(p.x, p.y);
       app.selScenery = it.id; sel.clear(); app.selConn = null;
@@ -357,10 +360,10 @@ export function init() {
     // [ and ] make the brush smaller and bigger
     if (state.mode === 'table' && (e.key === '[' || e.key === ']')) { resizeBrush(e.key === ']' ? 20 : -20); return; }
     if (app.is3d) {
-      // in 3D only the terrain brushes edit: Esc puts the brush away, undo and redo still work
-      if (e.key === 'Escape') { if (app.cabId != null) leaveCab(); if (app.brush) { setBrush(null); app.note = ''; render(); } }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !(e.target instanceof HTMLInputElement)) { e.preventDefault(); undo(); }
-      return;
+      // in 3D: Esc leaves the cab or puts the brush away; undo works; in the Track tab the track keys work as on the plan
+      if (e.key === 'Escape' && (app.cabId != null || app.brush)) { if (app.cabId != null) leaveCab(); if (app.brush) { setBrush(null); app.note = ''; render(); } return; }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
+      if (state.mode !== 'track' || app.cabId != null || dragging3d()) return;
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
     const key = e.key.toLowerCase();
@@ -378,7 +381,7 @@ export function init() {
     if (key === 'q') rotateSel(15);
     if (key === 'e') rotateSel(-15);
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelected(); }
-    if (e.key === 'Escape') { sel.clear(); cancelDrag(); app.note = ''; render(); }
+    if (e.key === 'Escape') { sel.clear(); app.selScenery = null; app.selSignal = null; cancelDrag(); app.note = ''; render(); }
   });
   edit.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') commitEdit();

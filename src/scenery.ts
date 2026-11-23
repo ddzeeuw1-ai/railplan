@@ -85,6 +85,24 @@ export function snapPlatform(kind: string, at: Pt, pieces: Placed[], reach = 110
   return best;
 }
 
+/**
+ * Platform modules beside the straight pieces of a run of track, on one side as seen travelling along
+ * the run (each link entered at `entry`). Curves, turnouts and other pieces get none.
+ */
+export function platformsBeside(pieces: Placed[], run: { id: number; entry: string }[], side: 'left' | 'right'): { x: number; y: number; rot: number; w: number }[] {
+  const out: { x: number; y: number; rot: number; w: number }[] = [];
+  for (const l of run) {
+    const p = pieces.find((q) => q.id === l.id), def = p && C_TRACK[p.article];
+    if (!p || !def || def.category !== 'straight') continue;
+    const route = def.routes[0], k = (side === 'left') === (l.entry === route.from) ? 1 : -1;
+    const r = (p.rot * Math.PI) / 180, half = route.length / 2;
+    const at = { x: p.x + Math.cos(r) * half - Math.sin(r) * 60 * k, y: p.y + Math.sin(r) * half + Math.cos(r) * 60 * k };
+    const sn = snapPlatform('platform', at, [p]);
+    if (sn) out.push(sn);
+  }
+  return out;
+}
+
 // ---- Areas and lines: forest, village, lake, river, road ----
 export type AreaKind = 'forest' | 'village' | 'lake' | 'river' | 'road';
 export interface Area { id: number; kind: AreaKind; pts: Pt[]; width?: number; /** smooth curves through the points instead of corners */ round?: boolean }

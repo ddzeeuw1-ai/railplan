@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sceneryCounts, sceneryProblems, type SceneryItem } from '../src/scenery.ts';
+import { platformsBeside, sceneryCounts, sceneryProblems, type SceneryItem } from '../src/scenery.ts';
 import { attach } from '../src/layout.ts';
 import { presets } from '../src/table.ts';
 
@@ -18,4 +18,21 @@ test('scenery too close to the track or off the table is reported', () => {
   assert.deepEqual([...p.track].sort(), [1, 3, 4]);
   assert.deepEqual([...p.outside], [5]);
   assert.deepEqual([...sceneryCounts(items)], [['deciduous', 2], ['house', 2], ['shrub', 1], ['station', 1]]);
+});
+
+test('platforms go beside the straight pieces of a run, on the side seen from A to B', () => {
+  // two straights and a curve, running towards +x from (500, 500)
+  const a = attach({ x: 500, y: 500, heading: 0 }, '24188', 'a', 1);
+  const b = attach({ x: 688.3, y: 500, heading: 0 }, '24188', 'a', 2);
+  const c = attach({ x: 876.6, y: 500, heading: 0 }, '24130', 'a', 3);
+  const pieces = [a, b, c], run = [{ id: 1, entry: 'a' }, { id: 2, entry: 'a' }, { id: 3, entry: 'a' }];
+  const left = platformsBeside(pieces, run, 'left');
+  assert.equal(left.length, 2); // none beside the curve
+  assert.ok(left.every((q) => q.y > 500 + 40), 'left of a run towards +x is towards +y');
+  assert.ok(Math.abs(left[0].x - 594.15) < 0.5 && Math.abs(left[0].w - 188.3) < 0.1);
+  const right = platformsBeside(pieces, run, 'right');
+  assert.ok(right.every((q) => q.y < 500 - 40));
+  // the same run walked the other way: left and right swap
+  const back = platformsBeside(pieces, [{ id: 2, entry: 'b' }, { id: 1, entry: 'b' }], 'left');
+  assert.ok(back.every((q) => q.y < 500 - 40));
 });

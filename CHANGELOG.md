@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Raised track (Track tab, Height) can now be carried on a closed grass or gravel embankment,
+  or on a brick, stone or concrete wall, instead of open piers.
+- Where raised track crosses other track it gets a bridge, in one of five classic models:
+  plate girder, Warren truss, lattice girder, bowstring arch or stone arch.
 - Landscape tools all live in the table tool wheel: select, raise, lower, smooth, paint ground,
   delete, rotate and clear terrain. Next to the wheel, a brush in hand shows its size, its
   strength (how fast it raises, lowers or smooths) or the surfaces to paint. [ and ] change the size.

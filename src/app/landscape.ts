@@ -31,7 +31,7 @@ export function sceneryLayer(u: number): string {
   return state.scenery.map((it) => {
     const bad = app.sceneryBad.track.has(it.id) || app.sceneryBad.outside.has(it.id);
     const ring = it.id === app.selScenery ? `<circle r="${(Math.max(widthOf(it), kindOf(it.kind)!.d) / 2 + 8 * u).toFixed(1)}" fill="none" stroke="#c2553a" stroke-width="${(1.5 * u).toFixed(1)}" stroke-dasharray="${(4 * u).toFixed(1)}"/>` : '';
-    return `<g data-scenery="${it.id}" transform="translate(${it.x} ${-it.y}) rotate(${-it.rot})" style="cursor:move">${sceneryShape(it.kind, u, bad ? '#c2553a' : '', it.w)}${ring}</g>`;
+    return `<g data-scenery="${it.id}"${kindOf(it.kind)?.group === 'platform' ? ' data-platform' : ''} transform="translate(${it.x} ${-it.y}) rotate(${-it.rot})" style="cursor:move">${sceneryShape(it.kind, u, bad ? '#c2553a' : '', it.w)}${ring}</g>`;
   }).join('');
 }
 

@@ -37,6 +37,13 @@ export function setPane(p: 'parts' | 'proposals' | 'motifs') {
 }
 /** The selected object or area in the Table tab, with its properties. */
 export function renderObjSel() {
+  // in the Track tab: the selected platform
+  const pbox = $<HTMLElement>('#plat-sel'), pit = state.mode === 'track' ? state.scenery.find((x) => x.id === app.selScenery) : undefined;
+  if (pbox) {
+    pbox.hidden = !pit;
+    const pkey = pit ? `p${pit.id}` : '';
+    if (pbox.dataset.key !== pkey) { pbox.dataset.key = pkey; pbox.innerHTML = pit ? `<b>${kindOf(pit.kind)!.name}</b> selected. Drag it along the track (it snaps beside straight pieces); turn it with Q and E.<div class="row wrap"><button data-o="del">Delete</button></div>` : ''; }
+  }
   const box = $<HTMLElement>('#obj-sel');
   const it = state.mode === 'table' ? state.scenery.find((x) => x.id === app.selScenery) : undefined;
   const ar = state.mode === 'table' ? state.areas.find((x) => x.id === app.selArea) : undefined;
@@ -108,6 +115,9 @@ export function init() {
   $('#pane-parts').addEventListener('click', () => setPane('parts'));
   $('#pane-props').addEventListener('click', () => setPane('proposals'));
   $('#pane-motifs').addEventListener('click', () => setPane('motifs'));
+  $('#plat-sel').addEventListener('click', (e) => {
+    if ((e.target as HTMLElement).dataset.o === 'del') { removeSelected(); $<HTMLElement>('#plat-sel').dataset.key = ''; }
+  });
   $('#obj-sel').addEventListener('click', (e) => {
     if ((e.target as HTMLElement).dataset.o === 'del') { removeSelected(); $<HTMLElement>('#obj-sel').dataset.key = ''; }
   });
