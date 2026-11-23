@@ -46,6 +46,13 @@ function trainOn(id: number): number | null {
   }
   return null;
 }
+/** Why a turnout cannot be switched now, or null when it can. */
+export function turnoutLock(id: number): string | null {
+  const t = lockedBy(id);
+  if (t != null) return `reserved for train ${t}`;
+  const on = trainOn(id);
+  return on != null ? `train ${on} is on it` : null;
+}
 /** Switches a turnout over; refuses (with a note) when an automatic train has it locked. */
 export function toggleTurnout(id: number): boolean {
   const t = lockedBy(id);
@@ -268,13 +275,20 @@ export function initControl(redraw: () => void, run: () => void) {
     if (tb) { toggleTurnout(Number(tb.getAttribute('data-turnout-toggle'))); return after(); }
     const st = t.closest('[data-sbstyle]') as HTMLElement | null;
     if (st) { ui.signalBoxStyle = st.dataset.sbstyle as 'display' | 'levers' | 'buttons'; saveUi(); return renderSignalBox(true); }
+  });
+  // in the signal box, levers, turnouts and route buttons act on the press, not the click: while
+  // trains run the panel is redrawn often, and a click needs the press and release on one element
+  document.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const t = e.target as Element;
+    if (!t.closest('#signal-box-svg')) return;
     const sl = t.closest('[data-sig-lever]');
-    if (sl) { toggleSignal(Number(sl.getAttribute('data-sig-lever'))); return after(); }
+    if (sl) { e.preventDefault(); toggleSignal(Number(sl.getAttribute('data-sig-lever'))); return after(); }
     const rb = t.closest('[data-route]');
-    if (rb) { const [a, b] = rb.getAttribute('data-route')!.split('>').map(Number); setRoute(a, b); return after(); }
-    if (t.closest('[data-route-cancel]')) { cancelRoutes(); app.note = 'All routes cancelled.'; return after(); }
-    const inBox = t.closest('#signal-box [data-turnout]');
-    if (inBox) { toggleTurnout(Number(inBox.getAttribute('data-turnout'))); return after(); }
+    if (rb) { e.preventDefault(); const [a, b] = rb.getAttribute('data-route')!.split('>').map(Number); setRoute(a, b); return after(); }
+    if (t.closest('[data-route-cancel]')) { e.preventDefault(); cancelRoutes(); app.note = 'All routes cancelled.'; return after(); }
+    const inBox = t.closest('[data-turnout]');
+    if (inBox) { e.preventDefault(); toggleTurnout(Number(inBox.getAttribute('data-turnout'))); return after(); }
   });
   // in the signal box: press on a signal, release on the same one (switch it) or on another (set the route)
   document.addEventListener('pointerdown', (e) => {
@@ -313,8 +327,9 @@ export function initControl(redraw: () => void, run: () => void) {
   });
   window.addEventListener('pointermove', (e) => {
     if (!grab) return;
-    box.style.left = `${Math.max(0, grab.l + e.clientX - grab.x)}px`;
-    box.style.top = `${Math.max(0, grab.t + e.clientY - grab.y)}px`;
+    // keep the title bar on screen, so the window can always be brought back
+    box.style.left = `${Math.min(Math.max(0, grab.l + e.clientX - grab.x), window.innerWidth - 80)}px`;
+    box.style.top = `${Math.min(Math.max(0, grab.t + e.clientY - grab.y), window.innerHeight - 32)}px`;
     box.style.bottom = 'auto';
   });
   window.addEventListener('pointerup', () => { grab = null; });

@@ -134,6 +134,7 @@ Turnout and signal changes go to the Central Station as for manual driving.
 | `src/close.ts` | Closing aid: finds pieces that join two open ends |
 | `src/draw.ts` | Drawing track from an open end; snapping dragged pieces |
 | `src/elevation.ts` | Gradients and viaducts (Märklin Technik-Tipp 412) |
+| `src/supports.ts`, `src/supports3d.ts` | Embankments, walls and bridges under raised track |
 | `src/motifs.ts` | The motif library: layout pieces described as steps, placed at an open end |
 | `src/generator.ts` | Layout proposals that follow the table shape, dressed with motifs |
 | `src/sim.ts` | Track network, turnouts, trains running (with bogie angles) |

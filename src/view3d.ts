@@ -6,6 +6,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { C_TRACK, RENDER } from './c-track.ts';
 import type { Pose } from './geometry.ts';
 import { pierSpots } from './elevation.ts';
+import { routeSamples, supportsOf, type Sample } from './supports.ts';
+import { buildBanks, buildBridges } from './supports3d.ts';
 import { AREAS, crossings, kindOf, outlineOf, widthOf, type Area, type Crossing, type SceneryItem } from './scenery.ts';
 import { lookOf } from './trains.ts';
 import { systemOf } from './c-track.ts';
@@ -53,24 +55,6 @@ const COL = {
   bedding: 0x8f8b82, sleeper: 0x4f4338, rail: 0xb8bcc2, deck: 0xc9c2b2, pier: 0xb3ab9a,
 };
 
-interface Sample { x: number; y: number; z: number; h: number }
-
-/** Samples along every route of a placed piece, with height linear between the connectors. */
-export function routeSamples(p: Placed): Sample[][] {
-  const piece = C_TRACK[p.article];
-  const r = (p.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
-  return piece.routes.map((route) => {
-    const pts: Pose[] = samplePath(route.start, route.segments, 4);
-    const z0 = p.z?.[route.from] ?? 0, z1 = route.to ? p.z?.[route.to] ?? z0 : z0;
-    let run = 0;
-    const cum = pts.map((q, i) => (i ? (run += Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y)) : 0));
-    const total = run || 1;
-    return pts.map((q, i) => ({
-      x: p.x + c * q.x - s * q.y, y: p.y + s * q.x + c * q.y,
-      z: z0 + ((z1 - z0) * cum[i]) / total, h: ((q.heading + p.rot) * Math.PI) / 180,
-    }));
-  });
-}
 
 /**
  * Sweeps an open cross-section (across, height) along a run of samples and adds the triangles to `out`.
@@ -159,7 +143,7 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
   for (const p of pieces) {
     if (!C_TRACK[p.article]) continue;
     const routes = routeSamples(p);
-    const raised = !!p.z && Object.values(p.z).some((v) => v > 0.5);
+    const raised = !!p.z && Object.values(p.z).some((v) => v > 0.5) && !p.bank;
     if (systemOf(p.article) === 'lego') {
       // LEGO track: plastic rails on wide sleepers, straight on the table (or on a deck when raised)
       routes.forEach((pts, k) => {
@@ -242,6 +226,10 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
       group.add(b);
     }
   }
+  // embankments and walls instead of piers, and bridges where raised track crosses other track
+  const sup = supportsOf(pieces);
+  if (sup.banks.length) group.add(buildBanks(sup.banks, maxAniso, snowy));
+  if (sup.bridges.length) group.add(buildBridges(sup.bridges, maxAniso));
   return group;
 }
 

@@ -312,3 +312,42 @@ export function masonryCanvas(mm = 64, ppm = 6): HTMLCanvasElement {
   for (let k = 0; k < 1500; k++) { c.fillStyle = hsl(30, 6, 20 + r() * 60); c.fillRect(r() * mm, r() * mm, 0.25, 0.25); }
   return cv;
 }
+
+/** Red brick in stretcher bond with light mortar, for walls; one tile is `mm` square (H0: a course is about 0.9 mm). */
+export function brickCanvas(mm = 48, ppm = 8): HTMLCanvasElement {
+  const n = Math.round(mm * ppm), cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const c = cv.getContext('2d')!, r = rand(91);
+  c.scale(ppm, ppm);
+  c.fillStyle = '#b3a998'; c.fillRect(0, 0, mm, mm);
+  const ch = mm / Math.round(mm / 1.6), bw = mm / Math.round(mm / 3.4);
+  for (let row = 0, y = 0; y < mm - 0.01; row++, y += ch) {
+    for (let x = row % 2 ? -bw / 2 : 0; x < mm; x += bw) {
+      c.fillStyle = hsl(8 + r() * 14, 38 + r() * 18, 30 + r() * 14);
+      for (const dx of [0, -mm]) c.fillRect(x + dx + 0.18, y + 0.18, bw - 0.36, ch - 0.36);
+    }
+  }
+  c.globalAlpha = 0.35;
+  for (let k = 0; k < 1200; k++) { c.fillStyle = hsl(15, 20, 15 + r() * 60); c.fillRect(r() * mm, r() * mm, 0.2, 0.2); }
+  return cv;
+}
+
+/** Cast concrete: light grey with faint formwork joints and stains; one tile is `mm` square. */
+export function concreteCanvas(mm = 96, ppm = 4): HTMLCanvasElement {
+  const n = Math.round(mm * ppm), cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const c = cv.getContext('2d')!, r = rand(57);
+  c.scale(ppm, ppm);
+  c.fillStyle = '#b4b1a9'; c.fillRect(0, 0, mm, mm);
+  for (let k = 0; k < 60; k++) {
+    const x = r() * mm, y = r() * mm, s = 2 + r() * 9;
+    c.fillStyle = hsl(40, 5, 55 + r() * 25, 0.18);
+    c.beginPath(); c.arc(x, y, s, 0, Math.PI * 2); c.fill();
+  }
+  c.strokeStyle = 'rgba(70,68,62,0.35)'; c.lineWidth = 0.25;
+  for (let y = 0; y < mm; y += mm / 4) { c.beginPath(); c.moveTo(0, y + 0.1); c.lineTo(mm, y + 0.1); c.stroke(); }
+  for (let x = 0; x < mm; x += mm / 2) { c.beginPath(); c.moveTo(x + 0.1, 0); c.lineTo(x + 0.1, mm); c.stroke(); }
+  c.globalAlpha = 0.5;
+  for (let k = 0; k < 2500; k++) { c.fillStyle = hsl(40, 4, 30 + r() * 50); c.fillRect(r() * mm, r() * mm, 0.18, 0.18); }
+  return cv;
+}

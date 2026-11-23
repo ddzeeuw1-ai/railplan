@@ -264,7 +264,7 @@ body.brushing[data-view="3d"] .orbit-hint{display:none}
 /* signal box: a dark panel like a signaller's display */
 .track-drive{display:none}body[data-mode=track] .track-drive,body[data-mode=drive] .track-drive{display:inline-block}
 #signal-box-toggle.on{background:var(--ink);color:#fff}
-#signal-box{position:fixed;left:310px;top:70px;width:600px;height:400px;min-width:280px;min-height:200px;resize:both;overflow:hidden;z-index:30;display:flex;flex-direction:column;background:#15191c;color:#c9d1d6;border:1px solid #0b0d0e;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:12px}
+#signal-box{position:fixed;left:310px;top:70px;width:600px;height:400px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);min-width:280px;min-height:200px;resize:both;overflow:hidden;z-index:30;display:flex;flex-direction:column;background:#15191c;color:#c9d1d6;border:1px solid #0b0d0e;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:12px}
 #signal-box[hidden]{display:none}
 #signal-box header{display:flex;align-items:center;gap:10px;padding:6px 10px;background:#0f1214;cursor:move;user-select:none}
 #signal-box header b{color:#f4f1e8;letter-spacing:.06em;text-transform:uppercase;font-size:11px}
@@ -288,12 +288,14 @@ body.brushing[data-view="3d"] .orbit-hint{display:none}
 #signal-box .sb-tabs button.on{background:#c9d1d6;color:#0f1214}
 #signal-box-svg{overflow:auto}
 /* lever frame */
-.frame{display:flex;flex-wrap:wrap;gap:10px 6px;padding:12px 12px 6px;align-items:flex-end;align-content:flex-start;background:#2a2119}
-.lever{flex:none;width:42px;display:flex;flex-direction:column;align-items:center;cursor:pointer;background:none;border:0;padding:0;color:#c9d1d6}
+.frame{display:flex;flex-wrap:wrap;gap:12px 4px;padding:12px 12px 8px;align-items:flex-end;align-content:flex-start;background:#2a2119;min-height:100%;box-sizing:border-box}
+.lever{flex:none;width:58px;touch-action:manipulation;user-select:none;display:flex;flex-direction:column;align-items:center;cursor:pointer;background:none;border:0;padding:0;color:#c9d1d6}
 .lever .plate{font:600 11px var(--mono,monospace);background:#e9e2cf;color:#1b1b1b;border-radius:2px;padding:1px 3px;margin-bottom:4px;min-width:30px;text-align:center}
 .lever .state{font-size:10px;color:#8a949c;margin-top:3px;white-space:nowrap}
 .lever:hover .plate{outline:2px solid #ffd24a}
-.lever.locked{cursor:not-allowed;opacity:.7}
+.lever.locked{cursor:not-allowed;opacity:.55}
+.lever.pulled .state{color:#e9e2cf}
+.lever svg{overflow:visible}
 /* route buttons */
 .nx{padding:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;align-content:start}
 .nx button{display:flex;align-items:center;gap:6px;background:#23292d;color:#e2e7ea;border:1px solid #333c42;border-radius:6px;padding:6px 8px;font:12px var(--mono,monospace);cursor:pointer;text-align:left}
@@ -304,3 +306,6 @@ body.brushing[data-view="3d"] .orbit-hint{display:none}
 .nx .cancel{grid-column:1/-1;justify-content:center;font-family:inherit}
 
 .about{font-size:11px;line-height:1.4;color:#6b7680;margin:8px 0 0}
+.viewbar .daytime #daytime-speed{min-width:0;margin-left:0}
+#signal-box .lever,#signal-box .lever:hover,#signal-box .lever:focus,#signal-box .lever:active{background:none;box-shadow:none;outline:none;border:0}
+#signal-box .lever:focus-visible .plate{outline:2px solid #ffd24a}
