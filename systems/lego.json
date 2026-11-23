@@ -9,6 +9,7 @@
   "source": "One stud is 8 mm. Straight 16 studs; curve R40 (320 mm) over 22.5°, 16 to a circle; switch 32 studs straight, its branch two R40 arcs, 36.87° out and 14.37° back, ending at 22.5° (a curve after it gives a parallel track 16 studs over, 48 studs on). Sleepers 8 studs wide. The 90° crossing is the 9V one (32087); the plastic system never had a crossing.",
   "radii": { "R40": 320 },
   "angles": { "curve": 22.5, "out": 36.87, "back": 14.37 },
+  "roles": { "straight": "53401", "curve": "53400", "turnoutLeft": "53407", "turnoutRight": "53404", "counterCurve": "53400", "buffer": "lego-buffer" },
   "pieces": [
     { "article": "53401", "type": "straight", "length": 128, "name": "Straight (16 studs)" },
     { "article": "53400", "type": "curve", "radius": "R40", "angle": "curve", "name": "Curve R40 22.5°" },

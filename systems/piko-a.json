@@ -1,0 +1,58 @@
+{
+  "$schema": "./track-system.schema.json",
+  "id": "piko-a",
+  "name": "PIKO A track",
+  "maker": "PIKO",
+  "scale": "H0",
+  "gauge": 16.5,
+  "roadbed": { "width": 31, "verified": false },
+  "source": "PIKO A-Gleis brochure (art. 99556): straights G239 239.07, G231 230.93, G119 119.54, G115 115.46, G107 107.32, G62 61.88 mm; R1 360, R2 421.88, R3 483.75, R4 545.63 mm at 30°; R9 907.97 mm at 15°; turnouts 15°, straight G239, branch R9; track spacing 61.88 mm on a 470 mm grid. The track has no ballast bed; 31 mm is the sleeper length.",
+  "radii": { "R1": 360, "R2": 421.88, "R3": 483.75, "R4": 545.63, "R9": 907.97 },
+  "angles": { "turnout": 15 },
+  "roles": { "straight": "55200", "curve": "55211", "turnoutLeft": "55220", "turnoutRight": "55221", "counterCurve": "55219", "buffer": "55280" },
+  "pieces": [
+    { "article": "55200", "type": "straight", "length": 239.07, "name": "Straight G239" },
+    { "article": "55201", "type": "straight", "length": 230.93, "name": "Straight G231" },
+    { "article": "55202", "type": "straight", "length": 119.54, "name": "Straight G119" },
+    { "article": "55203", "type": "straight", "length": 115.46, "name": "Straight G115" },
+    { "article": "55204", "type": "straight", "length": 107.32, "name": "Straight G107" },
+    { "article": "55205", "type": "straight", "length": 61.88, "name": "Straight G62" },
+
+    { "article": "55211", "type": "curve", "radius": "R1", "angle": 30 },
+    { "article": "55251", "type": "curve", "radius": "R1", "angle": 7.5 },
+    { "article": "55212", "type": "curve", "radius": "R2", "angle": 30 },
+    { "article": "55252", "type": "curve", "radius": "R2", "angle": 7.5 },
+    { "article": "55213", "type": "curve", "radius": "R3", "angle": 30 },
+    { "article": "55214", "type": "curve", "radius": "R4", "angle": 30 },
+    { "article": "55219", "type": "curve", "radius": "R9", "angle": "turnout", "name": "Curve R9 15° (turnout counter-curve)" },
+
+    { "article": "55220", "type": "paths", "category": "turnout", "name": "Left turnout WL 15°",
+      "paths": [
+        { "segments": [{ "line": 239.07 }] },
+        { "segments": [{ "arc": "R9", "angle": "turnout" }] }
+      ],
+      "note": "Branch an R9 arc from the start (no lead-in), so that with an R9 counter-curve it ends on PIKO's 470 × 61.88 mm grid." },
+    { "article": "55221", "mirrorOf": "55220", "name": "Right turnout WR 15°" },
+    { "article": "55225", "type": "paths", "category": "turnout", "name": "Three-way turnout W3 15°",
+      "paths": [
+        { "segments": [{ "line": 239.07 }] },
+        { "segments": [{ "arc": "R9", "angle": "turnout" }] },
+        { "segments": [{ "arc": "R9", "angle": "turnout", "turn": "right" }] }
+      ],
+      "note": "Branches as on the WL and WR turnouts." },
+
+    { "article": "55224", "type": "crossing", "length": 239.07, "angle": "turnout", "slips": true, "name": "Double slip switch DKW 15°" },
+    { "article": "55240", "type": "crossing", "length": 239.07, "angle": "turnout", "name": "Crossing K15" },
+    { "article": "55241", "type": "crossing", "length": 119.54, "angle": 30, "name": "Crossing K30" },
+
+    { "article": "55280", "type": "buffer", "length": 61.88, "name": "Buffer stop (on a G62)", "note": "PIKO's buffer stop clips onto a straight; modelled here on a G62 end piece." }
+  ],
+  "checks": [
+    { "name": "A full circle of R1 curves closes", "route": [["55211"]], "times": 12, "closes": true },
+    { "name": "A full circle of R4 curves closes", "route": [["55214"]], "times": 12, "closes": true },
+    { "name": "Twenty-four R9 curves make a circle", "route": [["55219"]], "times": 24, "closes": true },
+    { "name": "G239 and G231 make the 470 mm module", "route": [["55200"], ["55201"]], "end": { "x": 470 }, "tolerance": 0.01 },
+    { "name": "Turnout plus R9 counter-curve gives a parallel track 61.88 mm over, 470 mm on", "route": [["55220", "a", "c"], ["55219", "b", "a"]], "end": { "x": 470, "y": 61.88, "heading": 0 }, "tolerance": 0.1 },
+    { "name": "R1 to R2 is one track spacing", "route": [["55212"], ["55212"], ["55212"]], "end": { "x": 421.88, "y": 421.88, "heading": 90 }, "tolerance": 0.01 }
+  ]
+}

@@ -23,7 +23,12 @@ const hideStart = () => { startBox.hidden = true; };
 document.addEventListener('change', (e) => {
   const t = e.target as HTMLInputElement;
   if (t.name === 'np-sys') $<HTMLSelectElement>('#np-scale').value = t.value === 'lego' ? 'L' : 'H0';
-  if (t.id === 'np-scale') { const r = document.querySelector<HTMLInputElement>(`input[name="np-sys"][value="${t.value === 'L' ? 'lego' : 'marklin-c'}"]`); if (r) r.checked = true; }
+  if (t.id === 'np-scale') {
+    // keep an H0 system that is already chosen; otherwise the first of the scale
+    const cur = (document.querySelector('input[name="np-sys"]:checked') as HTMLInputElement | null)?.value;
+    const want = t.value === 'L' ? 'lego' : cur && cur !== 'lego' ? cur : 'marklin-c';
+    const r = document.querySelector<HTMLInputElement>(`input[name="np-sys"][value="${want}"]`); if (r) r.checked = true;
+  }
 });
 function createProject() {
   const val = (name: string) => (document.querySelector(`input[name="${name}"]:checked`) as HTMLInputElement).value;
@@ -36,6 +41,10 @@ function createProject() {
   });
   sel.clear(); app.selConn = null; app.last = null; runningIds.clear(); app.net = null;
   // LEGO: LEGO trains to start with, and no limit to owned stock (none of it is LEGO)
+  // a system other than Märklin C: the example stock of owned track is Märklin C, so no limit to it
+  if (state.system.track !== 'marklin-c' && state.system.track !== 'lego') { state.own.build = false; state.own.generate = false; ui.genStock = 'all'; }
+  // nor a count of pieces short against it (fill in your own pieces in the Track tab to count again)
+  if (state.system.track !== 'marklin-c') state.inventory.enabled = false;
   if (state.system.track === 'lego') { state.trains = legoTrains(); state.own.trains = false; state.own.build = false; state.own.generate = false; ui.genStock = 'all'; }
   // the controls follow
   for (const k of Object.keys(state.own) as (keyof typeof state.own)[]) { const box = document.getElementById(`own-${k}`) as HTMLInputElement | null; if (box) box.checked = !!state.own[k]; }

@@ -1,0 +1,52 @@
+{
+  "$schema": "./track-system.schema.json",
+  "id": "roco-geoline",
+  "name": "Roco geoLINE",
+  "maker": "Roco",
+  "scale": "H0",
+  "gauge": 16.5,
+  "roadbed": { "width": 44, "verified": false },
+  "source": "Roco geoLINE manual and article descriptions: standard straight G200 200 mm, compensation straights G185 and G76.5; R2 358, R3 434.5, R4 511.1 mm at 30°; 22.5° turnouts 200 mm long with a 502.7 mm branch, and a counter-curve of the same radius. The system grid is 385 × 76.5 mm. The roadbed width is an estimate.",
+  "radii": { "R2": 358, "R3": 434.5, "R4": 511.1, "branch": 502.7 },
+  "angles": { "turnout": 22.5 },
+  "roles": { "straight": "61110", "curve": "61122", "turnoutLeft": "61140", "turnoutRight": "61141", "counterCurve": "61128", "buffer": "geoline-buffer" },
+  "pieces": [
+    { "article": "61110", "type": "straight", "length": 200, "name": "Straight G200" },
+    { "article": "61111", "type": "straight", "length": 185, "name": "Straight G185" },
+    { "article": "61113", "type": "straight", "length": 100, "name": "Straight G100" },
+    { "article": "61112", "type": "straight", "length": 76.5, "name": "Straight G76.5" },
+
+    { "article": "61122", "type": "curve", "radius": "R2", "angle": 30 },
+    { "article": "61129", "type": "curve", "radius": "R2", "angle": 7.5 },
+    { "article": "61123", "type": "curve", "radius": "R3", "angle": 30 },
+    { "article": "61130", "type": "curve", "radius": "R3", "angle": 7.5 },
+    { "article": "61124", "type": "curve", "radius": "R4", "angle": 30 },
+    { "article": "61128", "type": "curve", "radius": "branch", "angle": "turnout", "name": "Counter-curve 502.7 mm 22.5°" },
+
+    { "article": "61140", "type": "paths", "category": "turnout", "name": "Left turnout 22.5°",
+      "paths": [
+        { "segments": [{ "line": 200 }] },
+        { "segments": [{ "arc": "branch", "angle": "turnout" }] }
+      ],
+      "note": "Branch a 502.7 mm arc from the start, so that turnout, counter-curve and G185 keep the 385 × 76.5 mm grid." },
+    { "article": "61141", "mirrorOf": "61140", "name": "Right turnout 22.5°" },
+    { "article": "61160", "type": "paths", "category": "turnout", "name": "Three-way turnout 22.5°",
+      "paths": [
+        { "segments": [{ "line": 200 }] },
+        { "segments": [{ "arc": "branch", "angle": "turnout" }] },
+        { "segments": [{ "arc": "branch", "angle": "turnout", "turn": "right" }] }
+      ],
+      "note": "Roco says it keeps the grid; branches assumed as on the single turnouts." },
+    { "article": "61164", "type": "crossing", "length": 200, "angle": "turnout", "slips": true, "name": "Double slip switch 22.5°" },
+
+    { "article": "geoline-buffer", "type": "buffer", "length": 76.5, "name": "Buffer stop (on a G76.5)", "note": "No geoLINE buffer article was found in the sources; modelled as a G76.5 end piece with a buffer stop." }
+  ],
+  "checks": [
+    { "name": "A full circle of R2 curves closes", "route": [["61122"]], "times": 12, "closes": true },
+    { "name": "A full circle of R3 curves closes", "route": [["61123"]], "times": 12, "closes": true },
+    { "name": "A full circle of R4 curves closes", "route": [["61124"]], "times": 12, "closes": true },
+    { "name": "Turnout plus counter-curve gives the 385 × 76.5 mm grid", "route": [["61140", "a", "c"], ["61128", "b", "a"]], "end": { "x": 385, "y": 76.5, "heading": 0 }, "tolerance": 0.5 },
+    { "name": "Turnout and G185 make 385 mm", "route": [["61140"], ["61111"]], "end": { "x": 385, "y": 0 }, "tolerance": 0.01 },
+    { "name": "Quarter circles of R2 and R3 are one track spacing apart", "route": [["61123"], ["61123"], ["61123"]], "end": { "x": 434.5, "y": 434.5, "heading": 90 }, "tolerance": 0.01 }
+  ]
+}

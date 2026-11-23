@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import { analyse, attach } from '../src/layout.ts';
 import { BUILT_IN, motifFrom, motifs, placeMotif } from '../src/motifs.ts';
 import { sceneryProblems } from '../src/scenery.ts';
+import { allRoleMotifs } from '../src/role-motifs.ts';
 
 const big = [{ x: -1e5, y: -1e5 }, { x: 1e5, y: -1e5 }, { x: 1e5, y: 1e5 }, { x: -1e5, y: 1e5 }];
 
 test('every built-in motif is laid without collisions, its scenery clear of the track', () => {
-  assert.equal(motifs().filter((m) => !m.closed).length, BUILT_IN.length);
+  assert.equal(motifs().filter((m) => !m.closed).length, BUILT_IN.length + allRoleMotifs(BUILT_IN).length);
   for (const m of motifs()) {
     const a = analyse(m.pieces, big);
     assert.equal([...a.collisions].filter((id) => !a.lowClearance.has(id)).length, 0, m.id);
@@ -27,6 +28,18 @@ test('every built-in motif is laid without collisions, its scenery clear of the 
 
 test('a passing loop closes: only its two through ends are open', () => {
   for (const id of ['passing-loop', 'station-2', 'station-long']) assert.equal(motifs().find((m) => m.id === id)!.ends.length, 2, id);
+});
+
+test('every system with roles gets a passing loop and a station that close', () => {
+  for (const sys of ['marklin-k', 'roco-geoline', 'piko-a', 'trix-c']) {
+    const pre = sys === 'trix-c' ? 'trix-' : `${sys}-`;
+    for (const id of sys === 'trix-c' ? ['passing-loop', 'station-2'] : ['passing-loop', 'station']) {
+      const m = motifs().find((x) => x.id === pre + id);
+      assert.ok(m, pre + id);
+      assert.equal(m.ends.length, 2, pre + id);
+      assert.ok(m.pieces.every((p) => p.article !== '24188'), `${pre + id}: no Märklin C pieces`);
+    }
+  }
 });
 
 test('placing a motif at an open end joins it to the layout, from either of its ends', () => {
