@@ -22,8 +22,9 @@
   keeps a plate girder just where it crosses other track.
 - The left panel is only as tall as what it shows, and the tool wheel and brush settings move in
   underneath it when there is room.
-- Raising terrain on an L or U shaped table no longer briefly shows the missing corner while
-  the mouse button is down.
+- Hills stop exactly at the table outline: on an L or U shaped table they no longer smear
+  across the missing corner (also not briefly while raising terrain), and a hole cut in a hill
+  no longer leaves a ring of slivers around it.
 - Dragging an object, area or track piece from a list no longer selects text on the page.
 
 ## 0.5.1, November 2026

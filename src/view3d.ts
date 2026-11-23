@@ -21,7 +21,7 @@ import { tunnelRuns } from './terrain.ts';
 import { groundCanvas, masonryCanvas, materialCanvas, MATERIAL_MM, noise, rippleCanvas } from './ground.ts';
 import type { Placed } from './layout.ts';
 import { samplePath } from './render.ts';
-import { type Hole, nearestEdge, type Pt } from './table.ts';
+import { type Hole, type Pt } from './table.ts';
 
 /** Cross-section of C track (estimated): roadbed, sleepers and rails, heights above the base. */
 export const PROFILE = {
@@ -443,19 +443,14 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
 
   // ---- hills: the shown ground, textured with the same picture so painted ground runs on over them ----
   const { cols, rows, step, x0, y0, h: hs } = gr, dist = edgeDistance(l.table, l.holes);
-  const pos = new Float32Array(cols * rows * 3), uv = new Float32Array(cols * rows * 2), idx: number[] = [];
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    let x = x0 + i * step, y = y0 + j * step;
-    // a point off the table is pulled onto the table edge, so the hill ends exactly there
-    if (dist(x, y) < 0) { const q = nearestEdge(l.table, l.holes, x, y); x = q.x; y = q.y; }
-    const k = j * cols + i;
-    pos.set([x, hs[k], -y], k * 3);
+  // the hill ends exactly at the table edge and the edges of holes, where the fascia closes it off
+  const flatAt = (k: number) => k < cols * rows && hs[k] < 0.5;
+  const cut = clippedGrid(cols, rows, x0, y0, step, Infinity, Infinity, dist, (a, b, c) => !(flatAt(a) && flatAt(b) && flatAt(c)));
+  const nv = cut.pts.length / 2, pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = cut.idx;
+  for (let k = 0; k < nv; k++) {
+    const x = cut.pts[k * 2], y = cut.pts[k * 2 + 1];
+    pos.set([x, k < cut.grid ? hs[k] : gr.at(x, y), -y], k * 3);
     uv.set([(x - bx) / W, (y - by) / H], k * 2);
-  }
-  for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
-    const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
-    if (hs[a] < 0.5 && hs[b] < 0.5 && hs[c] < 0.5 && hs[d] < 0.5) continue; // flat table: no terrain drawn
-    idx.push(a, b, c, b, d, c);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -571,6 +566,53 @@ function tableShape(table: Pt[], holes: Hole[]): THREE.Shape {
     shape.holes.push(path);
   }
   return shape;
+}
+/**
+ * A grid of triangles cut off exactly at the table outline (and the edges of holes): triangles
+ * fully on the table stay, those fully off go, and those across the edge are clipped there.
+ * Returns the points (x, y), the first cols × rows of them the grid itself, and the triangles.
+ * `keep` can leave out a triangle of the grid, e.g. where the table is flat.
+ */
+function clippedGrid(cols: number, rows: number, x0: number, y0: number, step: number, W: number, H: number,
+  dist: (x: number, y: number) => number, keep: (a: number, b: number, c: number) => boolean = () => true) {
+  const pts: number[] = [];
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) pts.push(x0 + Math.min(i * step, W), y0 + Math.min(j * step, H));
+  const n = cols * rows, on = new Uint8Array(n);
+  for (let k = 0; k < n; k++) on[k] = dist(pts[k * 2], pts[k * 2 + 1]) >= 0 ? 1 : 0;
+  // where a grid line crosses the edge: found by halving, kept just on the table; shared by both triangles
+  const cross = new Map<number, number>();
+  const crossing = (a: number, b: number) => {
+    if (!on[a]) [a, b] = [b, a];
+    const key = Math.min(a, b) * n + Math.max(a, b), got = cross.get(key);
+    if (got !== undefined) return got;
+    let ix = pts[a * 2], iy = pts[a * 2 + 1], ox = pts[b * 2], oy = pts[b * 2 + 1];
+    for (let it = 0; it < 12; it++) {
+      const mx = (ix + ox) / 2, my = (iy + oy) / 2;
+      if (dist(mx, my) >= 0) { ix = mx; iy = my; } else { ox = mx; oy = my; }
+    }
+    const id = pts.length / 2;
+    pts.push(ix, iy); cross.set(key, id);
+    return id;
+  };
+  const idx: number[] = [];
+  const tri = (a: number, b: number, c: number) => {
+    if (!keep(a, b, c)) return;
+    const vs = [a, b, c], ins = on[a] + on[b] + on[c];
+    if (ins === 3) { idx.push(a, b, c); return; }
+    if (ins === 0) return;
+    const poly: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      const p = vs[k], q = vs[(k + 1) % 3];
+      if (on[p]) poly.push(p);
+      if (on[p] !== on[q]) poly.push(crossing(p, q));
+    }
+    for (let k = 1; k + 1 < poly.length; k++) idx.push(poly[0], poly[k], poly[k + 1]);
+  };
+  for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+    const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
+    tri(a, b, c); tri(b, d, c);
+  }
+  return { pts, idx, grid: n };
 }
 /**
  * The fascia: where the terrain meets the table edge (or the edge of a hole) a board rises from
@@ -1170,18 +1212,13 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
     if (!P || !lastLayout) return null;
     if (!live) {
       const step = Math.max(8, Math.sqrt((P.W * P.H) / 60000)), cols = Math.ceil(P.W / step) + 1, rows = Math.ceil(P.H / step) + 1;
-      const pos = new Float32Array(cols * rows * 3), uv = new Float32Array(cols * rows * 2), idx: number[] = [];
-      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        const k = j * cols + i, x = P.bx + Math.min(i * step, P.W), y = P.by + Math.min(j * step, P.H);
-        pos.set([x, 0, -y], k * 3); uv.set([(x - P.bx) / P.W, (y - P.by) / P.H], k * 2);
-      }
-      // only squares on the table: off it (an L or U table's missing corner, a hole) nothing is drawn
+      // only what is on the table: off it (an L or U table's missing corner, a hole) nothing is drawn
       const edge = edgeDistance(lastLayout.table, lastLayout.holes);
-      const on = new Uint8Array(cols * rows);
-      for (let k = 0; k < cols * rows; k++) on[k] = edge(pos[k * 3], -pos[k * 3 + 2]) >= 0 ? 1 : 0;
-      for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
-        const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
-        if (on[a] && on[b] && on[c] && on[d]) idx.push(a, b, c, b, d, c);
+      const cut = clippedGrid(cols, rows, P.bx, P.by, step, P.W, P.H, edge);
+      const nv = cut.pts.length / 2, pos = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = cut.idx;
+      for (let k = 0; k < nv; k++) {
+        const x = cut.pts[k * 2], y = cut.pts[k * 2 + 1];
+        pos.set([x, 0, -y], k * 3); uv.set([(x - P.bx) / P.W, (y - P.by) / P.H], k * 2);
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setIndex(idx);
