@@ -204,10 +204,15 @@ body[data-control=analog] #sec-digital,body[data-control=analog] #sec-addr,body[
 /* ---- 3D is for viewing: the editing tools step aside ---- */
 .note3d{display:none;margin:8px 0;padding:8px 10px;border:1.5px solid var(--ink);font-size:12px;line-height:1.45}
 body[data-view="3d"] .note3d{display:block}
-body[data-view="3d"] #wheel,body[data-view="3d"] #twheel,body[data-view="3d"] #obj-sel,
-body[data-view="3d"] .t-table details.sec:not(#sec-ground):not(#sec-terrain),body[data-view="3d"] .t-track details.sec,
-body[data-view="3d"][data-mode=table] .side.right,body[data-view="3d"][data-mode=track] .side.right,
-body[data-view="3d"] #status{display:none!important}
+/* the track is edited in 3D as well: its panels, list and wheel stay (not in the cab) */
+body[data-view="3d"] #twheel,body[data-view="3d"] #obj-sel,
+body[data-view="3d"] .t-table details.sec:not(#sec-ground):not(#sec-terrain),
+body[data-view="3d"][data-mode=table] .side.right,
+body.in-cab[data-view="3d"] #wheel,body.in-cab[data-view="3d"][data-mode=track] .side.right,
+body[data-view="3d"]:not([data-mode=track]) #status{display:none!important}
+.edit-hint{display:none!important}body.editing3d[data-view="3d"] .edit-hint{display:inline-block!important}body.editing3d .orbit-hint{display:none!important}
+body[data-mode=track] [data-scenery][data-platform]{pointer-events:auto;cursor:move}
+#plat-sel{margin:8px 0}#plat-sel .row{margin:6px 0 0}#plat-sel[hidden]{display:none}
 .viewbar .glass{display:none;align-items:center;gap:5px;font-size:11.5px;padding:0 8px;border-left:1px solid var(--line);white-space:nowrap}
 body[data-view="3d"] .viewbar .glass{display:flex}
 
