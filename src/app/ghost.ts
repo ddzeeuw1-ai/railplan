@@ -6,8 +6,9 @@ import { type Pt } from '../table.ts';
 import { app, changed, one, sel, snapshot } from './context.ts';
 import { remaining } from './editing.ts';
 import { cancelDrag } from './input.ts';
-import { drawLine, drawPiece, toWorld } from './plan.ts';
-import { $, state, svg } from './state.ts';
+import { planPoint, refresh3d, snapReach } from './edit3d.ts';
+import { drawLine, drawPiece } from './plan.ts';
+import { $, state } from './state.ts';
 
 export function drawCurve(from: WorldConn, left: Record<string, number> | null): string {
   const prev = state.pieces.find((q) => q.id === from.piece);
@@ -23,6 +24,7 @@ export function turnoutInto(over: Placed, from: WorldConn, cursor: Pt): (Drawn &
 export function drawGhost() {
   const g = document.getElementById('ghost');
   if (!g) return;
+  if (app.is3d) refresh3d();
   if (!app.ghost) { g.innerHTML = ''; return; }
   const colour = app.ghost.clean ? (app.ghost.connected ? '#2f6b4a' : '#1d2a35') : '#c2553a';
   g.innerHTML = [...(app.ghost.swap ? [app.ghost.swap] : []), ...app.ghost.pieces].map((p) => `<g opacity=".6">${drawPiece(p)}</g>${drawLine(p, colour, 8, 0.9)}`).join('');
@@ -44,11 +46,10 @@ export function commitGhost(pieces: Placed[], snapped: { target: WorldConn; via:
 }
 export function moveCarry() {
   if (!app.carry?.active) return;
-  const r = svg.getBoundingClientRect();
-  const over = document.elementFromPoint(app.carry.cx, app.carry.cy);
-  if (!over || !svg.contains(over)) { app.ghost = null; app.carry.snap = null; return drawGhost(); }
-  const w = toWorld(app.carry.cx - r.left, app.carry.cy - r.top);
-  const hit = snapPlacement(app.carry.article, w, app.carry.rot, app.ana.open, 60 / state.view.s, 900000);
+  // over the plan or over the 3D view
+  const w = planPoint(app.carry.cx, app.carry.cy);
+  if (!w) { app.ghost = null; app.carry.snap = null; return drawGhost(); }
+  const hit = snapPlacement(app.carry.article, w, app.carry.rot, app.ana.open, snapReach(60), 900000);
   app.carry.snap = hit.target ? { target: hit.target, via: hit.via } : null;
   const a = analyse([...state.pieces, hit.placed], state.table, state.holes);
   app.ghost = { pieces: [hit.placed], connected: !!hit.target, clean: !a.collisions.has(900000) && !a.outside.has(900000) };

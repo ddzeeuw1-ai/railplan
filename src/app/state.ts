@@ -89,6 +89,6 @@ export const save = () => {
 
 // Interface: which sidebars are open, which sections are expanded, which pane shows on the right
 const UI = 'modelspoor.ui.v1';
-export const ui: { left: boolean; right: boolean; open: Record<string, boolean>; pane: 'parts' | 'proposals' | 'motifs'; startup: boolean; hour: number; weather: string; genStock?: string; genWishes?: string[]; signalBox?: boolean; signalBoxStyle?: 'display' | 'levers' | 'buttons'; brushR?: number; brushK?: number } = { left: true, right: true, open: {}, pane: 'parts', startup: true, hour: 14, weather: 'clear' };
+export const ui: { left: boolean; right: boolean; open: Record<string, boolean>; pane: 'parts' | 'proposals' | 'motifs'; startup: boolean; hour: number; weather: string; /** Minutes the running clock takes for a whole day. */ daySpeed?: number; genStock?: string; genWishes?: string[]; signalBox?: boolean; signalBoxStyle?: 'display' | 'levers' | 'buttons'; brushR?: number; brushK?: number } = { left: true, right: true, open: {}, pane: 'parts', startup: true, hour: 14, weather: 'clear' };
 try { Object.assign(ui, JSON.parse(localStorage.getItem(UI) ?? '{}')); } catch { /* defaults */ }
 export const saveUi = () => { try { localStorage.setItem(UI, JSON.stringify(ui)); } catch { /* not essential */ } };

@@ -6,6 +6,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { C_TRACK, RENDER } from './c-track.ts';
 import type { Pose } from './geometry.ts';
 import { pierSpots } from './elevation.ts';
+import { routeSamples, supportsOf, type Sample } from './supports.ts';
+import { buildBanks, buildBridges } from './supports3d.ts';
 import { AREAS, crossings, kindOf, outlineOf, widthOf, type Area, type Crossing, type SceneryItem } from './scenery.ts';
 import { lookOf } from './trains.ts';
 import { systemOf } from './c-track.ts';
@@ -39,6 +41,11 @@ export interface TrainView {
   vehicles: { x: number; y: number; z: number; angle: number; pitch: number; len: number; loc: boolean; model?: string; turn?: number; span?: number }[];
 }
 export interface Signal3D { x: number; y: number; z: number; red: boolean; /** size: 1 for H0, larger for LEGO trains */ scale?: number; /** direction the trains it guards run in (degrees) */ heading?: number; kind?: string; /** lamp colours top to bottom ('#rrggbb'; dark grey = off) */ lamps?: string[] }
+/** Editing marks drawn over the layout: dots (open ends, A and B) a fixed size on screen, and bands along the track (selection, previews). */
+export interface Marks3D {
+  dots?: { x: number; y: number; z: number; colour: string; fill: string; px: number; label?: string }[];
+  bands?: { pts: { x: number; y: number; z: number }[]; colour: string; width: number; opacity: number; closed?: boolean }[];
+}
 export interface Layout3D { table: Pt[]; holes: Hole[]; pieces: Placed[]; signals?: Signal3D[]; scenery?: SceneryItem[]; areas?: Area[]; terrain?: Terrain | null; surface?: Surface | null; glass?: boolean }
 
 /** Materials that glow at night (lit windows, lamps); their strength follows the time of day. */
@@ -48,24 +55,6 @@ const COL = {
   bedding: 0x8f8b82, sleeper: 0x4f4338, rail: 0xb8bcc2, deck: 0xc9c2b2, pier: 0xb3ab9a,
 };
 
-interface Sample { x: number; y: number; z: number; h: number }
-
-/** Samples along every route of a placed piece, with height linear between the connectors. */
-function routeSamples(p: Placed): Sample[][] {
-  const piece = C_TRACK[p.article];
-  const r = (p.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
-  return piece.routes.map((route) => {
-    const pts: Pose[] = samplePath(route.start, route.segments, 4);
-    const z0 = p.z?.[route.from] ?? 0, z1 = route.to ? p.z?.[route.to] ?? z0 : z0;
-    let run = 0;
-    const cum = pts.map((q, i) => (i ? (run += Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y)) : 0));
-    const total = run || 1;
-    return pts.map((q, i) => ({
-      x: p.x + c * q.x - s * q.y, y: p.y + s * q.x + c * q.y,
-      z: z0 + ((z1 - z0) * cum[i]) / total, h: ((q.heading + p.rot) * Math.PI) / 180,
-    }));
-  });
-}
 
 /**
  * Sweeps an open cross-section (across, height) along a run of samples and adds the triangles to `out`.
@@ -154,7 +143,7 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
   for (const p of pieces) {
     if (!C_TRACK[p.article]) continue;
     const routes = routeSamples(p);
-    const raised = !!p.z && Object.values(p.z).some((v) => v > 0.5);
+    const raised = !!p.z && Object.values(p.z).some((v) => v > 0.5) && !p.bank;
     if (systemOf(p.article) === 'lego') {
       // LEGO track: plastic rails on wide sleepers, straight on the table (or on a deck when raised)
       routes.forEach((pts, k) => {
@@ -237,6 +226,10 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
       group.add(b);
     }
   }
+  // embankments and walls instead of piers, and bridges where raised track crosses other track
+  const sup = supportsOf(pieces);
+  if (sup.banks.length) group.add(buildBanks(sup.banks, maxAniso, snowy));
+  if (sup.bridges.length) group.add(buildBridges(sup.bridges, maxAniso));
   return group;
 }
 
@@ -883,6 +876,19 @@ export interface View3D {
   setBrush(b: { radius: number; colour: string } | null, on?: (phase: 'start' | 'move' | 'end', x: number, y: number) => void): void;
   /** Called with the point on the plan where the user clicks (not drags) in the view; null to stop. */
   setPicker(on: ((x: number, y: number) => void) | null): void;
+  /** Editing marks over the layout (replaces the earlier ones). */
+  setMarks(m: Marks3D): void;
+  /**
+   * Editing with the left button. `down`: return true to take the drag (the camera then stays put);
+   * `move` and `up` follow for a drag that was taken; `click` comes for a press that was not taken and did not move.
+   */
+  setEditor(on: ((phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent) => boolean | void) | null): void;
+  /** The point of the layout (plan mm, z = height) under a point on the screen (client pixels), or null. */
+  planAt(cx: number, cy: number): { x: number; y: number; z: number } | null;
+  /** The point at height z under a point on the screen, or null. */
+  planAtHeight(cx: number, cy: number, z: number): { x: number; y: number } | null;
+  /** Where a point of the layout shows on the screen (client pixels). */
+  screenOf(x: number, y: number, z: number): { x: number; y: number };
   /** The point on the plan (mm) under a point on the screen (client pixels), on the ground or the hills; null off the table. */
   groundAt(clientX: number, clientY: number): Pt | null;
   /** Lights up a round spot on the ground, e.g. where a dragged object will land; null hides it. */
@@ -1098,6 +1104,62 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
     const hit = ray.intersectObjects([land, world, sigs, trainGroup], true)[0];
     if (hit) onPick(hit.point.x, -hit.point.z);
   });
+  // ---- track editing: the app decides what a press does; a press it takes does not move the camera ----
+  let onEdit: ((phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent) => boolean | void) | null = null, editing = false, editPress: { x: number; y: number } | null = null;
+  // listened to on the window while capturing, so it comes before the camera controls on the canvas
+  window.addEventListener('pointerdown', (e) => {
+    if (e.target !== canvas || !onEdit || brush || cab || e.button !== 0) return;
+    editPress = { x: e.clientX, y: e.clientY };
+    if (onEdit('down', e)) { editing = true; editPress = null; e.stopImmediatePropagation(); e.preventDefault(); canvas.setPointerCapture(e.pointerId); }
+  }, true);
+  canvas.addEventListener('pointermove', (e) => { if (editing) onEdit?.('move', e); });
+  canvas.addEventListener('pointerup', (e) => {
+    if (editing) { editing = false; onEdit?.('up', e); return; }
+    const p0 = editPress; editPress = null;
+    if (p0 && Math.hypot(e.clientX - p0.x, e.clientY - p0.y) <= 5) onEdit?.('click', e);
+  });
+  canvas.addEventListener('pointercancel', (e) => { if (editing) { editing = false; onEdit?.('up', e); } editPress = null; });
+  const rayAt = (cx: number, cy: number) => {
+    const r = canvas.getBoundingClientRect();
+    ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    return ray;
+  };
+  // ---- editing marks: dots that keep their size on screen, and bands laid along the track ----
+  const marks = new THREE.Group();
+  marks.renderOrder = 10;
+  scene.add(marks);
+  const dotTex = new Map<string, THREE.Texture>();
+  const dotTexture = (colour: string, fill: string, label = '') => {
+    const k = `${colour}|${fill}|${label}`;
+    let t = dotTex.get(k);
+    if (!t) {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+      const c = cv.getContext('2d')!;
+      c.beginPath(); c.arc(32, 32, 27, 0, Math.PI * 2); c.fillStyle = fill; c.fill();
+      c.lineWidth = 8; c.strokeStyle = colour; c.stroke();
+      if (label) { c.fillStyle = '#fff'; c.font = 'bold 34px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, 32, 34); }
+      t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+      dotTex.set(k, t);
+    }
+    return t;
+  };
+  const sizeDots = () => {
+    const h = canvas.clientHeight || 1, k = (2 * Math.tan((camera.fov * Math.PI) / 360)) / h;
+    for (const o of marks.children) if (o instanceof THREE.Sprite) { const px = o.userData.px as number; o.scale.set(px * k, px * k, 1); }
+  };
+  const bandGeometry = (pts: { x: number; y: number; z: number }[], width: number, closed: boolean) => {
+    const n = pts.length, pos: number[] = [], idx: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)];
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, nx = (-dy / d) * width / 2, ny = (dx / d) * width / 2, q = pts[i], up = q.z + RAIL_TOP + 1.5;
+      pos.push(q.x + nx, up, -(q.y + ny), q.x - nx, up, -(q.y - ny));
+    }
+    for (let i = 0; i < (closed ? n : n - 1); i++) { const a = 2 * i, b = 2 * ((i + 1) % n); idx.push(a, a + 1, b, a + 1, b + 1, b); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    return g;
+  };
   const endStroke = () => { if (!brushDown) return; brushDown = false; onBrush?.('end', 0, 0); };
   canvas.addEventListener('pointerup', endStroke);
   canvas.addEventListener('pointercancel', endStroke);
@@ -1286,6 +1348,35 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       canvas.style.cursor = b ? 'crosshair' : '';
       draw();
     },
+    setMarks(m) {
+      for (const o of [...marks.children]) { marks.remove(o); if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } else if (o instanceof THREE.Sprite) o.material.dispose(); }
+      for (const b of m.bands ?? []) {
+        if (b.pts.length < 2) continue;
+        const mesh = new THREE.Mesh(bandGeometry(b.pts, b.width, !!b.closed), new THREE.MeshBasicMaterial({ color: new THREE.Color(b.colour), transparent: true, opacity: b.opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
+        mesh.renderOrder = 10; mesh.frustumCulled = false;
+        marks.add(mesh);
+      }
+      for (const d of m.dots ?? []) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(d.colour, d.fill, d.label), depthTest: false, depthWrite: false, sizeAttenuation: false }));
+        sp.position.set(d.x, d.z + RAIL_TOP + 3, -d.y); sp.userData.px = d.px; sp.renderOrder = 11;
+        marks.add(sp);
+      }
+      sizeDots();
+      draw();
+    },
+    setEditor(on) { onEdit = on; if (!on) editing = false; },
+    planAt(cx, cy) {
+      const hit = rayAt(cx, cy).intersectObjects(live ? [land, world, live] : [land, world], true).find((h) => h.object.visible);
+      return hit ? { x: hit.point.x, y: -hit.point.z, z: hit.point.y } : null;
+    },
+    planAtHeight(cx, cy, z) {
+      const p = rayAt(cx, cy).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -z), new THREE.Vector3());
+      return p ? { x: p.x, y: -p.z } : null;
+    },
+    screenOf(x, y, z) {
+      const v = new THREE.Vector3(x, z, -y).project(camera), r = canvas.getBoundingClientRect();
+      return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
+    },
     previewStroke(kind, t, sf, x, y, r) {
       lastTerrain = t;
       if (kind === 'sculpt' && t) { const m = liveHill(t); if (m) liveHeights(m, t, x, y, r); }
@@ -1317,6 +1408,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      sizeDots();
       draw();
     },
   };
