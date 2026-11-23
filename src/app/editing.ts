@@ -3,6 +3,7 @@ import { C_TRACK } from '../c-track.ts';
 import { chainOf, type Link } from '../elevation.ts';
 import { analyse, attach, exitOf, fitPlacements, matedConnectors, mates, mirrorPieces, replacements, rotatePieces, type WorldConn, worldConnectors, worldSamples, zOf } from '../layout.ts';
 import { bbox } from '../table.ts';
+import { kindOf, platformsBeside } from '../scenery.ts';
 import { app, changed, history, one, sel, snapshot } from './context.ts';
 import { fit, render } from './plan.ts';
 import { save, state } from './state.ts';
@@ -207,4 +208,20 @@ export function dragEnd(which: 'A' | 'B', fixed: { id: number; conn: string }, w
   sel.clear(); for (const id of ids) sel.add(id);
   app.selConn = null;
   render();
+}
+
+/** Platforms beside the selected straight track, on the left or the right as seen from A to B; replaces platforms already there. */
+export function platformsAlong(side: 'left' | 'right') {
+  const chain = selChain();
+  const run = chain ?? state.pieces.filter((p) => sel.has(p.id)).map((p) => ({ id: p.id, entry: C_TRACK[p.article].routes[0].from }));
+  const spots = platformsBeside(state.pieces, run, side);
+  if (!spots.length) { app.note = 'Platforms go beside straight track: select a run with straight pieces.'; return render(); }
+  snapshot();
+  // a platform already standing on one of these spots makes way for the new one
+  const taken = (q: { x: number; y: number }) => spots.some((s) => Math.hypot(s.x - q.x, s.y - q.y) < 30);
+  state.scenery = state.scenery.filter((q) => !(kindOf(q.kind)?.group === 'platform' && taken(q)));
+  let id = Math.max(0, ...state.scenery.map((x) => x.id));
+  for (const s of spots) state.scenery.push({ id: ++id, kind: 'platform', ...s });
+  app.note = `${spots.length} platform module${spots.length > 1 ? 's' : ''} placed on the ${side}${chain ? ', seen from A to B' : ''}. Click one to move or delete it.`;
+  save(); render();
 }
