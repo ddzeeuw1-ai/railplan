@@ -6,7 +6,7 @@ import { analyse, matedConnectors, pairReplacements, type Placed, replacements, 
 import { bounds, renderPiece } from '../render.ts';
 import { type AreaKind, AREAS, SCENERY } from '../scenery.ts';
 import { app, changed, one, sel, snapshot } from './context.ts';
-import { addPiece, remaining, replacePiece } from './editing.ts';
+import { addPiece, platformsAlong, remaining, replacePiece } from './editing.ts';
 import { sceneryShape } from './landscape.ts';
 import { render, xf } from './plan.ts';
 import { $, save, state } from './state.ts';
@@ -33,17 +33,28 @@ export function renderPalette() {
   let top = '';
   if (target) {
     const others = [...fits].filter((a) => a !== target.article);
-    top = `<div class="choice"><b>${target.article}</b> selected. Click a piece to replace it${hemmed ? '' : '; any piece fits an open end'}.</div>`;
+    top = `<div class="choice"><b>${target.article}</b> selected. Click a piece to replace it${hemmed ? '' : '; any piece fits an open end'}.${platformButtons()}</div>`;
     if (hemmed) top += `<h2>Fits this spot</h2>${others.map(row).join('') || '<div class="hint">No other piece has exactly this shape.</div>'}`;
     const pairs = pairsFor(target);
     if (pairs.length) top += `<h2>Two pieces instead</h2>` + pairs.map((pr, i) => pairRow(pr, i)).join('');
-  } else if (sel.size > 1) top = `<div class="choice"><b>${sel.size} pieces</b> selected. Drag to move, or use the tool wheel.</div>`;
+  } else if (sel.size > 1) top = `<div class="choice"><b>${sel.size} pieces</b> selected. Drag to move, or use the tool wheel.${platformButtons()}</div>`;
   const favs = state.favorites.filter((a) => C_TRACK[a] && inSystem(a));
   $('#palette').innerHTML = top + (favs.length ? `<h2>Favourites</h2>${favs.map(row).join('')}` : '') +
     groups.map(([cat, title]) => { const list = Object.values(activeSystem().pieces).filter((p) => p.category === cat); return list.length ? `<h2>${title}</h2>` + list.map((p) => row(p.article)).join('') : ''; }).join('') +
+    platformRows() +
     `<h2>Signals</h2><div class="row"><button id="signals-auto" title="Replaces the signals with a full set at logical places">Place signals automatically</button></div>` +
     SIGNAL_KINDS.map((k) => `<div class="piece" data-obj="signal:${k}" title="Drag onto a joint in the track"><svg viewBox="-14 -22 28 44" width="22" height="36">${signalIcon(k)}</svg><span><b>${KIND_NAMES[k]}</b>${SIGNAL_HINTS[k]}</span></div>`).join('');
   if (target) $('#right-body').scrollTop = 0;
+}
+/** Buttons that put platforms along the selected run (only when it has straight pieces). */
+function platformButtons(): string {
+  if (!state.pieces.some((p) => sel.has(p.id) && C_TRACK[p.article].category === 'straight')) return '';
+  return `<div class="row" style="margin-top:6px"><button id="plat-left" title="A platform module beside every straight piece of the selection, on the left seen from A to B">Platforms on the left</button><button id="plat-right" title="A platform module beside every straight piece of the selection, on the right seen from A to B">On the right</button></div>`;
+}
+/** Platforms belong to the track: put them along the selected run, or drag a module beside a straight piece. */
+function platformRows(): string {
+  return `<h2>Platforms</h2><div class="hint" style="margin:2px 0 6px">Select a run of track and use <b>Platforms on the left / on the right</b> at the top of this list, or drag a module beside a straight piece.</div>` +
+    SCENERY.filter((k) => k.group === 'platform').map((k) => `<div class="piece" data-obj="${k.id}" title="Drag beside a straight track"><svg viewBox="${-k.w / 2 - 4} ${-k.d / 2 - 4} ${k.w + 8} ${k.d + 8}" width="${Math.max(14, k.w * 0.2).toFixed(0)}" height="${Math.max(14, k.d * 0.2).toFixed(0)}">${sceneryShape(k.id, 2)}</svg><span><b>${k.name}</b>snaps beside straight track</span></div>`).join('');
 }
 const SIGNAL_KINDS: SignalKind[] = ['block', 'entry', 'exit', 'distant', 'shunt'];
 const SIGNAL_HINTS: Record<SignalKind, string> = {
@@ -93,10 +104,11 @@ function replaceByPair(i: number) {
   app.note = `Replaced by ${a.article} and ${b.article}.` + (free ? ' The open end is selected: add track there.' : '');
   changed();
 }
-/** Objects for the Table tab: landscape areas and lines, platforms, trees and buildings. */
+/** Objects for the Table tab: landscape areas and lines, trees and buildings (platforms are in the Track tab). */
 export function renderAssets() {
   $('#assets').innerHTML = `<h2>Landscape</h2>` + (Object.keys(AREAS) as AreaKind[]).map((a) => `<div class="piece" role="button" tabindex="0" data-area-tool="${a}" title="Click, then draw on the table"><svg viewBox="0 0 30 20" width="30" height="20">${AREAS[a].line ? `<path d="M2 16C10 16 12 4 28 4" fill="none" stroke="${AREAS[a].colour}" stroke-width="6" stroke-linecap="round"/>` : `<path d="M3 5L20 2L28 12L16 18L4 15Z" fill="${AREAS[a].colour}" fill-opacity=".6" stroke="#1d2a35"/>`}</svg><span><b>${AREAS[a].name}</b>${AREAS[a].hint}</span></div>`).join('') +
-    (['platform', 'tree', 'building'] as const).map((grp) => `<h2>${{ platform: 'Platforms', tree: 'Trees', building: 'Buildings' }[grp]}</h2>` + SCENERY.filter((k) => k.group === grp).map((k) => `<div class="piece" data-obj="${k.id}" title="Drag onto the table"><svg viewBox="${-k.w / 2 - 4} ${-k.d / 2 - 4} ${k.w + 8} ${k.d + 8}" width="${Math.max(14, k.w * 0.2).toFixed(0)}" height="${Math.max(14, k.d * 0.2).toFixed(0)}">${sceneryShape(k.id, 2)}</svg><span><b>${k.name}</b>${k.group === 'platform' ? 'snaps beside straight track' : k.shape === 'round' ? `⌀ ${k.w} mm` : `${k.w} × ${k.d} mm`}</span></div>`).join('')).join('');
+    (['tree', 'building'] as const).map((grp) => `<h2>${{ tree: 'Trees', building: 'Buildings' }[grp]}</h2>` + SCENERY.filter((k) => k.group === grp).map((k) => `<div class="piece" data-obj="${k.id}" title="Drag onto the table"><svg viewBox="${-k.w / 2 - 4} ${-k.d / 2 - 4} ${k.w + 8} ${k.d + 8}" width="${Math.max(14, k.w * 0.2).toFixed(0)}" height="${Math.max(14, k.d * 0.2).toFixed(0)}">${sceneryShape(k.id, 2)}</svg><span><b>${k.name}</b>${k.shape === 'round' ? `⌀ ${k.w} mm` : `${k.w} × ${k.d} mm`}</span></div>`).join('')).join('') +
+    `<div class="hint" style="margin-top:8px">Platforms are in the Track tab, with the track they stand beside.</div>`;
 }
 
 /** Wires up this part of the interface; called once at start-up. */
@@ -110,6 +122,8 @@ export function init() {
       save(); app.paletteKey = ''; render();
       return;
     }
+    const side = (e.target as Element).closest('#plat-left,#plat-right');
+    if (side) return platformsAlong(side.id === 'plat-left' ? 'left' : 'right');
     const pair = (e.target as Element).closest('[data-pair]');
     if (pair && !app.skipClick) return replaceByPair(Number(pair.getAttribute('data-pair')));
     const btn = (e.target as Element).closest('[data-add]');

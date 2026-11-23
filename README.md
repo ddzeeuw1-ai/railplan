@@ -60,6 +60,18 @@ sidings, a yard, an industry siding, crossovers, junctions). Drag one onto an op
 snaps; Tab picks which of its ends joins, R turns it. Platforms and buildings come with it. Select
 some track and save it as a motif of your own.
 
+## Platforms and editing in 3D
+
+Platforms belong to the track, so they are in the Track tab: select a run of track and click
+*Platforms on the left* or *on the right* (seen from A to B) to put a platform module beside every
+straight piece, or drag a module from the list beside a straight piece. Click a platform to move
+it along the track, Q and E turn it, Delete removes it.
+
+The track can be edited in the 3D view as on the plan: click track to select it (Shift adds),
+drag it to move it, drag from a red dot to lay track, drag A and B along the track, click a piece
+in the list to extend the chosen end or replace the selected piece, and drag pieces, platforms and
+signals from the list onto the layout. Dragging the bare ground turns the view.
+
 *Generate proposals* follows the table's shape (also slanted and odd shapes), then places motifs
 on the running line. Choose which track may be used (only your own, your own plus what to buy,
 or no limit) and what matters to you (stations, passing, sidings and yards, double track, a long
@@ -150,7 +162,7 @@ layout and saves it in the browser; `context.ts` holds what changes while you wo
 undo, simulation). Each other module covers one part of the interface — `plan.ts` (the 2D
 plan), `input.ts` (mouse and keyboard), `editing.ts`, `palette.ts`, `ghost.ts`, `panels.ts`,
 `table-panel.ts`, `height-panel.ts`, `stock-panel.ts`, `landscape.ts`, `signals.ts`,
-`generator-panel.ts`, `motifs-panel.ts`, `drive.ts`, `control.ts` (turnouts, signals, routes), `signal-box.ts`, `digital-panel.ts`, `view3d-panel.ts`, `designs.ts`,
+`generator-panel.ts`, `motifs-panel.ts`, `drive.ts`, `control.ts` (turnouts, signals, routes), `signal-box.ts`, `digital-panel.ts`, `view3d-panel.ts`, `edit3d.ts` (editing the track in 3D), `designs.ts`,
 `start.ts`, `share-panel.ts`, `decals-panel.ts` — and does its wiring in an `init()` function.
 
 Still to check against the real thing: the roadbed width (estimated at 40 mm) and the derived
