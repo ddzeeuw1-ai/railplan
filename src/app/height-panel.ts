@@ -4,6 +4,7 @@ import { changed, sel, snapshot } from './context.ts';
 import { selChain } from './editing.ts';
 import { render } from './plan.ts';
 import { $, save, state } from './state.ts';
+import { DEFAULT_BRIDGE, isBank, isBridge } from '../supports.ts';
 
 // Height: gradients and viaducts
 const hInfo = (text: string) => { $<HTMLElement>('#h-info').textContent = text; };
@@ -25,6 +26,7 @@ export function syncHeightForm() {
   if (key === hKey) return;
   hKey = key;
   if (!chain) return hInfo(sel.size ? 'This selection is not a continuous run of track without branches.' : 'Select a run of track (Shift+click or Shift+drag) to raise it.');
+  syncSupport(chain);
   const a = endHeight(chain), b = endHeight(turned(chain));
   hA.value = String(Math.round(a)); hB.value = String(Math.round(b));
   hTop.value = String(Math.round(Math.max(a, b) + state.rules.clearance));
@@ -55,9 +57,35 @@ function lift(kind: 'viaduct' | 'ramp' | 'zero') {
   }
   snapshot();
   state.pieces = applyHeights(state.pieces, chain, joints, 0);
+  setSupport(chain);
   const h = $<HTMLElement>('#h-info');
   h.classList.toggle('ok', steep <= state.rules.grade + 0.05);
   hInfo(text);
+  changed();
+}
+const hSupport = $<HTMLSelectElement>('#h-support'), hBridge = $<HTMLSelectElement>('#h-bridge');
+/** Shows the support and bridge of the selected run. */
+function syncSupport(chain: Link[]) {
+  const first = state.pieces.find((p) => p.id === chain[0].id);
+  hSupport.value = isBank(first?.bank) ? first!.bank! : '';
+  hBridge.value = isBridge(first?.bridge) ? first!.bridge! : DEFAULT_BRIDGE;
+}
+/** Gives the selected run the chosen support and bridge model. */
+function setSupport(chain: Link[]) {
+  const ids = new Set(chain.map((c) => c.id)), bank = hSupport.value, bridge = hBridge.value;
+  state.pieces = state.pieces.map((p) => {
+    if (!ids.has(p.id)) return p;
+    const { bank: _b, bridge: _r, ...rest } = p;
+    return { ...rest, ...(isBank(bank) ? { bank } : {}), ...(isBridge(bridge) && bridge !== DEFAULT_BRIDGE ? { bridge } : {}) };
+  });
+}
+function changeSupport() {
+  const chain = selectedChain();
+  if (!chain) return;
+  snapshot();
+  setSupport(chain);
+  const raised = chain.some((c) => state.pieces.find((p) => p.id === c.id)?.z);
+  hInfo(raised ? 'Support and bridge changed for the selection.' : 'Saved for the selection; it shows once the run is raised (Ramp or Viaduct).');
   changed();
 }
 const hClearance = $<HTMLSelectElement>('#h-clearance'), hMax = $<HTMLSelectElement>('#h-max');
@@ -68,6 +96,8 @@ const partsBox = $<HTMLInputElement>('#parts');
 export function init() {
   for (const [id, kind] of [['h-viaduct', 'viaduct'], ['h-ramp', 'ramp'], ['h-zero', 'zero']] as const)
     $(`#${id}`).addEventListener('click', () => lift(kind));
+  hSupport.addEventListener('change', changeSupport);
+  hBridge.addEventListener('change', changeSupport);
   hClearance.value = String(state.rules.clearance); hMax.value = String(state.rules.grade);
   hClearance.addEventListener('change', () => { state.rules.clearance = Number(hClearance.value); changed(); });
   hMax.addEventListener('change', () => { state.rules.grade = Number(hMax.value); changed(); });
