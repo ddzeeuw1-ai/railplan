@@ -92,6 +92,7 @@ export function init() {
   $('#right-body').addEventListener('pointerdown', (ev) => {
     const e = ev as PointerEvent;
     const row = (e.target as Element).closest('[data-obj],[data-area-tool]');
+    if (row) e.preventDefault(); // no text selection while carrying it
     if (row) carrySignal = { x: e.clientX, y: e.clientY, active: false, kind: row.getAttribute('data-obj') ?? `area:${row.getAttribute('data-area-tool')}`, at: null, spot: null };
   });
   window.addEventListener('pointermove', (e) => {
@@ -100,7 +101,7 @@ export function init() {
     if (!carrySignal.active && Math.hypot(e.clientX - carrySignal.x, e.clientY - carrySignal.y) < 6) return;
     if (!carrySignal.active && app.is3d && app.brush) setBrush(null);
     carrySignal.active = true;
-    document.body.classList.add('dragging');
+    document.body.classList.add('dragging'); window.getSelection()?.removeAllRanges();
     // over the plan or over the 3D view; in 3D the point is found on the ground or the hills,
     // the spot it will land on lights up and the preview is drawn over the layout
     const over = document.elementFromPoint(e.clientX, e.clientY);

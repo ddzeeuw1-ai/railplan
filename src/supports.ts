@@ -83,7 +83,9 @@ export function bridgeSites(pieces: Placed[]): Bridge[] {
   if (!raised.length) return [];
   const low = lowerSamples(pieces);
   const hits: (Sample & { model: BridgeModel; width: number; under: number })[] = [];
+  const spans: Bridge[] = [];
   for (const p of raised) {
+    if (isBridge(p.bridge)) { spans.push(...wholeSpans(p, low)); continue; }
     const half = topOf(p), reach = half + SUPPORT.lower;
     for (const route of routeSamples(p)) for (const q of route) {
       if (q.z < SUPPORT.minZ) continue;
@@ -106,7 +108,7 @@ export function bridgeSites(pieces: Placed[]): Bridge[] {
     if (Math.hypot(hits[i].x - hits[j].x, hits[i].y - hits[j].y) < 14 && Math.abs(hits[i].z - hits[j].z) < 10) group[root(j)] = root(i);
   const sets = new Map<number, typeof hits>();
   hits.forEach((h, i) => { const r = root(i); if (!sets.has(r)) sets.set(r, []); sets.get(r)!.push(h); });
-  const out: Bridge[] = [];
+  const out: Bridge[] = joinSpans(spans);
   for (const set of sets.values()) {
     // the two samples farthest apart are the ends
     let a = set[0], b = set[0], far = -1;
@@ -118,6 +120,68 @@ export function bridgeSites(pieces: Placed[]): Bridge[] {
       x0: a.x - ux * m, y0: a.y - uy * m, z0: a.z, x1: b.x + ux * m, y1: b.y + uy * m, z1: b.z,
       model: set[0].model, width: Math.max(...set.map((s) => s.width)), under: Math.max(...set.map((s) => s.under)),
     });
+  }
+  return out;
+}
+
+/** Most a straight span may stray from a curved track, in mm. */
+const SAG = 2.5;
+/**
+ * A run given its own bridge model is a bridge end to end (over its whole raised part, not only
+ * where it crosses other track): straight spans following the track, a curve cut into short chords.
+ */
+function wholeSpans(p: Placed, low: (Lower & { id: number })[]): Bridge[] {
+  const model = p.bridge as BridgeModel, width = 2 * topOf(p), out: Bridge[] = [];
+  for (const route of routeSamples(p)) {
+    let i = 0;
+    while (i < route.length) {
+      if (route[i].z < SUPPORT.minZ) { i++; continue; }
+      // grow the span while every point in between stays close to the straight line
+      let j = i + 1;
+      while (j < route.length && route[j].z >= SUPPORT.minZ) {
+        const a = route[i], b = route[j], L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        let ok = true;
+        for (let k = i + 1; k < j && ok; k++) ok = Math.abs((route[k].x - a.x) * (b.y - a.y) - (route[k].y - a.y) * (b.x - a.x)) / L <= SAG;
+        if (!ok) break;
+        j++;
+      }
+      const end = j - 1;
+      if (end > i) {
+        const a = route[i], b = route[end];
+        let under = 0;
+        for (const s of low) {
+          if (s.id === p.id || s.z > Math.min(a.z, b.z) - SUPPORT.below) continue;
+          const L = Math.hypot(b.x - a.x, b.y - a.y) || 1, t = ((s.x - a.x) * (b.x - a.x) + (s.y - a.y) * (b.y - a.y)) / L;
+          if (t < 0 || t > L) continue;
+          if (Math.abs((s.x - a.x) * (b.y - a.y) - (s.y - a.y) * (b.x - a.x)) / L < width / 2 + SUPPORT.lower) under = Math.max(under, s.z);
+        }
+        out.push({ x0: a.x, y0: a.y, z0: a.z, x1: b.x, y1: b.y, z1: b.z, model, width, under });
+      }
+      i = end > i ? end : i + 1;
+      if (end === route.length - 1) break;
+    }
+  }
+  return out;
+}
+
+/** Spans that continue one another in a straight line (and the same grade) become one. */
+function joinSpans(spans: Bridge[]): Bridge[] {
+  const out = spans.slice();
+  const dir = (b: Bridge) => { const L = Math.hypot(b.x1 - b.x0, b.y1 - b.y0) || 1; return { L, ux: (b.x1 - b.x0) / L, uy: (b.y1 - b.y0) / L, g: (b.z1 - b.z0) / L }; };
+  for (let again = true; again;) {
+    again = false;
+    for (let i = 0; i < out.length && !again; i++) for (let j = 0; j < out.length && !again; j++) {
+      if (i === j) continue;
+      let a = out[i], b = out[j];
+      if (a.model !== b.model || a.width !== b.width) continue;
+      // b may run the other way
+      if (Math.hypot(b.x1 - a.x1, b.y1 - a.y1) < 1) b = { ...b, x0: b.x1, y0: b.y1, z0: b.z1, x1: b.x0, y1: b.y0, z1: b.z0 };
+      if (Math.hypot(b.x0 - a.x1, b.y0 - a.y1) > 1 || Math.abs(b.z0 - a.z1) > 0.5) continue;
+      const da = dir(a), db = dir(b);
+      if (da.ux * db.ux + da.uy * db.uy < Math.cos(Math.PI / 180) || Math.abs(da.g - db.g) > 0.002) continue;
+      a = { ...a, x1: b.x1, y1: b.y1, z1: b.z1, under: Math.max(a.under, b.under) };
+      out[i] = a; out.splice(j, 1); again = true;
+    }
   }
   return out;
 }
