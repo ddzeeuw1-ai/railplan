@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Raised track (Track tab, Height) can now be carried on a closed grass or gravel embankment,
+  or on a brick, stone or concrete wall, instead of open piers.
+- Where raised track crosses other track it gets a bridge, in one of five classic models:
+  plate girder, Warren truss, lattice girder, bowstring arch or stone arch.
+
 ## 0.5.1, November 2026
 
 - The version number now shows next to the Railplan name, on the start screen and at the

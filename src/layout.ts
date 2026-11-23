@@ -8,6 +8,10 @@ export interface Placed extends Placement {
   id: number;
   /** Height above the table in mm per connector; absent for track at table level. */
   z?: Record<string, number>;
+  /** Raised track on a closed embankment or wall instead of piers (see supports.ts). */
+  bank?: string;
+  /** Model of the bridge where this track crosses over other track (see supports.ts). */
+  bridge?: string;
 }
 /** Average height of a track piece above the table. */
 export const zOf = (p: Placed): number => {
