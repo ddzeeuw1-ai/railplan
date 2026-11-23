@@ -2,11 +2,11 @@
 import { groundCanvas } from '../ground.ts';
 import { type AreaKind, AREAS, crossings, kindOf, outlineOf, populate, type SceneryItem, sceneryProblems, widthOf } from '../scenery.ts';
 import { type Hole, type Pt } from '../table.ts';
-import { type Brush, edgeDistance, edgeLimit, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceAt, surfaceColour, SURFACES, tunnels } from '../terrain.ts';
+import { type Brush, brushAmount, edgeDistance, edgeLimit, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceColour, surfaceSmooth, SURFACES, tunnels } from '../terrain.ts';
 import { app, sel, snapshot } from './context.ts';
 import { render } from './plan.ts';
 import { show3d, update3d } from './view3d-panel.ts';
-import { $, save, state, svg } from './state.ts';
+import { $, save, saveUi, state, svg, ui } from './state.ts';
 
 // Decor
 /** Plan symbol of an object, around (0,0); `u` is the line width in mm. */
@@ -62,7 +62,7 @@ function paintedUrl(sf: Surface): string | null {
       if (paintBusy !== key) return;
       try {
         const w = sf.cols * sf.cell, h = sf.rows * sf.cell, ppm = Math.min(0.7, 2400 / Math.max(w, h));
-        const cv = groundCanvas({ x0: sf.x0, y0: sf.y0, w, h, ppm, code: (x, y) => surfaceAt(sf, x, y) || -1 });
+        const cv = groundCanvas({ x0: sf.x0, y0: sf.y0, w, h, ppm, code: (x, y) => surfaceSmooth(sf, x, y) || -1 });
         paintPic = { key, url: cv.toDataURL('image/png') };
       } catch { paintPic = null; }
       paintBusy = '';
@@ -153,12 +153,15 @@ export function finishArea() {
   render();
 }
 /** One brush stroke on the terrain or the painted ground, at `w` (plan mm). */
+const brushSize = () => Number($<HTMLInputElement>('#brush-r').value);
+const brushStrength = () => Number($<HTMLInputElement>('#brush-k').value);
 function applyStroke(w: Pt) {
-  const r = Number($<HTMLInputElement>('#brush-r').value);
+  const r = brushSize();
   if (app.brush === 'paint' && state.surface) {
-    const dist = edgeDistance(state.table, state.holes);
-    paint(state.surface, w.x, w.y, r / 2, app.paintCode, (x, y) => dist(x, y) > 0);
-  } else if (app.brush && app.brush !== 'paint' && state.terrain) sculpt(state.terrain, w.x, w.y, r, app.brush === 'smooth' ? 12 : 7, app.brush, edgeLimit(state.table, state.holes));
+    // a cell that reaches over the table edge is painted too, so the paint fills the table right up to its edge
+    const dist = edgeDistance(state.table, state.holes), reach = -state.surface.cell * 0.72;
+    paint(state.surface, w.x, w.y, r / 2, app.paintCode, (x, y) => dist(x, y) > reach);
+  } else if (app.brush && app.brush !== 'paint' && state.terrain) sculpt(state.terrain, w.x, w.y, r, brushAmount(app.brush, brushStrength()), app.brush, edgeLimit(state.table, state.holes));
   else return false;
   return true;
 }
@@ -177,14 +180,16 @@ function stroke3d(phase: 'start' | 'move' | 'end', x: number, y: number) {
   if (phase === 'end') { save(); update3d(); return; }
   if (phase === 'start') startStroke();
   if (!applyStroke({ x, y })) return;
-  const r = Number($<HTMLInputElement>('#brush-r').value);
+  const r = brushSize();
   app.v3?.previewStroke(app.brush === 'paint' ? 'paint' : 'sculpt', state.terrain, state.surface, x, y, app.brush === 'paint' ? r / 2 : r);
 }
 const brushColour = () => (app.brush === 'paint' ? (app.paintCode ? surfaceColour(app.paintCode) ?? '#c2553a' : '#fbfaf5') : app.brush === 'lower' ? '#3f72b8' : app.brush === 'smooth' ? '#5a8f4e' : '#c2553a');
 /** Tells the 3D view about the brush (its size and colour), or that there is none. */
 export function syncBrush3d() {
+  const r = brushSize();
+  $('#brush-r-out').textContent = `${r} mm`;
+  $('#brush-k-out').textContent = String(brushStrength());
   if (!app.v3) return;
-  const r = Number($<HTMLInputElement>('#brush-r').value);
   app.v3.setBrush(app.brush && state.mode === 'table' ? { radius: app.brush === 'paint' ? r / 2 : r, colour: brushColour() } : null, stroke3d);
   document.body.classList.toggle('brushing', !!app.brush && app.is3d);
 }
@@ -192,9 +197,11 @@ export function syncBrush3d() {
 export function setBrush(b: Brush | 'paint' | null) {
   app.brush = b;
   if (b) app.areaTool = null;
-  for (const [id, k] of [['tw-raise', 'raise'], ['tw-lower', 'lower'], ['tw-smooth', 'smooth']] as const) $(`#${id}`).classList.toggle('on', b === k);
-  for (const el of document.querySelectorAll<HTMLElement>('[data-brush]')) el.classList.toggle('on', b === el.dataset.brush);
+  for (const [id, k] of [['tw-raise', 'raise'], ['tw-lower', 'lower'], ['tw-smooth', 'smooth'], ['tw-paint', 'paint']] as const) $(`#${id}`).classList.toggle('on', b === k);
   $('#tw-select').classList.toggle('on', !b);
+  // the brush settings sit next to the wheel while a brush is in hand
+  document.body.dataset.brush = b ?? '';
+  $('#bp-title').textContent = b === 'paint' ? 'Paint ground' : b ? `${b[0].toUpperCase()}${b.slice(1)} terrain` : '';
   for (const el of document.querySelectorAll<HTMLElement>('[data-surf]')) el.classList.toggle('on', b === 'paint' && Number(el.dataset.surf) === app.paintCode);
   svg.style.cursor = b ? 'crosshair' : '';
   if (b && !app.is3d) show3d(true);
@@ -202,11 +209,23 @@ export function setBrush(b: Brush | 'paint' | null) {
 }
 const BRUSH_NOTE = 'Drag over the ground to sculpt. Right-drag turns the view, middle-drag moves it, scroll zooms. Esc stops.';
 
+/** Makes the brush bigger or smaller (mm), within the slider's range. */
+export function resizeBrush(d: number) {
+  const el = $<HTMLInputElement>('#brush-r');
+  el.value = String(Math.max(Number(el.min), Math.min(Number(el.max), brushSize() + d)));
+  keepBrush(); syncBrush3d();
+}
+function keepBrush() { ui.brushR = brushSize(); ui.brushK = brushStrength(); saveUi(); }
+
 /** Wires up this part of the interface; called once at start-up. */
 export function init() {
+  if (ui.brushR) $<HTMLInputElement>('#brush-r').value = String(ui.brushR);
+  if (ui.brushK) $<HTMLInputElement>('#brush-k').value = String(ui.brushK);
   $('#assets').addEventListener('click', (e) => {
     const row = (e.target as Element).closest('[data-area-tool]');
     if (!row || app.skipAreaClick) return;
+    // drawing an area point by point happens on the plan (in 3D, an area is dragged onto the ground)
+    if (app.is3d) show3d(false);
     setBrush(null);
     const kind = row.getAttribute('data-area-tool') as AreaKind;
     app.areaTool = { kind, pts: [] };
@@ -221,7 +240,6 @@ export function init() {
     const el = (e.target as Element).closest<HTMLElement>('[data-surf]');
     if (!el) return;
     const code = Number(el.dataset.surf);
-    if (app.brush === 'paint' && app.paintCode === code) { setBrush(null); app.note = ''; return render(); }
     app.paintCode = code; setBrush('paint');
     app.note = code ? `Painting ${SURFACES.find((x) => x.id === code)!.name.toLowerCase()}: drag over the ground. Esc stops.` : 'Erasing paint: drag over the ground. Esc stops.';
     render();
@@ -238,8 +256,7 @@ export function init() {
     app.note = 'Painted ground cleared. Undo brings it back.'; save(); render();
   });
   $<HTMLInputElement>('#terrain-glass').addEventListener('change', (e) => { app.glass = (e.target as HTMLInputElement).checked; render(); });
-  for (const el of document.querySelectorAll<HTMLButtonElement>('[data-brush]'))
-    el.addEventListener('click', () => { const k = el.dataset.brush as Brush; setBrush(app.brush === k ? null : k); app.note = app.brush ? BRUSH_NOTE : ''; render(); });
-  $('#brush-r').addEventListener('input', syncBrush3d);
+  for (const id of ['#brush-r', '#brush-k']) $(id).addEventListener('input', () => { keepBrush(); syncBrush3d(); });
+  syncBrush3d();
 }
 export { BRUSH_NOTE };

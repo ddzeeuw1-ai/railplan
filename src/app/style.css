@@ -130,6 +130,18 @@ section[class^="t-"]{display:none}
 body[data-mode=project] .t-project,body[data-mode=table] .t-table,body[data-mode=track] .t-track,body[data-mode=drive] .t-drive{display:block}
 body:not([data-mode=track]) #wheel,body:not([data-mode=table]) #twheel{display:none}
 #twheel button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+/* brush settings, next to the table wheel while a brush is in hand */
+#brush-panel{display:none;position:absolute;left:calc(var(--lw) + 22px);bottom:238px;width:252px;z-index:4;background:#fbfaf5;border:1.5px solid var(--ink);padding:8px 10px 8px;font-size:12px;transition:left .22s ease}
+body[data-mode=table][data-brush]:not([data-brush=""]) #brush-panel{display:block}
+#brush-panel .bp-title{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.14em;margin-bottom:4px}
+#brush-panel .row{display:flex;align-items:center;gap:8px;margin:4px 0}
+#brush-panel label{width:58px;flex:none}
+#brush-panel input[type=range]{flex:1;min-width:0}
+#brush-panel output{width:52px;flex:none;text-align:right;font:11px var(--mono)}
+#brush-panel .swatches{margin:6px 0 2px}
+#brush-panel .bp-hint{font:10.5px var(--mono);opacity:.6;margin-top:4px}
+body[data-brush=paint] #brush-panel .bp-sculpt,body:not([data-brush=paint]) #brush-panel .bp-paint{display:none}
+body[data-view="3d"] #twheel .only-2d{opacity:.3;pointer-events:none}
 details.sec{border-top:1px solid var(--line);padding:2px 0 6px}
 details.sec>summary{list-style:none;cursor:pointer;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.14em;padding:9px 0 6px;display:flex;align-items:center;gap:6px;user-select:none}
 details.sec>summary::-webkit-details-marker{display:none}
@@ -204,9 +216,9 @@ body[data-control=analog] #sec-digital,body[data-control=analog] #sec-addr,body[
 /* ---- 3D is for viewing: the editing tools step aside ---- */
 .note3d{display:none;margin:8px 0;padding:8px 10px;border:1.5px solid var(--ink);font-size:12px;line-height:1.45}
 body[data-view="3d"] .note3d{display:block}
-body[data-view="3d"] #wheel,body[data-view="3d"] #twheel,body[data-view="3d"] #obj-sel,
-body[data-view="3d"] .t-table details.sec:not(#sec-ground):not(#sec-terrain),body[data-view="3d"] .t-track details.sec,
-body[data-view="3d"][data-mode=table] .side.right,body[data-view="3d"][data-mode=track] .side.right,
+body[data-view="3d"] #wheel,body[data-view="3d"] #obj-sel,
+body[data-view="3d"] .t-table details.sec,body[data-view="3d"] .t-track details.sec,
+body[data-view="3d"][data-mode=track] .side.right,
 body[data-view="3d"] #status{display:none!important}
 .viewbar .glass{display:none;align-items:center;gap:5px;font-size:11.5px;padding:0 8px;border-left:1px solid var(--line);white-space:nowrap}
 body[data-view="3d"] .viewbar .glass{display:flex}

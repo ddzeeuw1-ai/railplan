@@ -54,7 +54,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   </section>
 
   <section class="t-table">
-    <div class="note3d">Shape the terrain and paint the ground here in 3D, with the tools below. The table shape, holes, objects and areas are edited in 2D.<div class="row" style="margin-top:6px"><button class="to2d">Back to 2D</button></div></div>
+    <div class="note3d">Shape the terrain and paint the ground here in 3D with the tool wheel, and drag trees, buildings, platforms and landscape areas from the list on the right onto the ground. The table shape and holes, and moving or deleting objects, are done in 2D.<div class="row" style="margin-top:6px"><button class="to2d">Back to 2D</button></div></div>
     <div class="warn" id="warn"></div>
     <div id="obj-sel" class="choice" hidden></div>
     <details class="sec" id="sec-shape" open><summary>Table shape</summary>
@@ -68,21 +68,12 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <div class="row"><button id="hole-square">+ Square hole</button><button id="hole-round">+ Round hole</button></div>
       <div id="holes"></div>
     </details>
-    <details class="sec" id="sec-ground" open><summary>Ground surface</summary>
-      <div class="swatches" id="swatches"></div>
-      <div class="hint" style="margin:4px 0 0">Pick a surface and drag over the ground or the hills to paint it (this opens the 3D view); Erase brings back the bare table. The brush size is shared with the terrain brushes.</div>
-      <div class="row wrap" style="margin-top:6px"><button id="ground-clear">Clear painted ground</button></div>
-    </details>
-    <details class="sec" id="sec-terrain" open><summary>Terrain</summary>
-      <div class="row wrap brushes"><button data-brush="raise">Raise</button><button data-brush="lower">Lower</button><button data-brush="smooth">Smooth</button></div>
-      <div class="hint" style="margin:4px 0 6px">The terrain is shaped in the 3D view, where you see what you do: pick a brush and drag over the ground. Right-drag turns the view, middle-drag moves it, scroll zooms; Esc puts the brush away.</div>
-      <div class="row"><label for="brush-r">Brush size</label><input id="brush-r" type="range" min="80" max="450" step="10" value="200" style="flex:1;min-width:0"></div>
-      <div class="row wrap"><button id="terrain-clear" title="Removes hills and painted ground">Clear terrain</button></div>
-    </details>
     <details class="sec" id="sec-table-help"><summary>Help</summary>
       <div class="hint"><b>Shape:</b> type a dimension here, or click a red dimension on the drawing. Drag a corner to change the shape; click a small circle to add a corner, double-click a corner to remove it. Drag a hole to move it; its red square resizes it.</div>
-      <div class="hint"><b>Tool wheel:</b> the wheel at the bottom left holds the terrain brushes (raise, lower, smooth; these open the 3D view), the brush size, select and move, rotate, delete and, in the middle, undo.</div>
-      <div class="hint"><b>Terrain:</b> pick a brush (Raise, Lower, Smooth) and drag over the ground in the 3D view to sculpt hills and mountains. Where terrain rises well above the track, a tunnel with portals appears; lower terrain is cut away beside the track.</div>
+      <div class="hint"><b>Tool wheel:</b> the wheel at the bottom left holds all the landscape tools: select and move, the terrain brushes (raise, lower, smooth), ground paint, delete, rotate, clear terrain and, in the middle, undo. The brushes open the 3D view; next to the wheel you then set the brush size and strength, or pick the surface to paint. [ and ] make the brush smaller and bigger.</div>
+      <div class="hint"><b>Terrain:</b> pick a brush (Raise, Lower, Smooth) and drag over the ground in the 3D view to sculpt hills and mountains. Strength sets how fast a brush raises, lowers or smooths. Where terrain rises well above the track, a tunnel with portals appears; lower terrain is cut away beside the track.</div>
+      <div class="hint"><b>Ground:</b> pick Paint ground on the wheel, choose a surface next to it and drag over the ground or the hills; Erase brings back the bare table.</div>
+      <div class="hint"><b>Moving around:</b> W A S D or the arrow keys move the view, in 2D and in 3D.</div>
       <div class="hint"><b>Objects:</b> drag trees, buildings and platforms from the list on the right onto the table; platforms snap beside straight track. Forest, village, lake, river and road can be dragged onto the table as a ready-made shape, or clicked to draw point by point (Enter finishes). Select one to drag its points, click a small circle between two points to add one, double-click a point to remove it, and set its width and round corners on the left.</div>
     </details>
   </section>
@@ -191,12 +182,21 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   <button id="tw-raise" style="--a:45deg" data-label="Raise terrain"><svg viewBox="0 0 24 24"><path d="M3 19l6-9 4 5 3-3 5 7zM12 3v6M9 6l3-3 3 3"/></svg></button>
   <button id="tw-lower" style="--a:90deg" data-label="Lower terrain"><svg viewBox="0 0 24 24"><path d="M3 19l6-9 4 5 3-3 5 7zM12 9V3M9 6l3 3 3-3"/></svg></button>
   <button id="tw-smooth" style="--a:135deg" data-label="Smooth terrain"><svg viewBox="0 0 24 24"><path d="M3 17c4-7 7-7 9-3s5 4 9-3M3 21h18"/></svg></button>
-  <button id="tw-delete" style="--a:180deg" data-label="Delete selected object · Del"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
-  <button id="tw-rotate" style="--a:225deg" data-label="Rotate selected object 15° · E"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 3.5v4h-4"/></svg></button>
-  <button id="tw-smaller" style="--a:270deg" data-label="Smaller brush"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M3 12h3M18 12h3"/></svg></button>
-  <button id="tw-bigger" style="--a:315deg" data-label="Bigger brush"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9 12h6M12 9v6"/></svg></button>
+  <button id="tw-paint" style="--a:180deg" data-label="Paint ground"><svg viewBox="0 0 24 24"><path d="M14 4l6 6-8 8H6v-6zM11 7l6 6M3 21h7"/></svg></button>
+  <button id="tw-delete" class="only-2d" style="--a:225deg" data-label="Delete selected object · Del"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
+  <button id="tw-rotate" class="only-2d" style="--a:270deg" data-label="Rotate selected object 15° · E"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 3.5v4h-4"/></svg></button>
+  <button id="terrain-clear" style="--a:315deg" data-label="Clear terrain and painted ground"><svg viewBox="0 0 24 24"><path d="M3 19l6-9 4 5 3-3 5 7zM4 4l16 16"/></svg></button>
   <button id="tw-undo" class="hub" data-label="Undo · Ctrl/Cmd+Z"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
   <div class="cap" data-default="Table tools">Table tools</div>
+</div>
+<div id="brush-panel" role="group" aria-label="Brush settings">
+  <div class="bp-title" id="bp-title">Brush</div>
+  <div class="row"><label for="brush-r">Size</label><input id="brush-r" type="range" min="60" max="450" step="10" value="200"><output id="brush-r-out">200 mm</output></div>
+  <div class="row bp-sculpt"><label for="brush-k">Strength</label><input id="brush-k" type="range" min="1" max="10" step="1" value="5"><output id="brush-k-out">5</output></div>
+  <div class="swatches bp-paint" id="swatches"></div>
+  <div class="row bp-paint"><button id="ground-clear">Clear painted ground</button></div>
+  <div class="bp-hint">[ ] size · Esc puts the brush away</div>
+</div>
 </div>
 
 <div id="start" hidden role="dialog" aria-modal="true" aria-labelledby="start-title">
