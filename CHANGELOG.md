@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1, November 2026
+
+- The version number now shows next to the Railplan name, on the start screen and at the
+  top of the left panel.
+
 ## 0.5.0, November 2026
 
 - Open to others: licences (PolyForm Noncommercial 1.0.0 for code, CC BY 4.0 for data),
