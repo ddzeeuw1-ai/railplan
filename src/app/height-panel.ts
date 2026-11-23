@@ -4,7 +4,7 @@ import { changed, sel, snapshot } from './context.ts';
 import { selChain } from './editing.ts';
 import { render } from './plan.ts';
 import { $, save, state } from './state.ts';
-import { DEFAULT_BRIDGE, isBank, isBridge } from '../supports.ts';
+import { isBank, isBridge } from '../supports.ts';
 
 // Height: gradients and viaducts
 const hInfo = (text: string) => { $<HTMLElement>('#h-info').textContent = text; };
@@ -68,7 +68,7 @@ const hSupport = $<HTMLSelectElement>('#h-support'), hBridge = $<HTMLSelectEleme
 function syncSupport(chain: Link[]) {
   const first = state.pieces.find((p) => p.id === chain[0].id);
   hSupport.value = isBank(first?.bank) ? first!.bank! : '';
-  hBridge.value = isBridge(first?.bridge) ? first!.bridge! : DEFAULT_BRIDGE;
+  hBridge.value = isBridge(first?.bridge) ? first!.bridge! : '';
 }
 /** Gives the selected run the chosen support and bridge model. */
 function setSupport(chain: Link[]) {
@@ -76,7 +76,7 @@ function setSupport(chain: Link[]) {
   state.pieces = state.pieces.map((p) => {
     if (!ids.has(p.id)) return p;
     const { bank: _b, bridge: _r, ...rest } = p;
-    return { ...rest, ...(isBank(bank) ? { bank } : {}), ...(isBridge(bridge) && bridge !== DEFAULT_BRIDGE ? { bridge } : {}) };
+    return { ...rest, ...(isBank(bank) ? { bank } : {}), ...(isBridge(bridge) ? { bridge } : {}) };
   });
 }
 function changeSupport() {

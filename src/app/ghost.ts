@@ -63,6 +63,7 @@ export function init() {
     const e = ev as PointerEvent;
     const row = (e.target as Element).closest('[data-add]');
     if (!row || (e.target as Element).closest('[data-fav]') || one() != null) return;
+    e.preventDefault(); // no text selection while carrying it
     app.carry = { article: row.getAttribute('data-add')!, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, active: false, rot: 0, snap: null };
   });
   window.addEventListener('pointermove', (e) => {
@@ -70,7 +71,7 @@ export function init() {
     if (e.buttons === 0) return cancelDrag();
     if (!app.carry.active && Math.hypot(e.clientX - app.carry.x, e.clientY - app.carry.y) < 6) return;
     app.carry.active = true; app.carry.cx = e.clientX; app.carry.cy = e.clientY;
-    document.body.classList.add('dragging');
+    document.body.classList.add('dragging'); window.getSelection()?.removeAllRanges();
     moveCarry();
   });
   window.addEventListener('pointerup', () => {
