@@ -4,7 +4,7 @@
 import { edgeDistance, heightAt, isFlat, trackSamples, tunnels, type Portal, type Terrain, type TrackSample } from './terrain.ts';
 import { AREAS, crossings, outlineOf, type Area } from './scenery.ts';
 import type { Placed } from './layout.ts';
-import type { Hole, Pt } from './table.ts';
+import { type Hole, nearestEdge, type Pt } from './table.ts';
 
 /** Portal block sizes (mm): half width beside each track, arch, depth of the block and of the dark passage. */
 export const PORTAL = { side: 74, archW: 58, archH: 72, depth: 48, passage: 20, minTop: 84, maxTop: 170 };
@@ -195,7 +195,16 @@ export function buildGround(inp: GroundInput): Ground {
   };
 
   const h = new Float32Array(cols * rows);
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) h[j * cols + i] = shape(x0 + i * step, y0 + j * step);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+    let x = x0 + i * step, y = y0 + j * step;
+    // off the table (or in a hole) a grid point takes the height just inside the nearest edge,
+    // so the hill runs straight into the edge, where the fascia closes it off
+    if (dist(x, y) < 0) {
+      const q = nearestEdge(inp.table, inp.holes, x, y), d = Math.hypot(q.x - x, q.y - y) || 1;
+      x = q.x + ((q.x - x) / d) * 0.5; y = q.y + ((q.y - y) / d) * 0.5;
+    }
+    h[j * cols + i] = shape(x, y);
+  }
   const at = (x: number, y: number) => {
     const fx = Math.max(0, Math.min(cols - 1.001, (x - x0) / step)), fy = Math.max(0, Math.min(rows - 1.001, (y - y0) / step));
     const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, k = j * cols + i;

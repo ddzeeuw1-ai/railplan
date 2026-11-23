@@ -11,6 +11,8 @@
 - Painted ground has smooth, round edges, also for small strokes, and fills the table right up
   to its edge.
 - W A S D or the arrow keys move the view, in 2D and in 3D.
+- Hills run straight into the table edge (and the edge of a hole), closed off by a fascia board
+  whose top follows the ground, instead of sloping down before the edge.
 
 ## 0.5.1, November 2026
 

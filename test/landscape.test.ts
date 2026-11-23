@@ -82,14 +82,16 @@ test('terrain stays on the table, a dip over a tunnel keeps it closed, and groun
   const t = makeTerrain(table), limit = edgeLimit(table, [{ id: 1, kind: 'circle', x: 1800, y: 600, r: 150 }]);
   for (let i = 0; i < 20; i++) sculpt(t, 30, 600, 250, 20, 'raise', limit);   // a hill right at the left edge
   for (let i = 0; i < 20; i++) sculpt(t, 1800, 600, 250, 20, 'raise', limit); // and one around the hole
-  assert.equal(heightAt(t, 0, 600), 0);
-  assert.ok(heightAt(t, 50, 600) <= 50 * 1.4 + 0.01);
-  assert.equal(heightAt(t, 1800, 600), 0);
+  // the hill runs right up to the table edge (a fascia closes it off), but not into the hole
+  assert.ok(heightAt(t, 0, 600) > 150);
   assert.ok(heightAt(t, 150, 600) > 150);
-  // a smaller table cuts the hill back
+  assert.equal(heightAt(t, 1800, 600), 0);
+  // a smaller table cuts the hill off at its new edge
   const small = presets.rect(1200, 1200);
+  for (let i = 0; i < 10; i++) sculpt(t, 1200, 600, 250, 20, 'raise', limit);
   clampTerrain(t, edgeLimit(small, []));
-  assert.ok(heightAt(t, 1150, 600) <= 50 * 1.4 + 0.01);
+  assert.ok(heightAt(t, 1200, 600) > 100);
+  assert.equal(heightAt(t, 1250, 600), 0);
   // two peaks with a saddle between them over one straight line: one tunnel, two mouths
   const ridge = makeTerrain(table);
   for (let i = 0; i < 14; i++) { sculpt(ridge, 720, 600, 220, 15, 'raise'); sculpt(ridge, 1080, 600, 220, 15, 'raise'); }

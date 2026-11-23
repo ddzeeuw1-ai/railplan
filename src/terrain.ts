@@ -10,7 +10,7 @@ export type Brush = 'raise' | 'lower' | 'smooth';
 /** How much one brush step raises or lowers (mm), or how strongly it smooths, at a strength of 1–10 (5 is the default). */
 export const brushAmount = (brush: Brush, strength = 5) => (brush === 'smooth' ? 2.4 : 1.4) * Math.max(1, Math.min(10, strength));
 
-// ---- The table edge: terrain stays on the table and slopes down to its edges and holes ----
+// ---- The table edge: terrain stays on the table and runs up to its edges and holes ----
 /** Distance from a point to the nearest edge of the table or of a hole; negative when off the table or in a hole. */
 export function edgeDistance(table: Pt[], holes: Hole[]): (x: number, y: number) => number {
   return (x, y) => {
@@ -32,11 +32,13 @@ export function edgeDistance(table: Pt[], holes: Hole[]): (x: number, y: number)
     return d;
   };
 }
-/** Highest the terrain may be at a point: nothing off the table, and a slope of 1.4 up from its edges. */
-export const EDGE_SLOPE = 1.4;
+/**
+ * Highest the terrain may be at a point: nothing off the table or in a hole; on the table it may
+ * run right up to the edge, where a fascia board closes it off (drawn in 3D).
+ */
 export function edgeLimit(table: Pt[], holes: Hole[]): (x: number, y: number) => number {
   const dist = edgeDistance(table, holes);
-  return (x, y) => Math.max(0, Math.min(MAX_HEIGHT, dist(x, y) * EDGE_SLOPE));
+  return (x, y) => (dist(x, y) >= -0.01 ? MAX_HEIGHT : 0);
 }
 /** Brings every height within the table limit, e.g. after the table or its holes changed. */
 export function clampTerrain(t: Terrain, limit: (x: number, y: number) => number): void {
