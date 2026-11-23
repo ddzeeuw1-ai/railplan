@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Four more track systems for a new project: Märklin K, Trix C, Roco geoLINE and PIKO A (H0),
+  with the makers' lengths, radii and angles. Each gets the parts list, drawing tools, the
+  example oval, the generator and ready-made motifs (passing loop, station, sidings), and is
+  drawn in its own look (K and PIKO A without a ballast bed, two-rail systems without centre studs).
+- A track system can name its standard pieces under `roles`; layouts and motifs for it are then
+  built from those. `npm run check-systems` also checks that no two systems share an article number.
 - Raised track (Track tab, Height) can now be carried on a closed grass or gravel embankment,
   or on a brick, stone or concrete wall, instead of open piers.
 - Where raised track crosses other track it gets a bridge, in one of five classic models:

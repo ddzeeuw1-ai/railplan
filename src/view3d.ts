@@ -3,7 +3,7 @@
 // so a point (x, y, z) becomes (x, z, -y).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { C_TRACK, RENDER } from './c-track.ts';
+import { C_TRACK, lookOf as trackLookOf, RENDER } from './c-track.ts';
 import type { Pose } from './geometry.ts';
 import { pierSpots } from './elevation.ts';
 import { routeSamples, supportsOf, type Sample } from './supports.ts';
@@ -130,8 +130,10 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
   const half = RENDER.gauge / 2 + P.rail.width / 2;
   const railProf = (o: number): [number, number][] => [[o - P.rail.width / 2, P.rail.bottom], [o - P.rail.width / 2, P.rail.top], [o + P.rail.width / 2, P.rail.top], [o + P.rail.width / 2, P.rail.bottom]];
   const deckProf: [number, number][] = [[-P.deck.width / 2, 0], [-P.deck.width / 2, -P.deck.depth], [P.deck.width / 2, -P.deck.depth], [P.deck.width / 2, 0]];
-  const beds: number[] = [], rails: number[] = [], decks: number[] = [];
-  const sleepers: { x: number; y: number; z: number; h: number; lo: number; hi: number }[] = [];
+  const rails: number[] = [], decks: number[] = [];
+  // beds and sleepers in the colours of each piece's system (one mesh per colour)
+  const beds = new Map<number, number[]>();
+  const sleepers: { x: number; y: number; z: number; h: number; lo: number; hi: number; colour: number }[] = [];
   const piers = new Map<string, { x: number; y: number; z: number; h: number }>();
   const SL = P.sleeper, REACH = 22, HALF = SL.length / 2;
   // LEGO: rails 3.6 mm wide standing on sleepers 64 mm long, one every 32 mm
@@ -161,9 +163,11 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
       });
       continue;
     }
+    const look = trackLookOf(p.article), bedBuf = beds.get(look.bed3d) ?? beds.set(look.bed3d, []).get(look.bed3d)!;
+    const sleeperColour = look.bed ? COL.sleeper : look.sleeper.colour;
     routes.forEach((pts, k) => {
-      sweep(beds, pts, bed);
-      cap(beds, pts[0], bed, false); cap(beds, pts[pts.length - 1], bed, true);
+      sweep(bedBuf, pts, bed);
+      cap(bedBuf, pts[0], bed, false); cap(bedBuf, pts[pts.length - 1], bed, true);
       sweep(rails, pts, railProf(half)); sweep(rails, pts, railProf(-half));
       if (raised) {
         sweep(decks, pts, deckProf);
@@ -181,12 +185,13 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
           const lat = -dx * Math.sin(q.h) + dy * Math.cos(q.h);
           if (Math.abs(lat) <= REACH + 1) { lo = Math.min(lo, lat - HALF); hi = Math.max(hi, lat + HALF); }
         }
-        sleepers.push({ ...q, lo, hi });
+        sleepers.push({ ...q, lo, hi, colour: sleeperColour });
       }
     });
   }
   for (const pr of pierSpots(pieces).piers) if (pr.z >= 12) piers.set(`${pr.x},${pr.y}`, { x: pr.x, y: pr.y, z: pr.z, h: (pr.heading * Math.PI) / 180 });
-  group.add(mesh(beds, COL.bedding), mesh(rails, COL.rail, { metal: true }));
+  for (const [colour, buf] of beds) group.add(mesh(buf, colour === 0x8f8b82 ? COL.bedding : colour));
+  group.add(mesh(rails, COL.rail, { metal: true }));
   if (legoRails.length) group.add(mesh(legoRails, 0x8a8d88));
   if (legoTies.length) {
     const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(LEGO.tie.w, LEGO.tie.h, LEGO.tie.l), new THREE.MeshStandardMaterial({ color: 0x6c6e68, roughness: 0.55 }), legoTies.length);
@@ -197,11 +202,12 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
   }
   if (decks.length) group.add(mesh(decks, COL.deck));
 
-  if (sleepers.length) {
+  for (const colour of new Set(sleepers.map((s) => s.colour))) {
+    const these = sleepers.filter((s) => s.colour === colour);
     const geo = new THREE.BoxGeometry(1, SL.height, SL.width);
-    const inst = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: COL.sleeper, roughness: 1 }), sleepers.length);
+    const inst = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: colour, roughness: 1 }), these.length);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    sleepers.forEach((s, i) => {
+    these.forEach((s, i) => {
       // dwarsrichting in three.js-coördinaten
       const mid = (s.lo + s.hi) / 2, len = s.hi - s.lo;
       const x = s.x - mid * Math.sin(s.h), y = s.y + mid * Math.cos(s.h);
