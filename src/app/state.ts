@@ -1,11 +1,11 @@
 // The layout being edited (table, track, scenery, trains…), loading it from and saving it to this browser, and the interface settings.
-import { C_TRACK, OWNED_STOCK } from '../c-track.ts';
+import { C_TRACK } from '../c-track.ts';
 import { type Placed } from '../layout.ts';
 import { type Area, kindOf, type SceneryItem } from '../scenery.ts';
 import { type Hole, presets, type Pt } from '../table.ts';
 import { type Surface, type Terrain } from '../terrain.ts';
 import { LAYOUT_VERSION, migrateLayout } from '../migrate.ts';
-import { newTrain, OWNED_GEAR, ownedTrains, type TrainSpec } from '../trains.ts';
+import { newTrain, OWNED_GEAR, type TrainSpec } from '../trains.ts';
 
 export const STORE = 'modelspoor.layout.v3';
 /** Key used before version 3; read once and migrated. */
@@ -54,8 +54,11 @@ export const state = {
   inventory: { enabled: false, stock: {} as Record<string, number> },
   view: { cx: 1200, cy: 600, s: 0.3 },
 };
+/** Nothing saved in this browser yet: someone opening the app for the first time. */
+let firstVisit = true;
 try {
   const saved = migrateLayout(JSON.parse(localStorage.getItem(STORE) ?? localStorage.getItem(OLD_STORE) ?? 'null'));
+  if (saved?.table?.length >= 3) firstVisit = false;
   if (saved?.table?.length >= 3)
     Object.assign(state, { table: saved.table, grid: saved.grid ?? 10, pieces: saved.pieces ?? [], nextId: saved.nextId ?? 1, inventory: saved.inventory ?? state.inventory, holes: saved.holes ?? [], favorites: saved.favorites ?? [], showParts: !!saved.showParts, trains: Array.isArray(saved.trains) && saved.trains.length ? saved.trains : state.trains, own: { ...state.own, ...(saved.own ?? {}) }, rules: { ...state.rules, ...(saved.rules ?? {}) }, gear: saved.gear ?? null, signals: Array.isArray(saved.signals) ? saved.signals : [], scenery: Array.isArray(saved.scenery) ? saved.scenery.filter((x: SceneryItem) => kindOf(x.kind)) : [], areas: Array.isArray(saved.areas) ? saved.areas : [], terrain: saved.terrain ?? null, surface: saved.surface ?? null, digital: { ...state.digital, ...(saved.digital ?? {}) }, drive: { ...state.drive, ...(saved.drive ?? {}) }, name: typeof saved.name === 'string' ? saved.name : '', system: { ...state.system, ...(saved.system ?? {}) }, mode: MODES.includes(saved.mode) ? saved.mode : 'track' });
 } catch { /* storage not available: carry on with the default table */ }
@@ -69,15 +72,19 @@ try {
 // Convert trains from an older version (kind + number of wagons becomes a list of wagons).
 for (const t of state.trains as (TrainSpec & { wagon?: string; count?: number })[])
   if (!Array.isArray(t.cars)) t.cars = Array(Math.max(0, Math.min(20, t.count ?? 0))).fill(t.wagon ?? 'g115');
-// First time with rolling stock: fill in our own stock and make the trains from it.
-if (!state.gear) {
-  state.gear = { ...OWNED_GEAR };
-  const t = state.trains;
-  if (t.length === 1 && t[0].loco === 'br218' && t[0].cars.join() === 'g115,g115') state.trains = ownedTrains();
+// Someone new owns nothing yet: no track or rolling stock filled in, and no "own pieces only"
+// limits until they fill in what they have (Project tab, Inventory). A layout saved earlier keeps
+// its own stock and settings.
+if (firstVisit) {
+  state.gear = {};
+  state.inventory = { enabled: false, stock: {} };
+  state.own = { generate: false, build: false, trains: false };
+} else {
+  // a layout saved before rolling stock was kept gets the collection earlier versions filled in;
+  // newer saves always hold their own stock (empty for someone who has not filled it in)
+  if (!state.gear) state.gear = { ...OWNED_GEAR };
 }
 export const gear = () => state.gear ?? {};
-// No stock filled in yet: start with the track we have, and count with it.
-if (!Object.values(state.inventory.stock).some((n) => n > 0)) state.inventory = { enabled: true, stock: { ...OWNED_STOCK } };
 /** While viewing a layout from a share link nothing is written, so the user's own layout stays as it was. */
 export const session = { viewing: false };
 /** Whether the last save in this browser worked; when it fails (storage full or switched off) the app says so. */
