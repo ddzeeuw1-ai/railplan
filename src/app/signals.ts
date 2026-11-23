@@ -74,6 +74,17 @@ export function redAhead(train: Train): boolean {
   const room = train.head.forward ? r.length - train.head.s : train.head.s;
   return room < 45 && state.signals.some((sg) => sg.kind !== 'distant' && aspectOf(sg) === 'stop' && sg.piece === r.piece && sg.conn === exit);
 }
+/** In 3D, where a dragged object or area will land lights up on the ground, about its size. */
+function spot3d(kind: string, w: { x: number; y: number } | null) {
+  if (!w || kind.startsWith('signal')) return app.v3?.showSpot(null);
+  if (kind.startsWith('area:')) {
+    const k = kind.slice(5) as AreaKind, pts = defaultArea(k, w);
+    const radius = Math.max(40, ...pts.map((q) => Math.hypot(q.x - w.x, q.y - w.y)));
+    return app.v3?.showSpot({ x: w.x, y: w.y, radius, colour: AREAS[k].colour });
+  }
+  const k = kindOf(kind);
+  if (k) app.v3?.showSpot({ x: w.x, y: w.y, radius: Math.max(20, Math.max(k.w, k.d) / 2), colour: k.colour });
+}
 let carrySignal: { x: number; y: number; active: boolean; kind: string; at: { x: number; y: number; rot?: number; w?: number } | null; spot: { piece: number; conn: string } | null } | null = null;
 
 /** Wires up this part of the interface; called once at start-up. */
@@ -85,15 +96,19 @@ export function init() {
   });
   window.addEventListener('pointermove', (e) => {
     if (!carrySignal) return;
-    if (e.buttons === 0) { carrySignal = null; document.body.classList.remove('dragging'); setCarry3d({}); return drawGhost(); }
+    if (e.buttons === 0) { carrySignal = null; document.body.classList.remove('dragging'); setCarry3d({}); app.v3?.showSpot(null); return drawGhost(); }
     if (!carrySignal.active && Math.hypot(e.clientX - carrySignal.x, e.clientY - carrySignal.y) < 6) return;
+    if (!carrySignal.active && app.is3d && app.brush) setBrush(null);
     carrySignal.active = true;
     document.body.classList.add('dragging');
-    // over the plan or over the 3D view; in 3D the preview is drawn over the layout
-    const w = planPoint(e.clientX, e.clientY);
+    // over the plan or over the 3D view; in 3D the point is found on the ground or the hills,
+    // the spot it will land on lights up and the preview is drawn over the layout
+    const over = document.elementFromPoint(e.clientX, e.clientY);
+    const w = app.is3d && over?.id === 'view3d' ? app.v3?.groundAt(e.clientX, e.clientY) ?? planPoint(e.clientX, e.clientY) : planPoint(e.clientX, e.clientY);
     const g = document.getElementById('ghost');
     if (app.is3d) {
       const c = carrySignal;
+      spot3d(c.kind, w);
       if (c.kind.startsWith('area:')) {
         const kind = c.kind.slice(5) as AreaKind, def = AREAS[kind];
         c.at = w ? { x: Math.round(w.x), y: Math.round(w.y) } : null;
@@ -134,6 +149,7 @@ export function init() {
     const c = carrySignal;
     if (!c) return;
     carrySignal = null;
+    app.v3?.showSpot(null);
     document.body.classList.remove('dragging');
     if (c.active) setCarry3d({});
     if (c.kind.startsWith('area:')) {

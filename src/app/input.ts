@@ -11,7 +11,7 @@ import { signalAddress, turnoutAddress } from './digital-panel.ts';
 import { startLoop } from './drive.ts';
 import { dragEnd, flip, remaining, removeSelected, rotateSel, selChain, selectAll, undo } from './editing.ts';
 import { commitGhost, drawCurve, drawGhost, moveCarry, turnoutInto } from './ghost.ts';
-import { finishArea, setBrush, startStroke, stroke } from './landscape.ts';
+import { finishArea, resizeBrush, setBrush, startStroke, stroke } from './landscape.ts';
 import { setPane } from './panels.ts';
 import { render, toWorld } from './plan.ts';
 import { $, edit, save, state, svg, ui } from './state.ts';
@@ -69,7 +69,43 @@ export function commitEdit() {
 }
 
 /** Wires up this part of the interface; called once at start-up. */
+// Moving the view with W A S D or the arrow keys, in 2D and in 3D: smooth while a key is held
+const MOVE_KEYS: Record<string, [number, number]> = { w: [0, 1], arrowup: [0, 1], s: [0, -1], arrowdown: [0, -1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
+const held = new Set<string>();
+let moveFrame = 0, lastMove = 0;
+function moveStep(now: number) {
+  const dt = Math.min(0.05, lastMove ? (now - lastMove) / 1000 : 0.016); lastMove = now;
+  let rx = 0, fy = 0;
+  for (const k of held) { rx += MOVE_KEYS[k][0]; fy += MOVE_KEYS[k][1]; }
+  if (!held.size) { moveFrame = 0; lastMove = 0; return; }
+  const n = Math.hypot(rx, fy) || 1;
+  if (app.is3d) app.v3?.move((rx / n) * 0.7 * dt, (fy / n) * 0.7 * dt);
+  else {
+    // about 700 screen pixels a second, whatever the zoom
+    const k = (700 * dt) / state.view.s;
+    state.view.cx += (rx / n) * k; state.view.cy += (fy / n) * k;
+    render();
+  }
+  moveFrame = requestAnimationFrame(moveStep);
+}
+/** Starts or stops moving with a key; true when the key is one of the movement keys. */
+function moveKey(e: KeyboardEvent, down: boolean): boolean {
+  const k = e.key.toLowerCase();
+  if (!(k in MOVE_KEYS)) return false;
+  if (down) {
+    if (e.metaKey || e.ctrlKey || e.altKey || app.cabId != null || document.body.classList.contains('dragging')) return false;
+    // the signal box and other open dialogs keep their own keys
+    if ((e.target as Element).closest?.('#signal-box,#start,dialog') || !document.getElementById('start')?.hidden) return false;
+    e.preventDefault();
+    held.add(k);
+    if (!moveFrame) moveFrame = requestAnimationFrame(moveStep);
+  } else held.delete(k);
+  return true;
+}
+
 export function init() {
+  window.addEventListener('keyup', (e) => { moveKey(e, false); });
+  window.addEventListener('blur', () => held.clear());
   svg.addEventListener('pointerdown', (e) => {
     commitEdit();
     const el = e.target as Element;
@@ -319,7 +355,10 @@ export function init() {
     render();
   }, { passive: false });
   window.addEventListener('keydown', (e) => {
-    if ((e.target as Element).matches('input,select')) return;
+    if ((e.target as Element).matches('input,select,textarea')) return;
+    if (moveKey(e, true)) return;
+    // [ and ] make the brush smaller and bigger
+    if (state.mode === 'table' && (e.key === '[' || e.key === ']')) { resizeBrush(e.key === ']' ? 20 : -20); return; }
     if (app.is3d) {
       // in 3D: Esc leaves the cab or puts the brush away; undo works; in the Track tab the track keys work as on the plan
       if (e.key === 'Escape' && (app.cabId != null || app.brush)) { if (app.cabId != null) leaveCab(); if (app.brush) { setBrush(null); app.note = ''; render(); } return; }

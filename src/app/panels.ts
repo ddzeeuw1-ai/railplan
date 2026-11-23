@@ -6,7 +6,7 @@ import { tellSpeed } from './digital-panel.ts';
 import { renderTrains } from './drive.ts';
 import { flip, loadOval, mirrorSel, removeSelected, rotateSel, selectAll, undo } from './editing.ts';
 import { cancelDrag, commitEdit } from './input.ts';
-import { BRUSH_NOTE, setBrush, syncBrush3d } from './landscape.ts';
+import { BRUSH_NOTE, setBrush } from './landscape.ts';
 import { fit, render } from './plan.ts';
 import { $, Mode, MODES, save, saveUi, state, ui } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
@@ -25,8 +25,8 @@ export function setMode(m: Mode) {
   if (m === 'drive') renderTrains();
 }
 // each wheel names the button under the cursor in its caption
-const brushSize = $<HTMLInputElement>('#brush-r');
-const capText = (b: HTMLButtonElement) => (b.id === 'tw-bigger' || b.id === 'tw-smaller' ? `${b.dataset.label} · now ${brushSize.value} mm` : b.dataset.label!);
+// in 3D there is nothing to select: the arrow puts the brush away and the view turns with the mouse again
+const capText = (b: HTMLButtonElement) => (b.id === 'tw-select' && app.is3d ? 'No brush: look around · Esc' : b.dataset.label!);
 export function setPane(p: 'parts' | 'proposals' | 'motifs') {
   ui.pane = p; saveUi();
   $<HTMLElement>('#palette').hidden = p !== 'parts';
@@ -106,15 +106,10 @@ export function init() {
     }
   }
   $('#tw-select').addEventListener('click', () => { setBrush(null); app.areaTool = null; app.note = ''; render(); });
-  for (const [id, k] of [['tw-raise', 'raise'], ['tw-lower', 'lower'], ['tw-smooth', 'smooth']] as const)
-    $(`#${id}`).addEventListener('click', () => { setBrush(app.brush === k ? null : k); app.note = app.brush ? BRUSH_NOTE : ''; render(); });
+  for (const [id, k] of [['tw-raise', 'raise'], ['tw-lower', 'lower'], ['tw-smooth', 'smooth'], ['tw-paint', 'paint']] as const)
+    $(`#${id}`).addEventListener('click', () => { setBrush(app.brush === k ? null : k); app.note = app.brush === 'paint' ? 'Pick a surface next to the wheel and drag over the ground. Esc stops.' : app.brush ? BRUSH_NOTE : ''; render(); });
   $('#tw-delete').addEventListener('click', () => { if (app.selScenery != null || app.selArea != null) removeSelected(); else { app.note = 'Select an object or area first.'; render(); } });
   $('#tw-rotate').addEventListener('click', () => { if (app.selScenery != null) rotateSel(-15); else { app.note = 'Select a tree, building or platform to rotate it.'; render(); } });
-  for (const [id, d] of [['tw-bigger', 40], ['tw-smaller', -40]] as const)
-    $(`#${id}`).addEventListener('click', (e) => {
-      brushSize.value = String(Math.max(80, Math.min(450, Number(brushSize.value) + d))); syncBrush3d();
-      $<HTMLElement>('#twheel .cap').textContent = capText(e.currentTarget as HTMLButtonElement);
-    });
   $('#tw-undo').addEventListener('click', undo);
   $('#status-x').addEventListener('click', () => { app.note = ''; render(); });
   $('#pane-parts').addEventListener('click', () => setPane('parts'));
