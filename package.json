@@ -2,7 +2,7 @@
   "name": "railplan",
   "description": "Design a model railway layout on your own table, landscape it and drive trains, in the browser.",
   "license": "SEE LICENSE IN LICENSE",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "type": "module",
   "scripts": {
