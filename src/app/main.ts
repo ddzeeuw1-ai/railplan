@@ -27,6 +27,7 @@ import { init as initView3dPanel } from './view3d-panel.ts';
 import { init as initSharePanel, openFromAddress } from './share-panel.ts';
 import { init as initDecals } from './decals-panel.ts';
 import { init as initMotifs } from './motifs-panel.ts';
+import { init as initTour } from './tour.ts';
 import { initControl } from './control.ts';
 import { startLoop } from './drive.ts';
 
@@ -49,6 +50,7 @@ initView3dPanel();
 initSharePanel();
 initDecals();
 initMotifs();
+initTour();
 initControl(() => { render(); if (state.mode === 'drive') renderTrains(); }, startLoop);
 document.body.dataset.view = '2d';
 

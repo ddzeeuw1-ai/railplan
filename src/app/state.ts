@@ -80,15 +80,18 @@ export const gear = () => state.gear ?? {};
 if (!Object.values(state.inventory.stock).some((n) => n > 0)) state.inventory = { enabled: true, stock: { ...OWNED_STOCK } };
 /** While viewing a layout from a share link nothing is written, so the user's own layout stays as it was. */
 export const session = { viewing: false };
+/** Whether the last save in this browser worked; when it fails (storage full or switched off) the app says so. */
+export const storage = { ok: true, warned: false };
 export const save = () => {
   if (session.viewing) return;
   try {
     localStorage.setItem(STORE, JSON.stringify({ version: LAYOUT_VERSION, table: state.table, grid: state.grid, pieces: state.pieces, nextId: state.nextId, inventory: state.inventory, holes: state.holes, favorites: state.favorites, showParts: state.showParts, trains: state.trains, own: state.own, rules: state.rules, gear: state.gear, signals: state.signals, scenery: state.scenery, areas: state.areas, terrain: state.terrain, surface: state.surface, digital: state.digital, drive: state.drive, name: state.name, system: state.system, mode: state.mode }));
-  } catch { /* storage not available */ }
+    storage.ok = true;
+  } catch { storage.ok = false; }
 };
 
 // Interface: which sidebars are open, which sections are expanded, which pane shows on the right
 const UI = 'modelspoor.ui.v1';
-export const ui: { left: boolean; right: boolean; open: Record<string, boolean>; pane: 'parts' | 'proposals' | 'motifs'; startup: boolean; hour: number; weather: string; /** Minutes the running clock takes for a whole day. */ daySpeed?: number; genStock?: string; genWishes?: string[]; signalBox?: boolean; signalBoxStyle?: 'display' | 'levers' | 'buttons'; brushR?: number; brushK?: number } = { left: true, right: true, open: {}, pane: 'parts', startup: true, hour: 14, weather: 'clear' };
+export const ui: { left: boolean; right: boolean; open: Record<string, boolean>; pane: 'parts' | 'proposals' | 'motifs'; startup: boolean; hour: number; weather: string; /** Minutes the running clock takes for a whole day. */ daySpeed?: number; genStock?: string; genWishes?: string[]; signalBox?: boolean; signalBoxStyle?: 'display' | 'levers' | 'buttons'; brushR?: number; brushK?: number; /** when the layout was last saved as a file (ISO date) */ lastFile?: string; /** the first-run tour has been shown */ toured?: boolean } = { left: true, right: true, open: {}, pane: 'parts', startup: true, hour: 14, weather: 'clear' };
 try { Object.assign(ui, JSON.parse(localStorage.getItem(UI) ?? '{}')); } catch { /* defaults */ }
 export const saveUi = () => { try { localStorage.setItem(UI, JSON.stringify(ui)); } catch { /* not essential */ } };
