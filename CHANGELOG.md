@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Example layouts on the start page: two stations round the room, an L-shaped table with a yard,
+  a figure eight over a viaduct and a LEGO town line, each with signals, trains and some landscape,
+  ready to drive.
+- A short tour of the screen, shown once after the first project or example, and again from the
+  start page or the Project tab (*Take the tour*).
+- When the layout cannot be saved in the browser (storage full or switched off) the app says so,
+  and a warning with a *Save as file* button stays in the left panel until saving works again.
+- Ctrl/Cmd+S saves the layout as a file; the Project tab shows when that was last done.
+- Drop a design file anywhere on the window to open it.
+- Opening a file, an example or a saved design first keeps the layout you had under Designs (unless
+  it is there already), as keeping a shared layout did.
+- Deleting a saved design works again (the × button did nothing).
+- A workflow to publish the app on GitHub Pages, off until switched on.
+
 - Raised track (Track tab, Height) can now be carried on a closed grass or gravel embankment,
   or on a brick, stone or concrete wall, instead of open piers.
 - Where raised track crosses other track it gets a bridge, in one of five classic models:
