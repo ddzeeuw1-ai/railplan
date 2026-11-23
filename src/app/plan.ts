@@ -8,6 +8,7 @@ import { type Placed, worldConnectors, zOf } from '../layout.ts';
 import { centrelines, renderPiece } from '../render.ts';
 import { kindOf, sceneryCounts } from '../scenery.ts';
 import { poseAt } from '../sim.ts';
+import { BANKS, supportsOf } from '../supports.ts';
 import { area, bbox, type Hole, holeArea, isSimple, perimeter, type Pt, signedArea } from '../table.ts';
 import { app, one, sel } from './context.ts';
 import { drawTrain, switchMarks } from './drive.ts';
@@ -91,9 +92,16 @@ export function layers(u: number, editTable: boolean) {
   }
 
   let track = landLayer(u), ends = '';
-  // higher track lies on top; raised track gets a bridge deck underneath
+  // embankments and walls: their footprint, under all track
+  const sup = supportsOf(state.pieces);
+  for (const run of sup.banks) {
+    const side = (q: (typeof run.pts)[number], lat: number) => `${f(q.x - lat * Math.sin(q.h))} ${f(-(q.y + lat * Math.cos(q.h)))}`;
+    const d = 'M' + [...run.pts.map((q) => side(q, q.left)), ...[...run.pts].reverse().map((q) => side(q, -q.right))].join('L') + 'Z';
+    track += `<path d="${d}" fill="${BANKS[run.bank].colour}" fill-opacity=".55" stroke="${BANKS[run.bank].colour}" stroke-width="${f(Math.max(1, 0.8 * u))}" pointer-events="none"/>`;
+  }
+  // higher track lies on top; raised track gets a bridge deck underneath (an embankment has none)
   for (const p of [...state.pieces].sort((a, b) => zOf(a) - zOf(b))) {
-    if (p.z) track += drawLine(p, '#1d2a35', 58, 1) + drawLine(p, '#ddd6c4', 53, 1);
+    if (p.z && !p.bank) track += drawLine(p, '#1d2a35', 58, 1) + drawLine(p, '#ddd6c4', 53, 1);
     if (sel.has(p.id)) track += drawLine(p, '#1d2a35', 52, 0.3);
     track += drawPiece(p);
     if (app.tun.pieces.has(p.id)) track += drawLine(p, '#8a6f4d', 44, 0.5);
@@ -112,6 +120,11 @@ export function layers(u: number, editTable: boolean) {
   for (const pier of pierSpots(state.pieces).piers) {
     const h = (pier.heading * Math.PI) / 180, nx = -Math.sin(h) * 29, ny = Math.cos(h) * 29;
     track += `<line x1="${f(pier.x + nx)}" y1="${f(-(pier.y + ny))}" x2="${f(pier.x - nx)}" y2="${f(-(pier.y - ny))}" stroke="#1d2a35" stroke-width="${f(Math.max(3, 1.5 * u))}"${pier.moved ? ` stroke-dasharray="${f(6)} ${f(4)}"` : ''} pointer-events="none"/>`;
+  }
+  // bridges over lower track: the parapets, with the ends turned out
+  for (const b of sup.bridges) {
+    const L = Math.hypot(b.x1 - b.x0, b.y1 - b.y0), h = Math.atan2(b.y1 - b.y0, b.x1 - b.x0) * 180 / Math.PI, w = b.width / 2 + 4;
+    track += `<g transform="translate(${f(b.x0)} ${f(-b.y0)}) rotate(${f(-h)})" pointer-events="none" fill="none" stroke="#1d2a35" stroke-width="${f(Math.max(3, 1.6 * u))}" stroke-linecap="round"><path d="M-8 ${f(-w - 8)}L0 ${f(-w)}H${f(L)}L${f(L + 8)} ${f(-w - 8)}M-8 ${f(w + 8)}L0 ${f(w)}H${f(L)}L${f(L + 8)} ${f(w + 8)}"/></g>`;
   }
   // arrows point uphill, with the gradient in percent; red above the chosen limit
   for (const p of state.pieces) if (p.z) {
