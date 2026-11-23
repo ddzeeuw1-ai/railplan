@@ -147,6 +147,7 @@ Turnout and signal changes go to the Central Station as for manual driving.
 | `src/digital.ts` | Digital control: commands, Central Station encoding (not yet tried on hardware) |
 | `bridge/cs-bridge.mjs` | Bridge between the app (WebSocket) and a Central Station 2/3 (TCP 15731): `node bridge/cs-bridge.mjs <ip>` |
 | `src/scenery.ts`, `src/terrain.ts`, `src/land.ts`, `src/ground.ts` | Scenery, landscape areas, sculpted terrain, ground materials |
+| `src/scenery3d.ts` | Trees, buildings and platforms in 3D, built procedurally and merged by material |
 | `src/view3d.ts` | The 3D view (three.js): table, track, land, sky and weather, lights, the terrain brush |
 | `src/vehicles3d.ts` | Rolling stock in 3D: bodies, bogies that turn, buffers, lamps, lit interiors |
 | `src/livery.ts` | Liveries painted in code; a decal slot for a logo image of your own |
