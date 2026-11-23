@@ -19,7 +19,7 @@ import { tunnelRuns } from './terrain.ts';
 import { groundCanvas, masonryCanvas, materialCanvas, MATERIAL_MM, noise, rippleCanvas } from './ground.ts';
 import type { Placed } from './layout.ts';
 import { samplePath } from './render.ts';
-import type { Hole, Pt } from './table.ts';
+import { type Hole, nearestEdge, type Pt } from './table.ts';
 
 /** Cross-section of C track (estimated): roadbed, sleepers and rails, heights above the base. */
 export const PROFILE = {
@@ -476,6 +476,7 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   hill.userData.ground = true; g.userData.hill = hill;
   hill.castShadow = !l.glass; hill.receiveShadow = true;
   g.add(hill);
+  g.add(fascia(l.table, l.holes, gr.at, !!l.glass));
 
   // ---- tunnel portals: a solid block of cut stone with an arch per track; the hill was shaped to meet its top ----
   const stoneTex = texOf(masonryCanvas(), 64);
@@ -578,20 +579,33 @@ function tableShape(table: Pt[], holes: Hole[]): THREE.Shape {
   }
   return shape;
 }
-/** The nearest point on the table edge or the edge of a hole. */
-function nearestEdge(table: Pt[], holes: Hole[], x: number, y: number): Pt {
-  let best = { x, y }, bd = Infinity;
-  const seg = (a: Pt, b: Pt) => {
-    const dx = b.x - a.x, dy = b.y - a.y, k = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-    const q = { x: a.x + dx * k, y: a.y + dy * k }, d = Math.hypot(q.x - x, q.y - y);
-    if (d < bd) { bd = d; best = q; }
-  };
-  table.forEach((a, i) => seg(a, table[(i + 1) % table.length]));
+/**
+ * The fascia: where the terrain meets the table edge (or the edge of a hole) a board rises from
+ * the table top to the ground, its top following the hills, like the front board of a real layout.
+ */
+function fascia(table: Pt[], holes: Hole[], at: (x: number, y: number) => number, glass: boolean): THREE.Mesh {
+  const loops: Pt[][] = [table];
   for (const h of holes) {
-    if (h.kind === 'circle') { const d = Math.hypot(x - h.x, y - h.y) || 1, q = { x: h.x + ((x - h.x) / d) * h.r, y: h.y + ((y - h.y) / d) * h.r }; const dd = Math.abs(d - h.r); if (dd < bd) { bd = dd; best = q; } }
-    else { const c = [{ x: h.x - h.w / 2, y: h.y - h.h / 2 }, { x: h.x + h.w / 2, y: h.y - h.h / 2 }, { x: h.x + h.w / 2, y: h.y + h.h / 2 }, { x: h.x - h.w / 2, y: h.y + h.h / 2 }]; c.forEach((a, i) => seg(a, c[(i + 1) % 4])); }
+    if (h.kind === 'circle') loops.push(Array.from({ length: 64 }, (_, i) => ({ x: h.x + Math.cos((i / 64) * Math.PI * 2) * h.r, y: h.y + Math.sin((i / 64) * Math.PI * 2) * h.r })));
+    else loops.push([{ x: h.x - h.w / 2, y: h.y - h.h / 2 }, { x: h.x + h.w / 2, y: h.y - h.h / 2 }, { x: h.x + h.w / 2, y: h.y + h.h / 2 }, { x: h.x - h.w / 2, y: h.y + h.h / 2 }]);
   }
-  return best;
+  const pos: number[] = [];
+  for (const loop of loops) for (let i = 0; i < loop.length; i++) {
+    const a = loop[i], b = loop[(i + 1) % loop.length], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 8));
+    for (let k = 0; k < n; k++) {
+      const p = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }, q = { x: a.x + ((b.x - a.x) * (k + 1)) / n, y: a.y + ((b.y - a.y) * (k + 1)) / n };
+      const hp = at(p.x, p.y), hq = at(q.x, q.y);
+      if (hp < 0.6 && hq < 0.6) continue;
+      // two triangles from the table top up to the ground
+      pos.push(p.x, 0, -p.y, q.x, 0, -q.y, q.x, hq, -q.y, p.x, 0, -p.y, q.x, hq, -q.y, p.x, hp, -p.y);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: COL.tableEdge, roughness: 0.9, side: THREE.DoubleSide, transparent: glass, opacity: glass ? 0.35 : 1, depthWrite: !glass }));
+  m.castShadow = !glass; m.receiveShadow = true;
+  return m;
 }
 
 /** Snow lying on upward-facing surfaces, and the darker look of wet ground; one strength each for the whole scene, set by the weather. */
