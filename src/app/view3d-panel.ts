@@ -77,8 +77,11 @@ export function show3d(on: boolean) {
   render();
 }
 
-// Time of day: a slider, and a clock that runs a day in six minutes
+// Time of day: a slider, and a clock that runs a whole day in a chosen time (six minutes unless set)
 const daySlider = $<HTMLInputElement>('#daytime'), dayText = $<HTMLOutputElement>('#daytime-text'), dayRun = $<HTMLButtonElement>('#daytime-run');
+const daySpeed = $<HTMLSelectElement>('#daytime-speed');
+/** Minutes for a whole day at the chosen clock speed. */
+const dayMinutes = () => (ui.daySpeed && ui.daySpeed > 0 ? ui.daySpeed : 6);
 let clock: number | null = null;
 export function setHour(h: number, keep = true) {
   ui.hour = ((h % 24) + 24) % 24;
@@ -89,7 +92,8 @@ export function setHour(h: number, keep = true) {
 function runClock(on: boolean) {
   if (clock != null) { clearInterval(clock); clock = null; }
   dayRun.classList.toggle('on', on); dayRun.textContent = on ? '❚❚' : '▶';
-  if (on) clock = window.setInterval(() => { if (app.is3d) setHour(ui.hour + 0.1 / 1.5, false); }, 100); // 24 h in 360 s
+  // ticks ten times a second; each tick moves the clock 24 h / (minutes × 600 ticks)
+  if (on) clock = window.setInterval(() => { if (app.is3d) setHour(ui.hour + 24 / (dayMinutes() * 600), false); }, 100);
   else saveUi();
 }
 
@@ -106,6 +110,9 @@ export function init() {
   weatherSel.addEventListener('change', () => setWeather(weatherSel.value as WeatherKind));
   daySlider.addEventListener('input', () => setHour(Number(daySlider.value)));
   dayRun.addEventListener('click', () => runClock(clock == null));
+  daySpeed.value = String(dayMinutes());
+  if (!daySpeed.value) daySpeed.value = '6';
+  daySpeed.addEventListener('change', () => { ui.daySpeed = Number(daySpeed.value); saveUi(); });
   $('#cab-leave').addEventListener('click', leaveCab);
   $('#v2d').addEventListener('click', () => show3d(false));
   for (const b of document.querySelectorAll('.to2d')) b.addEventListener('click', () => show3d(false));
