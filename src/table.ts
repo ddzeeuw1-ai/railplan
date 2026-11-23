@@ -90,3 +90,18 @@ export function clearOf(p: Pt, table: Pt[], holes: Hole[], margin: number): bool
   }
   return true;
 }
+/** The nearest point on the table edge or the edge of a hole. */
+export function nearestEdge(table: Pt[], holes: Hole[], x: number, y: number): Pt {
+  let best = { x, y }, bd = Infinity;
+  const seg = (a: Pt, b: Pt) => {
+    const dx = b.x - a.x, dy = b.y - a.y, k = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    const q = { x: a.x + dx * k, y: a.y + dy * k }, d = Math.hypot(q.x - x, q.y - y);
+    if (d < bd) { bd = d; best = q; }
+  };
+  table.forEach((a, i) => seg(a, table[(i + 1) % table.length]));
+  for (const h of holes) {
+    if (h.kind === 'circle') { const d = Math.hypot(x - h.x, y - h.y) || 1, q = { x: h.x + ((x - h.x) / d) * h.r, y: h.y + ((y - h.y) / d) * h.r }; const dd = Math.abs(d - h.r); if (dd < bd) { bd = dd; best = q; } }
+    else { const c = [{ x: h.x - h.w / 2, y: h.y - h.h / 2 }, { x: h.x + h.w / 2, y: h.y - h.h / 2 }, { x: h.x + h.w / 2, y: h.y + h.h / 2 }, { x: h.x - h.w / 2, y: h.y + h.h / 2 }]; c.forEach((a, i) => seg(a, c[(i + 1) % 4])); }
+  }
+  return best;
+}

@@ -6,6 +6,17 @@
   or on a brick, stone or concrete wall, instead of open piers.
 - Where raised track crosses other track it gets a bridge, in one of five classic models:
   plate girder, Warren truss, lattice girder, bowstring arch or stone arch.
+- Landscape tools all live in the table tool wheel: select, raise, lower, smooth, paint ground,
+  delete, rotate and clear terrain. Next to the wheel, a brush in hand shows its size, its
+  strength (how fast it raises, lowers or smooths) or the surfaces to paint. [ and ] change the size.
+- The wheel and the list of trees, buildings, platforms and landscape areas now also show in
+  the 3D view; drag an object or area onto the ground or the hills there.
+- The brush lights up the ground under it in 3D.
+- Painted ground has smooth, round edges, also for small strokes, and fills the table right up
+  to its edge.
+- W A S D or the arrow keys move the view, in 2D and in 3D.
+- Hills run straight into the table edge (and the edge of a hole), closed off by a fascia board
+  whose top follows the ground, instead of sloping down before the edge.
 
 ## 0.5.1, November 2026
 

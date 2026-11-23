@@ -15,13 +15,13 @@ import { buildVehicle, frontOf, setBogies, setLampLevel, setLamps } from './vehi
 import { liveryVersion } from './livery.ts';
 import { skyAt, type SkyState } from './sky.ts';
 import { weatherOf, withWeather, type Weather, type WeatherKind } from './weather.ts';
-import { edgeDistance, heightAt, isFlat, surfaceAt, type Surface, type Terrain } from './terrain.ts';
+import { edgeDistance, heightAt, isFlat, surfaceSmooth, type Surface, type Terrain } from './terrain.ts';
 import { buildGround, PORTAL, type Ground } from './land.ts';
 import { tunnelRuns } from './terrain.ts';
 import { groundCanvas, masonryCanvas, materialCanvas, MATERIAL_MM, noise, rippleCanvas } from './ground.ts';
 import type { Placed } from './layout.ts';
 import { samplePath } from './render.ts';
-import type { Hole, Pt } from './table.ts';
+import { type Hole, nearestEdge, type Pt } from './table.ts';
 
 /** Cross-section of C track (estimated): roadbed, sleepers and rails, heights above the base. */
 export const PROFILE = {
@@ -385,7 +385,7 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   const xs = l.table.map((p) => p.x), ys = l.table.map((p) => p.y);
   const bx = Math.min(...xs), by = Math.min(...ys), W = Math.max(...xs) - bx, H = Math.max(...ys) - by;
   const ppm = Math.min(1.6, 4096 / Math.max(W, H), Math.sqrt(7e6 / (W * H)));
-  const codeWith = (surf: Surface | null) => (x: number, y: number) => surfaceAt(surf, x, y) || hillCode(gr, l.terrain ?? null, x, y);
+  const codeWith = (surf: Surface | null) => (x: number, y: number) => surfaceSmooth(surf, x, y) || hillCode(gr, l.terrain ?? null, x, y);
   const pic = groundCanvas({ x0: bx, y0: by, w: W, h: H, ppm, code: codeWith(sf) });
   const tex = texOf(pic);
   g.userData.paint = { pic, tex, bx, by, W, H, ppm, codeWith };
@@ -469,6 +469,7 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   hill.userData.ground = true; g.userData.hill = hill;
   hill.castShadow = !l.glass; hill.receiveShadow = true;
   g.add(hill);
+  g.add(fascia(l.table, l.holes, gr.at, !!l.glass));
 
   // ---- tunnel portals: a solid block of cut stone with an arch per track; the hill was shaped to meet its top ----
   const stoneTex = texOf(masonryCanvas(), 64);
@@ -571,20 +572,33 @@ function tableShape(table: Pt[], holes: Hole[]): THREE.Shape {
   }
   return shape;
 }
-/** The nearest point on the table edge or the edge of a hole. */
-function nearestEdge(table: Pt[], holes: Hole[], x: number, y: number): Pt {
-  let best = { x, y }, bd = Infinity;
-  const seg = (a: Pt, b: Pt) => {
-    const dx = b.x - a.x, dy = b.y - a.y, k = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
-    const q = { x: a.x + dx * k, y: a.y + dy * k }, d = Math.hypot(q.x - x, q.y - y);
-    if (d < bd) { bd = d; best = q; }
-  };
-  table.forEach((a, i) => seg(a, table[(i + 1) % table.length]));
+/**
+ * The fascia: where the terrain meets the table edge (or the edge of a hole) a board rises from
+ * the table top to the ground, its top following the hills, like the front board of a real layout.
+ */
+function fascia(table: Pt[], holes: Hole[], at: (x: number, y: number) => number, glass: boolean): THREE.Mesh {
+  const loops: Pt[][] = [table];
   for (const h of holes) {
-    if (h.kind === 'circle') { const d = Math.hypot(x - h.x, y - h.y) || 1, q = { x: h.x + ((x - h.x) / d) * h.r, y: h.y + ((y - h.y) / d) * h.r }; const dd = Math.abs(d - h.r); if (dd < bd) { bd = dd; best = q; } }
-    else { const c = [{ x: h.x - h.w / 2, y: h.y - h.h / 2 }, { x: h.x + h.w / 2, y: h.y - h.h / 2 }, { x: h.x + h.w / 2, y: h.y + h.h / 2 }, { x: h.x - h.w / 2, y: h.y + h.h / 2 }]; c.forEach((a, i) => seg(a, c[(i + 1) % 4])); }
+    if (h.kind === 'circle') loops.push(Array.from({ length: 64 }, (_, i) => ({ x: h.x + Math.cos((i / 64) * Math.PI * 2) * h.r, y: h.y + Math.sin((i / 64) * Math.PI * 2) * h.r })));
+    else loops.push([{ x: h.x - h.w / 2, y: h.y - h.h / 2 }, { x: h.x + h.w / 2, y: h.y - h.h / 2 }, { x: h.x + h.w / 2, y: h.y + h.h / 2 }, { x: h.x - h.w / 2, y: h.y + h.h / 2 }]);
   }
-  return best;
+  const pos: number[] = [];
+  for (const loop of loops) for (let i = 0; i < loop.length; i++) {
+    const a = loop[i], b = loop[(i + 1) % loop.length], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 8));
+    for (let k = 0; k < n; k++) {
+      const p = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n }, q = { x: a.x + ((b.x - a.x) * (k + 1)) / n, y: a.y + ((b.y - a.y) * (k + 1)) / n };
+      const hp = at(p.x, p.y), hq = at(q.x, q.y);
+      if (hp < 0.6 && hq < 0.6) continue;
+      // two triangles from the table top up to the ground
+      pos.push(p.x, 0, -p.y, q.x, 0, -q.y, q.x, hq, -q.y, p.x, 0, -p.y, q.x, hq, -q.y, p.x, hp, -p.y);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: COL.tableEdge, roughness: 0.9, side: THREE.DoubleSide, transparent: glass, opacity: glass ? 0.35 : 1, depthWrite: !glass }));
+  m.castShadow = !glass; m.receiveShadow = true;
+  return m;
 }
 
 /** Snow lying on upward-facing surfaces, and the darker look of wet ground; one strength each for the whole scene, set by the weather. */
@@ -875,6 +889,12 @@ export interface View3D {
   planAtHeight(cx: number, cy: number, z: number): { x: number; y: number } | null;
   /** Where a point of the layout shows on the screen (client pixels). */
   screenOf(x: number, y: number, z: number): { x: number; y: number };
+  /** The point on the plan (mm) under a point on the screen (client pixels), on the ground or the hills; null off the table. */
+  groundAt(clientX: number, clientY: number): Pt | null;
+  /** Lights up a round spot on the ground, e.g. where a dragged object will land; null hides it. */
+  showSpot(spot: { x: number; y: number; radius: number; colour: string } | null): void;
+  /** Moves the camera over the table: `right` and `forward` as a share of the viewing distance. */
+  move(right: number, forward: number): void;
   /** Shows a stroke at once, before the full rebuild that follows at the end of the stroke. */
   previewStroke(kind: 'sculpt' | 'paint', t: Terrain | null, sf: Surface | null, x: number, y: number, r: number): void;
 }
@@ -994,8 +1014,47 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
   const ringMat = new THREE.LineBasicMaterial({ color: 0xc2553a, depthTest: false, transparent: true, opacity: 0.95 });
   const ring = new THREE.LineLoop(ringGeo, ringMat); ring.visible = false; ring.renderOrder = 10; ring.frustumCulled = false;
   scene.add(ring);
+  // the brush lights up the ground under it: a soft glow inside, a bright rim, and a halo just outside
+  const ZONES = [0, 0.3, 0.55, 0.75, 0.88, 0.965, 1, 1.035, 1.09], nz = ZONES.length;
+  const glowPos = new Float32Array(ringN * nz * 3), glowZone = new Float32Array(ringN * nz), glowIdx: number[] = [];
+  for (let a = 0; a < ringN; a++) for (let z = 0; z < nz; z++) glowZone[a * nz + z] = ZONES[z];
+  for (let a = 0; a < ringN; a++) for (let z = 0; z < nz - 1; z++) {
+    const p = a * nz + z, q = ((a + 1) % ringN) * nz + z;
+    glowIdx.push(p, q, p + 1, q, q + 1, p + 1);
+  }
+  const glowGeo = new THREE.BufferGeometry();
+  glowGeo.setAttribute('position', new THREE.BufferAttribute(glowPos, 3));
+  glowGeo.setAttribute('zone', new THREE.BufferAttribute(glowZone, 1));
+  glowGeo.setIndex(glowIdx);
+  const glowMat = new THREE.ShaderMaterial({
+    uniforms: { col: { value: new THREE.Color(0xc2553a) }, strength: { value: 0.75 } },
+    vertexShader: 'attribute float zone; varying float vZ; void main(){ vZ = zone; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 col; uniform float strength; varying float vZ;
+      void main(){
+        float a = vZ < 0.965 ? mix(0.16, 0.4, smoothstep(0.25, 0.965, vZ)) : vZ <= 1.0 ? 0.95 : 0.55 * (1.0 - smoothstep(1.0, 1.09, vZ));
+        vec3 c = vZ < 0.965 || vZ > 1.0 ? mix(col, vec3(1.0, 0.97, 0.85), 0.45) : col;
+        gl_FragColor = vec4(c, a * (vZ <= 1.0 && vZ >= 0.965 ? 1.0 : strength));
+      }`,
+    transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const glow = new THREE.Mesh(glowGeo, glowMat); glow.visible = false; glow.renderOrder = 9; glow.frustumCulled = false;
+  scene.add(glow);
+  /** Drapes the glow over the ground round (x, y); the rim is about 3 mm wide whatever the brush size. */
+  const placeGlow = (x: number, y: number, radius: number) => {
+    const w = Math.max(2.5, radius * 0.025) / radius;
+    const fr = ZONES.map((z) => (z < 0.9 ? z : z === 0.965 ? 1 - w : z === 1 ? 1 : z === 1.035 ? 1 + w : 1 + w * 3.5));
+    for (let a = 0; a < ringN; a++) {
+      const ang = (a / ringN) * Math.PI * 2, c = Math.cos(ang), sn = Math.sin(ang);
+      for (let z = 0; z < nz; z++) {
+        const px = x + c * radius * fr[z], py = y + sn * radius * fr[z];
+        glowPos.set([px, (lastTerrain ? heightAt(lastTerrain, px, py) : 0) + 2.5, -py], (a * nz + z) * 3);
+      }
+    }
+    glowGeo.attributes.position.needsUpdate = true; glowGeo.computeBoundingSphere();
+    glow.visible = true;
+  };
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  const groundHit = (e: PointerEvent) => {
+  const groundHit = (e: { clientX: number; clientY: number }) => {
     const r = canvas.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -1012,12 +1071,16 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       ringPos.set([px, (lastTerrain ? heightAt(lastTerrain, px, py) : 0) + 2, -py], i * 3);
     }
     ringGeo.attributes.position.needsUpdate = true; ringGeo.computeBoundingSphere();
-    ring.visible = true; draw();
+    ring.visible = true;
+    glowMat.uniforms.strength.value = brushDown ? 1 : 0.75;
+    placeGlow(x, y, brush.radius);
+    draw();
   };
+  const hideRing = () => { if (ring.visible || glow.visible) { ring.visible = false; glow.visible = false; draw(); } };
   canvas.addEventListener('pointermove', (e) => {
     if (!brush || cab) return;
     const p = groundHit(e);
-    if (!p) { if (ring.visible) { ring.visible = false; draw(); } return; }
+    if (!p) return hideRing();
     showRing(p.x, p.y);
     if (brushDown) onBrush?.('move', p.x, p.y);
   });
@@ -1025,6 +1088,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
     if (!brush || cab || e.button !== 0) return;
     const p = groundHit(e);
     if (!p) return;
+    e.preventDefault(); // no text selection while brushing
     brushDown = true; canvas.setPointerCapture(e.pointerId);
     onBrush?.('start', p.x, p.y);
   });
@@ -1099,7 +1163,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
   const endStroke = () => { if (!brushDown) return; brushDown = false; onBrush?.('end', 0, 0); };
   canvas.addEventListener('pointerup', endStroke);
   canvas.addEventListener('pointercancel', endStroke);
-  canvas.addEventListener('pointerleave', () => { if (ring.visible && !brushDown) { ring.visible = false; draw(); } });
+  canvas.addEventListener('pointerleave', () => { if (!brushDown) hideRing(); });
   /** The quick hill shown while sculpting: the raw terrain on a fine grid, wearing the ground picture. */
   function liveHill(t: Terrain) {
     const P = land.userData.paint as { tex: THREE.Texture; bx: number; by: number; W: number; H: number } | undefined;
@@ -1226,6 +1290,26 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       draw();
     },
     setPicker(on) { onPick = on; },
+    groundAt(clientX, clientY) { return groundHit({ clientX, clientY }); },
+    showSpot(spot) {
+      if (brush) return;
+      if (!spot) { if (glow.visible) { glow.visible = false; draw(); } return; }
+      glowMat.uniforms.col.value.set(spot.colour); glowMat.uniforms.strength.value = 0.9;
+      placeGlow(spot.x, spot.y, spot.radius);
+      draw();
+    },
+    move(right, forward) {
+      if (cab) return;
+      const dist = camera.position.distanceTo(controls.target);
+      const f = new THREE.Vector3().subVectors(controls.target, camera.position).setY(0);
+      if (f.lengthSq() < 1e-6) camera.getWorldDirection(f).setY(0);
+      f.normalize();
+      const r = new THREE.Vector3(-f.z, 0, f.x);
+      const d = r.multiplyScalar(right * dist).add(f.multiplyScalar(forward * dist));
+      camera.position.add(d); controls.target.add(d);
+      controls.update();
+      draw();
+    },
     follow(id) {
       if (id == null) {
         cab = null; controls.enabled = true; camera.fov = 40; camera.near = 5; camera.updateProjectionMatrix();
@@ -1260,7 +1344,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
     setBrush(b, on) {
       brush = b; onBrush = on ?? null;
       controls.mouseButtons = b ? { LEFT: null as unknown as THREE.MOUSE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE } : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
-      if (b) ringMat.color.set(b.colour); else ring.visible = false;
+      if (b) { ringMat.color.set(b.colour); glowMat.uniforms.col.value.set(b.colour); } else { ring.visible = false; glow.visible = false; }
       canvas.style.cursor = b ? 'crosshair' : '';
       draw();
     },
@@ -1299,7 +1383,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       if (kind === 'paint') {
         const P = land.userData.paint as { pic: HTMLCanvasElement; tex: THREE.Texture; bx: number; by: number; W: number; H: number; ppm: number; codeWith: (s: Surface | null) => (x: number, y: number) => number } | undefined;
         if (P) {
-          const cw = P.pic.width, ch = P.pic.height, k = P.ppm, rr = r + 6;
+          const cw = P.pic.width, ch = P.pic.height, k = P.ppm, rr = r + 30;
           const px0 = Math.max(0, Math.floor((x - rr - P.bx) * k)), px1 = Math.min(cw, Math.ceil((x + rr - P.bx) * k));
           const py0 = Math.max(0, Math.floor((P.by + P.H - (y + rr)) * k)), py1 = Math.min(ch, Math.ceil((P.by + P.H - (y - rr)) * k));
           if (px1 > px0 && py1 > py0) {
