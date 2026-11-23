@@ -9,6 +9,7 @@ const out = await build({
 });
 const js = out.outputFiles[0].text.replace(/<\/script/g, '<\\/script');
 const css = readFileSync(new URL('src/app/style.css', root), 'utf8');
+const version = JSON.parse(readFileSync(new URL('package.json', root), 'utf8')).version;
 const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Railplan – model railway layout designer</title><style>${css}</style></head><body>
 <div id="shared-bar" hidden role="status"><span id="shared-text"></span><button id="shared-keep" class="primary">Keep a copy</button><button id="shared-back">Back to my layout</button></div>
@@ -21,7 +22,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 
 <aside class="side left" id="left">
 <div class="side-body">
-  <h1>Railplan</h1><div class="sub" id="sub">Untitled</div>
+  <h1>Railplan <span class="version">v${version}</span></h1><div class="sub" id="sub">Untitled</div>
 
   <section class="t-project">
     <details class="sec" id="sec-project" open><summary>Project</summary>
@@ -200,7 +201,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 
 <div id="start" hidden role="dialog" aria-modal="true" aria-labelledby="start-title">
  <div class="start-card">
-  <header><h1 id="start-title">Railplan</h1><p>Design a model railway on your own table, lay the track, landscape it and drive your trains.</p></header>
+  <header><h1 id="start-title">Railplan <span class="version">v${version}</span></h1><p>Design a model railway on your own table, lay the track, landscape it and drive your trains.</p></header>
   <div class="start-cols">
    <div class="start-new" id="np">
     <h2>New project</h2>
