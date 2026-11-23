@@ -9,12 +9,20 @@ import { worldConnectors } from '../layout.ts';
 import { lamps } from '../signalling.ts';
 import { poseAt } from '../sim.ts';
 import { app, sims, switches } from './context.ts';
-import { routesFrom, turnoutLabel, turnouts, turnoutState } from './control.ts';
+import { routesFrom, turnoutLabel, turnoutLock, turnouts, turnoutState } from './control.ts';
 import { colorOf } from './drive.ts';
 import { aspectOf, signalLabel, signalPose } from './signals.ts';
 import { $, saveUi, state, ui } from './state.ts';
 
-let lastDraw = 0;
+let lastDraw = 0, lastHtml = '';
+/** Puts the markup in only when it changed: replacing the buttons under the pointer every tenth of a
+ *  second made the levers flicker and swallowed clicks (the press and the release landed on
+ *  different copies of the lever, so the turnout never switched). */
+function paint(html: string) {
+  if (html === lastHtml && $('#signal-box-svg').innerHTML) return;
+  lastHtml = html;
+  $('#signal-box-svg').innerHTML = html;
+}
 /** Shows or hides the window. */
 export function toggleSignalBox(on = !ui.signalBox) {
   ui.signalBox = on; saveUi();
@@ -28,21 +36,26 @@ export function renderSignalBox(force = false) {
   box.hidden = !show;
   document.getElementById('signal-box-toggle')?.classList.toggle('on', !!ui.signalBox);
   if (!show) return;
+  if (force) { // a window moved off screen (or a smaller browser window since) comes back into sight
+    const r = box.getBoundingClientRect();
+    if (r.left > window.innerWidth - 80) box.style.left = `${Math.max(0, window.innerWidth - r.width - 8)}px`;
+    if (r.top > window.innerHeight - 32) box.style.top = `${Math.max(0, window.innerHeight - r.height - 8)}px`;
+  }
   const now = performance.now();
   if (!force && now - lastDraw < 100) return;
   lastDraw = now;
   const style = ui.signalBoxStyle ?? 'display';
   for (const b of document.querySelectorAll<HTMLElement>('[data-sbstyle]')) b.classList.toggle('on', b.dataset.sbstyle === style);
   $('#signal-box-foot').textContent = style === 'levers'
-    ? 'Pull a lever to switch a turnout or clear a signal; pull it again to put it back. Black: turnouts, red: stop signals, yellow: distant signals (they follow the signal ahead). A turnout lever stays locked while a train is on it or an automatic train has reserved it.'
+    ? 'Click a lever to pull it; click again to put it back. Black: turnouts (pulled = diverging). Red: stop signals (pulled = clear). Yellow: distant signals, which follow the signal ahead. Dimmed: locked (a train is on it or has reserved it, or the signals are automatic); hover to see why.'
     : style === 'buttons'
-      ? 'Press a route: its turnouts are set and its first signal clears. A route is released when a train has passed.'
-      : 'Click a turnout to switch it, a signal to set it. Drag from one signal to the next to set the route between them.';
+      ? 'A route is the way from one signal to the next. Press one: every turnout on that way is switched for you and the first signal clears, so a train can run through. It stays set (white in Display) until a train has passed, then it is released. Cancel all routes puts it all back.'
+      : 'Click a turnout to switch it, a signal to set it. To set a route, drag from a signal to the next signal ahead: the turnouts between them switch and the first signal clears. Set routes show white until a train has passed.';
   $('#signal-box-status').textContent = state.mode === 'drive'
     ? `${state.signals.length} signals · ${app.routes.length} routes set · ${[...sims.keys()].length} trains`
     : 'Start the trains in the Drive tab to see them here.';
-  if (style === 'levers') { $('#signal-box-svg').innerHTML = leverFrame(); return; }
-  if (style === 'buttons') { $('#signal-box-svg').innerHTML = routeButtons(); return; }
+  if (style === 'levers') return paint(leverFrame());
+  if (style === 'buttons') return paint(routeButtons());
   const net = app.net;
   const f = (n: number) => n.toFixed(0);
   // bounds of the track
@@ -117,23 +130,29 @@ export function renderSignalBox(force = false) {
     const n = state.trains.indexOf(spec) + 1;
     trains += `<g><rect x="${f(t.x - 2.2 * U)}" y="${f(-t.y - 1.4 * U)}" width="${f(4.4 * U)}" height="${f(2.8 * U)}" rx="${f(0.4 * U)}" fill="#0f1214" stroke="${colorOf(spec)}" stroke-width="${f(0.3 * U)}"/><text x="${f(t.x)}" y="${f(-t.y)}" font-size="${f(2 * U)}" font-weight="600" fill="#f4f1e8" text-anchor="middle" dominant-baseline="middle">${spec.auto ? 'A' : ''}${n}</text></g>`;
   }
-  $('#signal-box-svg').innerHTML = `<svg viewBox="${f(x0 - pad)} ${f(-y1 - pad)} ${f(x1 - x0 + 2 * pad)} ${f(y1 - y0 + 2 * pad)}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%">${track}${sigs}${trains}</svg>`;
+  paint(`<svg viewBox="${f(x0 - pad)} ${f(-y1 - pad)} ${f(x1 - x0 + 2 * pad)} ${f(y1 - y0 + 2 * pad)}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%">${track}${sigs}${trains}</svg>`);
 }
 
 /** A mechanical signal box: a row of levers, turnouts first, then the signals. */
 function leverFrame(): string {
   const tos = turnouts(), sigs = [...state.signals].sort((a, b) => (a.kind ?? 'block').localeCompare(b.kind ?? 'block') || a.id - b.id);
   if (!tos.length && !sigs.length) return '<div class="hint" style="padding:12px;color:#8a949c">No turnouts or signals yet.</div>';
-  const lever = (attr: string, label: string, colour: string, pulled: boolean, state2: string, locked = false) =>
-    `<button class="lever${locked ? ' locked' : ''}" ${attr} title="${label}: ${state2}"><span class="plate">${label}</span>` +
-    `<svg viewBox="-20 -70 40 80" width="38" height="76"><rect x="-14" y="-6" width="28" height="12" rx="2" fill="#4a3b2b"/>` +
-    `<g transform="rotate(${pulled ? 28 : -14})"><rect x="-3" y="-62" width="6" height="62" rx="2" fill="${colour}" stroke="#0f1214" stroke-width="1.2"/><rect x="-4.5" y="-66" width="9" height="9" rx="2" fill="#c9cfd3"/></g>` +
+  // the lever pivots at the bottom of a wide enough drawing that it stays in sight in either position
+  const lever = (attr: string, label: string, colour: string, pulled: boolean, state2: string, locked: string | null = null) =>
+    `<button type="button" class="lever${pulled ? ' pulled' : ''}${locked ? ' locked' : ''}" ${attr} title="${label}: ${state2}${locked ? ` (${locked})` : ' (click to pull or put back)'}"><span class="plate">${label}</span>` +
+    `<svg viewBox="-34 -70 68 80" width="56" height="66" aria-hidden="true"><rect x="-26" y="-4" width="52" height="10" rx="2" fill="#4a3b2b"/>` +
+    `<rect x="-24" y="-3" width="4" height="4" fill="${pulled ? '#3a2e22' : '#8a949c'}"/><rect x="20" y="-3" width="4" height="4" fill="${pulled ? '#8a949c' : '#3a2e22'}"/>` +
+    `<g transform="rotate(${pulled ? 24 : -24})"><rect x="-3" y="-60" width="6" height="60" rx="2" fill="${colour}" stroke="#0f1214" stroke-width="1.2"/><rect x="-4.5" y="-64" width="9" height="9" rx="2" fill="#c9cfd3"/></g>` +
     `<circle r="5" fill="#2a2018"/></svg><span class="state">${state2}</span></button>`;
   return `<div class="frame">` +
-    tos.map((p) => { const st = turnoutState(p.id); return lever(`data-turnout="${p.id}"`, turnoutLabel(p.id), '#1b1b1b', !!st?.diverging, st?.diverging ? 'reversed' : 'normal'); }).join('') +
+    tos.map((p) => {
+      const st = turnoutState(p.id);
+      return lever(`data-turnout="${p.id}"`, turnoutLabel(p.id), '#1b1b1b', !!st?.diverging, st?.diverging ? 'diverging' : 'straight', turnoutLock(p.id));
+    }).join('') +
     sigs.map((sg) => {
       const a = aspectOf(sg), dist = sg.kind === 'distant';
-      return lever(`data-sig-lever="${sg.id}"`, signalLabel(sg), dist ? '#f2b300' : '#c8102e', dist ? a.startsWith('expect') && a !== 'expect-stop' : a !== 'stop', dist ? a.replace('expect-', 'expect ') : a, dist || state.drive.autoSignals);
+      const lock = dist ? 'follows the signal ahead' : state.drive.autoSignals ? 'automatic signals are on' : null;
+      return lever(`data-sig-lever="${sg.id}"`, signalLabel(sg), dist ? '#f2b300' : '#c8102e', dist ? a.startsWith('expect') && a !== 'expect-stop' : a !== 'stop', dist ? a.replace('expect-', 'expect ') : a, lock);
     }).join('') + '</div>';
 }
 /** A route-setting panel: one button per route from each signal to the next. */
