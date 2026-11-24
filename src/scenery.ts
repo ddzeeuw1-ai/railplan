@@ -165,6 +165,11 @@ export function populate(area: Area, pieces: Placed[], holes: Hole[] = []): Scen
     const pts = [...outline(item), { x: item.x, y: item.y }];
     if (!pts.every((p) => pointInPolygon(p, shape) && clearOf(p, [{ x: -1e6, y: -1e6 }, { x: 1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: -1e6, y: 1e6 }], holes, 0))) continue;
     if (samples.some((q) => pts.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < TRACK_CLEARANCE + 8))) continue;
+    // houses keep a garden's width apart: two jittered neighbours could stand inside each other
+    if (area.kind === 'village') {
+      const bb = bbox(outline(item)), gap = 12;
+      if (out.some((o) => { const ob = bbox(outline(o)); return bb.x < ob.x + ob.w + gap && ob.x < bb.x + bb.w + gap && bb.y < ob.y + ob.h + gap && ob.y < bb.y + bb.h + gap; })) continue;
+    }
     out.push(item);
   }
   return out;

@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { crossings, populate, sceneryProblems, snapPlatform, type Area } from '../src/scenery.ts';
+import { crossings, outline, populate, sceneryProblems, snapPlatform, type Area } from '../src/scenery.ts';
 import { fitTerrain, heightAt, isFlat, makeTerrain, sculpt, shownHeight, trackSamples, tunnels } from '../src/terrain.ts';
 import { attach, exitOf, worldConnectors, type Placed } from '../src/layout.ts';
-import { presets, pointInPolygon } from '../src/table.ts';
+import { bbox, presets, pointInPolygon } from '../src/table.ts';
 
 const line = (n: number, start = { x: 300, y: 600, heading: 0 }): Placed[] => {
   const out: Placed[] = []; let cur = start;
@@ -35,6 +35,12 @@ test('forest and village fill their area, keep clear of the track and are repeat
   assert.deepEqual(populate(forest, track), trees);
   const village = populate({ ...forest, id: 2, kind: 'village' }, track);
   assert.ok(village.length >= 6 && village.every((h) => h.kind === 'house' || h.kind === 'shed'));
+  // no two buildings stand inside each other
+  const box = (h: (typeof village)[number]) => { const b = bbox(outline(h)); return b; };
+  for (let i = 0; i < village.length; i++) for (let j = i + 1; j < village.length; j++) {
+    const p = box(village[i]), q = box(village[j]);
+    assert.ok(p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, `buildings ${i} and ${j} overlap`);
+  }
   assert.equal(populate({ id: 3, kind: 'lake', pts: forest.pts }, track).length, 0);
 });
 

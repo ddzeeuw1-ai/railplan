@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyse, attach } from '../src/layout.ts';
-import { BUILT_IN, motifFrom, motifs, placeMotif } from '../src/motifs.ts';
+import { BUILT_IN, loopRoom, motifById, motifFrom, motifRoom, motifs, motifTries, placeMotif, shortLoopNote } from '../src/motifs.ts';
 import { sceneryProblems } from '../src/scenery.ts';
 import { allRoleMotifs } from '../src/role-motifs.ts';
 
@@ -69,4 +69,24 @@ test('the figure eights are in the library: one on the level, one over a viaduct
   assert.deepEqual(ids.sort(), ['eight-level', 'eight-viaduct']);
   const via = motifs().find((m) => m.id === 'eight-viaduct')!;
   assert.ok(via.pieces.some((p) => p.z && Object.values(p.z).some((z) => z > 70)));
+});
+
+test('passing loops and stations are stretched to hold the longest train, and still close', () => {
+  for (const id of ['passing-loop', 'station-2', 'lego-station', 'piko-a-passing-loop']) {
+    const def = [...BUILT_IN, ...allRoleMotifs(BUILT_IN)].find((d) => d.id === id)!;
+    const tries = motifTries(id, 1015);
+    assert.ok(tries.length > 1, `${id}: a longer version to try first`);
+    assert.equal(tries[tries.length - 1].id, id, `${id}: the motif as drawn comes last`);
+    const m = tries[0], room = motifRoom(m);
+    assert.ok(room >= 1015 + 60 && loopRoom(def) < room, `${id}: ${room} mm holds the train`);
+    const a = analyse(m.pieces, big);
+    assert.equal(a.open.length, 2, `${id}: only the two ends of the through track are open`);
+    assert.equal(a.collisions.size, 0);
+    // platforms run along the longer tracks
+    if (id.includes('station')) assert.ok(m.scenery.length > motifById(id)!.scenery.length);
+  }
+  // a train that fits already: the motif as it is
+  assert.deepEqual(motifTries('station-long', 400).map((m) => m.id), ['station-long']);
+  assert.match(shortLoopNote([motifById('passing-loop')!], 1015), /up to 548 mm/);
+  assert.equal(shortLoopNote([motifTries('passing-loop', 1015)[0]], 1015), '');
 });

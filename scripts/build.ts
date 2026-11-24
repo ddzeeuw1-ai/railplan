@@ -201,7 +201,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   <div class="row"><label for="brush-r">Size</label><input id="brush-r" type="range" min="60" max="450" step="10" value="200"><output id="brush-r-out">200 mm</output></div>
   <div class="row bp-sculpt"><label for="brush-k">Strength</label><input id="brush-k" type="range" min="1" max="10" step="1" value="5"><output id="brush-k-out">5</output></div>
   <div class="swatches bp-paint" id="swatches"></div>
-  <div class="row bp-paint"><button id="ground-clear">Clear painted ground</button></div>
+  <div class="row bp-paint"><button id="ground-fill" title="Cover the whole table in the picked surface">Fill whole table</button><button id="ground-clear">Clear painted ground</button></div>
   <div class="bp-hint">[ ] size · Esc puts the brush away</div>
 </div>
 </div>
@@ -233,6 +233,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     </fieldset>
     <div class="field">Control<div class="seg2"><label><input type="radio" name="np-ctl" value="digital" checked> Digital (Central Station)</label><label><input type="radio" name="np-ctl" value="analog"> Analog (transformer)</label></div></div>
     <div class="field">Table<div class="row"><select id="np-shape" style="width:110px"><option value="rect">Rectangle</option><option value="l">L-shape</option><option value="u">U-shape</option></select><input id="np-w" type="number" value="2400" min="300" step="10" aria-label="Width"><span class="mm">×</span><input id="np-d" type="number" value="1200" min="300" step="10" aria-label="Depth"><span class="mm">mm</span></div></div>
+    <label class="field">Ground<select id="np-ground"><option value="0" selected>Bare table</option></select></label>
     <div class="field">Start with<div class="seg2"><label><input type="radio" name="np-begin" value="empty" checked> Empty table</label><label><input type="radio" name="np-begin" value="oval"> Example oval</label></div></div>
     <button type="button" id="np-create" class="primary">Create project</button>
    </div>

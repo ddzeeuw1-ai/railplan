@@ -5,13 +5,13 @@
 import { figureEights } from './figure8.ts';
 import { generate, type Wish } from './generator.ts';
 import { analyse, type Placed, worldSamples } from './layout.ts';
-import { buildNetwork } from './sim.ts';
+import { buildNetwork, lengthOf } from './sim.ts';
 import { LAYOUT_VERSION } from './migrate.ts';
 import { type Area, type AreaKind, type SceneryItem } from './scenery.ts';
 import { placeSignals } from './signalling.ts';
 import { bbox, type Hole, presets, type Pt, pointInPolygon, clearOf } from './table.ts';
 import { clampTerrain, edgeLimit, makeTerrain, type Terrain } from './terrain.ts';
-import { legoTrains, ownedTrains, type TrainSpec } from './trains.ts';
+import { composition, legoTrains, ownedTrains, type TrainSpec } from './trains.ts';
 
 export interface ExampleRecipe {
   id: string;
@@ -75,7 +75,9 @@ export function buildExample(r: ExampleRecipe): ExampleDesign {
     if (!e) throw new Error(`${r.id}: no figure eight over a viaduct fits`);
     pieces = e.pieces;
   } else {
-    const p = generate(table, null, holes, { seed: r.from.seed, wishes: r.from.wishes, system: r.system })[r.from.pick ?? 0];
+    // passing loops and station tracks made long enough for the example's own trains, where they fit
+    const longest = Math.max(...(r.system === 'lego' ? legoTrains() : ownedTrains()).map((t) => lengthOf(composition(t))));
+    const p = generate(table, null, holes, { seed: r.from.seed, wishes: r.from.wishes, system: r.system, trainLength: longest })[r.from.pick ?? 0];
     if (!p) throw new Error(`${r.id}: the generator found no layout`);
     pieces = p.pieces; scenery = (p.scenery ?? []).map((q, i) => ({ ...q, id: i + 1, fromProposal: true }));
   }
