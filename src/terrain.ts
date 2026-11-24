@@ -124,6 +124,13 @@ export function paint(sf: Surface, x: number, y: number, radius: number, code: n
   }
 }
 export const isBlank = (sf: Surface | null) => !sf || sf.s.every((v) => v === 0);
+/** The whole table covered in one surface (code 0: the bare table, no paint at all). */
+export function fillSurface(table: Pt[], code: number): Surface | null {
+  if (!code) return null;
+  const sf = makeSurface(table);
+  sf.s.fill(code);
+  return sf;
+}
 export const MAX_HEIGHT = 400;
 
 export function makeTerrain(table: Pt[], cell = 50): Terrain {

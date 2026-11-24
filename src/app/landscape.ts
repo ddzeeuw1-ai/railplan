@@ -2,7 +2,7 @@
 import { groundCanvas } from '../ground.ts';
 import { type AreaKind, AREAS, crossings, kindOf, outlineOf, populate, type SceneryItem, sceneryProblems, widthOf } from '../scenery.ts';
 import { type Hole, type Pt } from '../table.ts';
-import { type Brush, brushAmount, edgeDistance, edgeLimit, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceColour, surfaceSmooth, SURFACES, tunnels } from '../terrain.ts';
+import { type Brush, brushAmount, edgeDistance, edgeLimit, fillSurface, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceColour, surfaceSmooth, SURFACES, tunnels } from '../terrain.ts';
 import { app, sel, snapshot } from './context.ts';
 import { render } from './plan.ts';
 import { show3d, update3d } from './view3d-panel.ts';
@@ -249,6 +249,13 @@ export function init() {
     if (isFlat(state.terrain) && (!state.surface || isBlank(state.surface))) return;
     snapshot(true); state.terrain = null; state.surface = null;
     app.note = 'Terrain and painted ground cleared. Undo brings them back.'; save(); render();
+  });
+  // one surface over the whole table at once (what is painted already is covered too)
+  $('#ground-fill').addEventListener('click', () => {
+    const code = app.paintCode;
+    if (!code) { $<HTMLButtonElement>('#ground-clear').click(); return; }
+    snapshot(true); state.surface = fillSurface(state.table, code);
+    app.note = `The whole table is now ${SURFACES.find((x) => x.id === code)!.name.toLowerCase()}. Paint other ground on top, or Undo.`; save(); render();
   });
   $('#ground-clear').addEventListener('click', () => {
     if (!state.surface || isBlank(state.surface)) return;

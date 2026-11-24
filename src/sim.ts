@@ -99,13 +99,16 @@ export function createTrain(net: Network, route = 0, vehicles: Vehicle[] = VEHIC
   return { head, trail: [trailPt(net, head, 0)], reversals: 0, vehicles, length: lengthOf(vehicles) };
 }
 
+/** Room kept between trains put on the track (mm), more than a train looks ahead for another one. */
+const CLEAR_START = 160;
 /**
  * Puts a train on the track where it fits whole: its full length on track behind the head, without
  * having to turn at a buffer, and clear of the trains already there (`others`: their body points).
  * Tries every route in both directions, starting from `prefer`, and takes the first place that
  * works; if none does (the track is shorter than the train), the place where most of it fits.
+ * `accept` (optional) can turn down a place, e.g. one in a block that another train stands in.
  */
-export function placeTrain(net: Network, vehicles: Vehicle[], others: { x: number; y: number }[] = [], prefer = 0, switches: Switches = {}, trains: Train[] = []): Train {
+export function placeTrain(net: Network, vehicles: Vehicle[], others: { x: number; y: number }[] = [], prefer = 0, switches: Switches = {}, trains: Train[] = [], accept?: (t: Train) => boolean): Train {
   // on the line ahead, does the first train met run the other way (head on)?
   const onBody = trains.map((o) => {
     const end = o.trail[o.trail.length - 1].cum, m = new Map<number, boolean>();
@@ -132,10 +135,11 @@ export function placeTrain(net: Network, vehicles: Vehicle[], others: { x: numbe
       t.trail.push(trailPt(net, t.head, 0));
       stepTrain(net, t, len + 30, switches);
       const span = t.trail[t.trail.length - 1].cum - t.trail[0].cum;
-      const clear = !others.length || bodyPoints(t, 10).every((p) => others.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 60));
-      const whole = t.reversals === 0 && span >= len, sameWay = !trains.length || !headOn(t);
-      if (whole && clear && sameWay) return t;
-      const score = (t.reversals === 0 ? 1e6 : 0) + (clear ? 1e5 : 0) + (sameWay ? 1e4 : 0) + Math.min(span, len);
+      // well clear: a train standing just behind another one would wait for it to pull away first
+      const clear = !others.length || bodyPoints(t, 10).every((p) => others.every((q) => Math.hypot(p.x - q.x, p.y - q.y) > CLEAR_START));
+      const whole = t.reversals === 0 && span >= len, sameWay = !trains.length || !headOn(t), fits = !accept || accept(t);
+      if (whole && clear && sameWay && fits) return t;
+      const score = (t.reversals === 0 ? 1e6 : 0) + (clear ? 1e5 : 0) + (sameWay ? 1e4 : 0) + (fits ? 1e3 : 0) + Math.min(span, len);
       if (score > bestScore) { bestScore = score; best = t; }
     }
   }

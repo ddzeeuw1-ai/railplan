@@ -5,7 +5,7 @@
 import { C_TRACK, SYSTEMS } from './c-track.ts';
 import { type Proposal } from './generator.ts';
 import { analyse, attach, exitOf, type Placed, worldConnectors } from './layout.ts';
-import { motifById, placeMotif, type Motif } from './motifs.ts';
+import { motifById, motifFitting, placeMotif, shortLoopNote, type Motif } from './motifs.ts';
 import { type SceneryItem } from './scenery.ts';
 import { bbox, type Hole, type Pt } from './table.ts';
 
@@ -64,7 +64,7 @@ function fill(S: string, sums: { len: number; combo: string[] }[], target: numbe
   return best;
 }
 
-export function genericProposals(system: string, table: Pt[], holes: Hole[]): Proposal[] {
+export function genericProposals(system: string, table: Pt[], holes: Hole[], trainLength = 0): Proposal[] {
   const sys = SYSTEMS[system], roles = sys?.roles;
   if (!roles) return [];
   const S = roles.straight, C = roles.curve, arc = C_TRACK[C].routes[0].segments[0];
@@ -102,20 +102,24 @@ export function genericProposals(system: string, table: Pt[], holes: Hole[]): Pr
     for (const [suffix, note, near, far] of plans) {
       const ms = [...near, ...far].map(motifById);
       if (ms.some((m) => !m)) continue;
-      const spanOf = (ids: string[]) => ids.reduce((t, i) => t + motifById(i)!.span, 0);
-      const s1 = spanOf(near), s2 = spanOf(far), top = a * STEP;
-      // the longest common side length both sides can be filled to
-      let sides: [Item[], Item[]] | null = null;
-      for (let T = top; T >= Math.max(s1, s2) && !sides; T -= 2) {
-        const f1 = fill(S, sums, T - s1), f2 = fill(S, sums, T - s2);
-        if (!f1 || !f2) continue;
-        // motifs in the middle of the side, straights either side
-        const split = (ids: string[], f: string[]): Item[] => { const k = Math.floor(f.length / 2); return [...f.slice(0, k), ...ids.map((i) => motifById(i)!), ...f.slice(k)]; };
-        sides = [split(near, f1), split(far, f2)];
+      // loops stretched to hold the longest train first, then as drawn
+      let sides: [Item[], Item[]] | null = null, used: Motif[] = [];
+      for (const pick of [(i: string) => motifFitting(i, trainLength)!, (i: string) => motifById(i)!]) {
+        const spanOf = (ids: string[]) => ids.reduce((t, i) => t + pick(i).span, 0);
+        const s1 = spanOf(near), s2 = spanOf(far), top = a * STEP;
+        // the longest common side length both sides can be filled to
+        for (let T = top; T >= Math.max(s1, s2) && !sides; T -= 2) {
+          const f1 = fill(S, sums, T - s1), f2 = fill(S, sums, T - s2);
+          if (!f1 || !f2) continue;
+          // motifs in the middle of the side, straights either side
+          const split = (ids: string[], f: string[]): Item[] => { const k = Math.floor(f.length / 2); return [...f.slice(0, k), ...ids.map(pick), ...f.slice(k)]; };
+          sides = [split(near, f1), split(far, f2)];
+        }
+        if (sides) { used = [...near, ...far].map(pick); break; }
       }
       if (!sides) continue;
       const built = lay([sides[0], across, sides[1], across], C, q, x0, y0);
-      push(`${label} ${suffix} (${tag})`, note, built.pieces, built.scenery);
+      push(`${label} ${suffix} (${tag})`, note + shortLoopNote(used, trainLength), built.pieces, built.scenery);
     }
   }
   return out;

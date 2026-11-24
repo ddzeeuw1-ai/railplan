@@ -1,5 +1,5 @@
 // Track tab: heights, gradients and viaducts for the selected run.
-import { applyHeights, type Link, neededLength, neighbourHeight, rampProfile, steepestOf, viaductProfile } from '../elevation.ts';
+import { applyHeights, type Link, neededLength, neighbourHeight, neighbourOf, rampProfile, steepestOf, viaductProfile } from '../elevation.ts';
 import { changed, sel, snapshot } from './context.ts';
 import { selChain } from './editing.ts';
 import { render } from './plan.ts';
@@ -66,9 +66,12 @@ function lift(kind: 'viaduct' | 'ramp' | 'zero') {
 const hSupport = $<HTMLSelectElement>('#h-support'), hBridge = $<HTMLSelectElement>('#h-bridge');
 /** Shows the support and bridge of the selected run. */
 function syncSupport(chain: Link[]) {
+  // a run that has none of its own carries on with the embankment or bridge of the track it joins
   const first = state.pieces.find((p) => p.id === chain[0].id);
-  hSupport.value = isBank(first?.bank) ? first!.bank! : '';
-  hBridge.value = isBridge(first?.bridge) ? first!.bridge! : '';
+  const own = first && (first.z || first.bank || first.bridge) ? first : null;
+  const from = own ?? neighbourOf(state.pieces, chain) ?? neighbourOf(state.pieces, turned(chain)) ?? first;
+  hSupport.value = isBank(from?.bank) ? from!.bank! : '';
+  hBridge.value = isBridge(from?.bridge) ? from!.bridge! : '';
 }
 /** Gives the selected run the chosen support and bridge model. */
 function setSupport(chain: Link[]) {

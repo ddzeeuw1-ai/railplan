@@ -139,6 +139,34 @@ const sameSpot = (a: Target, b: Target) =>
   Math.hypot(a.x - b.x, a.y - b.y) <= 1 && Math.abs(angDiff(a.heading, b.heading)) <= 1;
 
 /** Connectors of a piece that another piece is joined to. */
+/**
+ * New pieces laid on to raised track carry on at the height of the end they join, flat, and on
+ * the same embankment or bridge, instead of dropping to the table. Pieces join through other new
+ * pieces too (a drawn run, a motif). Returns the pieces, with the new ones lifted where needed.
+ */
+export function inheritLevel(pieces: Placed[], fresh: Set<number>): Placed[] {
+  const out = pieces.map((p) => (fresh.has(p.id) ? { ...p } : p));
+  const conns = new Map(out.map((p) => [p.id, worldConnectors(p)]));
+  const settled = new Set(out.filter((p) => !fresh.has(p.id) || p.z).map((p) => p.id));
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const p of out) {
+      if (settled.has(p.id)) continue;
+      for (const c of conns.get(p.id)!) {
+        const from = out.find((q) => settled.has(q.id) && conns.get(q.id)!.some((o) => mates(c, o) && (o.conn in (q.z ?? {}) || q.bank || q.bridge)));
+        if (!from) continue;
+        const o = conns.get(from.id)!.find((x) => mates(c, x))!, h = from.z?.[o.conn] ?? 0;
+        if (h > 0.05) p.z = Object.fromEntries(C_TRACK[p.article].connectors.map((k) => [k.id, h]));
+        if (from.bank) p.bank = from.bank;
+        if (from.bridge) p.bridge = from.bridge;
+        settled.add(p.id); changed = true;
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 export function matedConnectors(piece: Placed, pieces: Placed[]): WorldConn[] {
   const others = pieces.filter((p) => p.id !== piece.id).flatMap(worldConnectors);
   return worldConnectors(piece).filter((c) => others.some((o) => mates(c, o)));

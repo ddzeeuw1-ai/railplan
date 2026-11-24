@@ -20,7 +20,7 @@ export const colorOf = (spec: TrainSpec) => TRAIN_COLORS[state.trains.indexOf(sp
 function ensureSim() {
   if (!app.net) { app.net = buildNetwork(state.pieces); sims.clear(); }
   for (const id of [...sims.keys()]) if (!state.trains.some((t) => t.id === id)) sims.delete(id);
-  const routes = app.net.routes.length, n = state.trains.length;
+  const routes = app.net.routes.length, n = state.trains.length, placed: number[] = [];
   if (!routes) return;
   state.trains.forEach((spec, i) => {
     const vehicles = composition(spec), key = JSON.stringify(vehicles);
@@ -32,6 +32,29 @@ function ensureSim() {
     const others = [...sims.values()].flatMap((s) => bodyPoints(s.train, 10));
     const t = placeTrain(app.net!, vehicles, others, Math.floor((i * routes) / n) % routes, switches, [...sims.values()].map((s) => s.train));
     sims.set(spec.id, { train: t, key, waiting: false });
+    placed.push(spec.id);
+  });
+  if (placed.length) spreadOverBlocks(placed);
+}
+/**
+ * Trains just put on the track each get blocks of their own: placed only by distance, a train
+ * could stand in the block whose far end another train occupies, and it then sat still at the
+ * start until that one had pulled away.
+ */
+function spreadOverBlocks(placed: number[]) {
+  ensureBlocks();
+  const net = app.net!, blocks = app.blocks;
+  if (!blocks) return;
+  const under = (id: number) => underTrain(net, blocks, sims.get(id)!.train);
+  state.trains.forEach((spec, i) => {
+    if (!placed.includes(spec.id)) return;
+    const mine = under(spec.id), rest = [...sims.keys()].filter((id) => id !== spec.id);
+    const taken = new Set(rest.flatMap((id) => [...under(id)]));
+    if (![...mine].some((s) => taken.has(s))) return;
+    const cur = sims.get(spec.id)!, others = rest.flatMap((id) => bodyPoints(sims.get(id)!.train, 10));
+    const t = placeTrain(net, cur.train.vehicles, others, Math.floor((i * net.routes.length) / state.trains.length) % net.routes.length, switches,
+      rest.map((id) => sims.get(id)!.train), (c) => ![...underTrain(net, blocks, c)].some((s) => taken.has(s)));
+    if (![...underTrain(net, blocks, t)].some((s) => taken.has(s))) cur.train = t;
   });
 }
 /** Blocks and dispatcher, rebuilt when the track, the signals, the platforms or the longest train change. */

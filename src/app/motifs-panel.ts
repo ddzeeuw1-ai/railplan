@@ -3,7 +3,7 @@
 // free), or click it to attach it at the selected open end.
 import { inSystem } from '../c-track.ts';
 import { C_TRACK } from '../c-track.ts';
-import { analyse, type Placed, type WorldConn } from '../layout.ts';
+import { analyse, inheritLevel, type Placed, type WorldConn } from '../layout.ts';
 import { type Motif, motifCounts, motifFrom, motifs, placeMotif } from '../motifs.ts';
 import { kindOf, type SceneryItem } from '../scenery.ts';
 import { app, changed, sel, snapshot } from './context.ts';
@@ -96,6 +96,7 @@ function commit(pieces: Placed[], scenery: SceneryItem[], name: string) {
   const ids = new Map(pieces.map((p) => [p.id, state.nextId++]));
   const fresh = pieces.map((p) => ({ ...p, id: ids.get(p.id)! }));
   state.pieces.push(...fresh);
+  state.pieces = inheritLevel(state.pieces, new Set(fresh.map((p) => p.id)));
   let sid = Math.max(0, ...state.scenery.map((x) => x.id));
   state.scenery.push(...scenery.map((q) => ({ ...q, id: ++sid })));
   sel.clear(); for (const p of fresh) sel.add(p.id);

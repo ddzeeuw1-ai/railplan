@@ -5,7 +5,7 @@
 import { C_TRACK } from './c-track.ts';
 import { insertMotif, type Proposal } from './generator.ts';
 import { analyse, attach, exitOf, type Placed, worldConnectors } from './layout.ts';
-import { motifById } from './motifs.ts';
+import { motifTries, shortLoopNote, type Motif } from './motifs.ts';
 import { type SceneryItem } from './scenery.ts';
 import { bbox, type Hole, type Pt } from './table.ts';
 
@@ -26,7 +26,7 @@ function loop(a: number, b: number, x0: number, y0: number): Placed[] {
 }
 
 /** The longest loop that fits, and a few dressed with motifs. */
-export function legoProposals(table: Pt[], holes: Hole[]): Proposal[] {
+export function legoProposals(table: Pt[], holes: Hole[], trainLength = 0): Proposal[] {
   const tb = bbox(table), margin = BED / 2 + 16;
   const out: Proposal[] = [];
   const push = (name: string, note: string, pieces: Placed[], scenery: SceneryItem[] = []) => {
@@ -56,12 +56,15 @@ export function legoProposals(table: Pt[], holes: Hole[]): Proposal[] {
     ];
     for (const [suffix, note, ids] of plans) {
       let cur = { pieces: base, scenery: [] as SceneryItem[] }, ok = true;
+      const used: Motif[] = [];
       for (const id of ids) {
-        const m = motifById(id), got = m && insertMotif(cur.pieces, m, table, holes, null, sums, rand, cur.scenery);
+        let got: ReturnType<typeof insertMotif> = null;
+        // stretched to hold the longest train first, then as drawn
+        for (const m of motifTries(id, trainLength)) if ((got = insertMotif(cur.pieces, m, table, holes, null, sums, rand, cur.scenery))) { used.push(m); break; }
         if (!got) { ok = false; break; }
         cur = got;
       }
-      if (ok) push(`${label} ${suffix} (LEGO)`, note, cur.pieces, cur.scenery);
+      if (ok) push(`${label} ${suffix} (LEGO)`, note + shortLoopNote(used, trainLength), cur.pieces, cur.scenery);
     }
   }
   return out;
