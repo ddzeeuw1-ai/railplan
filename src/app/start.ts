@@ -12,6 +12,7 @@ import { type Placed } from '../layout.ts';
 import { type Pt } from '../table.ts';
 import { $, saveUi, state, ui } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
+import { renderStock } from './stock-panel.ts';
 
 // Start page: a new project (name, scale, track system, control, table), or carry on with what is there
 const startBox = $<HTMLElement>('#start');
@@ -47,7 +48,7 @@ function createProject() {
   else if (state.trains.some((t) => t.loco.startsWith('lego-'))) state.trains = ownedTrains();
   setName($<HTMLInputElement>('#np-name').value.trim());
   $<HTMLInputElement>('#table-w').value = String(w); $<HTMLInputElement>('#table-d').value = String(h);
-  renderTableForm(); fit();
+  renderTableForm(); renderStock(); fit();
   hideStart();
   if (val('np-begin') === 'oval') { loadOval(); setMode('track'); } else { setMode('table'); }
   app.note = `Project "${state.name || 'Untitled'}" created.`;
