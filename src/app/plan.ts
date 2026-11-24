@@ -6,7 +6,8 @@ import { C_TRACK } from '../c-track.ts';
 import { gradeStats, pierSpots } from '../elevation.ts';
 import { type Placed, worldConnectors, zOf } from '../layout.ts';
 import { centrelines, renderPiece } from '../render.ts';
-import { kindOf, sceneryCounts } from '../scenery.ts';
+import { groundLines, kindOf, onGroundLine, sceneryCounts } from '../scenery.ts';
+import { heightAt } from '../terrain.ts';
 import { poseAt } from '../sim.ts';
 import { BANKS, supportsOf } from '../supports.ts';
 import { area, bbox, type Hole, holeArea, isSimple, perimeter, type Pt, signedArea } from '../table.ts';
@@ -93,7 +94,8 @@ export function layers(u: number, editTable: boolean) {
 
   let track = landLayer(u), ends = '';
   // embankments and walls: their footprint, under all track
-  const sup = supportsOf(state.pieces);
+  const ground = groundLines(state.areas, (x, y) => heightAt(state.terrain ?? null, x, y));
+  const sup = supportsOf(state.pieces, ground);
   for (const run of sup.banks) {
     const side = (q: (typeof run.pts)[number], lat: number) => `${f(q.x - lat * Math.sin(q.h))} ${f(-(q.y + lat * Math.cos(q.h)))}`;
     const d = 'M' + [...run.pts.map((q) => side(q, q.left)), ...[...run.pts].reverse().map((q) => side(q, -q.right))].join('L') + 'Z';
@@ -117,7 +119,7 @@ export function layers(u: number, editTable: boolean) {
     track += `<text x="${f(c.x + nx * (36 + fs * 0.9))}" y="${f(-(c.y + ny * (36 + fs * 0.9)) + fs * 0.35)}" font-size="${f(fs)}" text-anchor="middle" stroke="#fbfaf5" stroke-width="${f(fs * 0.3)}" paint-order="stroke" pointer-events="none">+${Math.round(z)}</text>`;
   }
   // piers: a cross line; piers moved aside (around lower track) dotted
-  for (const pier of pierSpots(state.pieces).piers) {
+  for (const pier of pierSpots(state.pieces, (x, y) => onGroundLine(ground, x, y, 8)).piers) {
     const h = (pier.heading * Math.PI) / 180, nx = -Math.sin(h) * 29, ny = Math.cos(h) * 29;
     track += `<line x1="${f(pier.x + nx)}" y1="${f(-(pier.y + ny))}" x2="${f(pier.x - nx)}" y2="${f(-(pier.y - ny))}" stroke="#1d2a35" stroke-width="${f(Math.max(3, 1.5 * u))}"${pier.moved ? ` stroke-dasharray="${f(6)} ${f(4)}"` : ''} pointer-events="none"/>`;
   }

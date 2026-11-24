@@ -5,6 +5,7 @@ import { C_TRACK, systemOf } from './c-track.ts';
 import type { Pose } from './geometry.ts';
 import type { Placed } from './layout.ts';
 import { samplePath } from './render.ts';
+import type { GroundLine } from './scenery.ts';
 
 /** Faces of a closed ramp. Grass and gravel slope at the usual 1:1.5; the others are steep walls. */
 export const BANKS = {
@@ -78,7 +79,7 @@ function lowerSamples(pieces: Placed[]): (Lower & { id: number })[] {
  * Where raised track crosses over other track: each place becomes one straight bridge. The span
  * covers the samples of the upper track whose deck would stand on the lower track, plus a margin.
  */
-export function bridgeSites(pieces: Placed[]): Bridge[] {
+export function bridgeSites(pieces: Placed[], ground: GroundLine[] = []): Bridge[] {
   const raised = pieces.filter(raisedAt);
   if (!raised.length) return [];
   const low = lowerSamples(pieces);
@@ -97,6 +98,12 @@ export function bridgeSites(pieces: Placed[]): Bridge[] {
         if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
         const along = dx * cx + dy * cy, lat = -dx * cy + dy * cx;
         if (Math.abs(along) < 6 && Math.abs(lat) < reach) { under = Math.max(under, s.z); }
+      }
+      // a road or river underneath: the deck spans its whole width
+      for (const s of ground) {
+        if (s.z > q.z - SUPPORT.below) continue;
+        const dx = s.x - q.x, dy = s.y - q.y, r = s.half + 6;
+        if (Math.abs(dx) < r && Math.abs(dy) < r && Math.hypot(dx, dy) < r) under = Math.max(under, s.z);
       }
       if (under >= 0) hits.push({ ...q, model: isBridge(p.bridge) ? p.bridge : DEFAULT_BRIDGE, width: 2 * half, under });
     }
@@ -241,12 +248,14 @@ export function bankRuns(pieces: Placed[], bridges = bridgeSites(pieces)): BankR
 
 /** Bridges and embankments together, remembered for the last layout (the plan redraws often). */
 let memo: { key: string; bridges: Bridge[]; banks: BankRun[] } | null = null;
-export function supportsOf(pieces: Placed[]): { bridges: Bridge[]; banks: BankRun[] } {
+/** `ground`: roads and rivers, which raised track crosses on a bridge as it does lower track. */
+export function supportsOf(pieces: Placed[], ground: GroundLine[] = []): { bridges: Bridge[]; banks: BankRun[] } {
   const key = pieces.filter(raisedAt).length
-    ? pieces.map((p) => `${p.id}|${p.article}|${p.x}|${p.y}|${p.rot}|${p.z ? JSON.stringify(p.z) : ''}|${p.bank ?? ''}|${p.bridge ?? ''}`).join(';')
+    ? pieces.map((p) => `${p.id}|${p.article}|${p.x}|${p.y}|${p.rot}|${p.z ? JSON.stringify(p.z) : ''}|${p.bank ?? ''}|${p.bridge ?? ''}`).join(';') +
+      '#' + ground.map((g) => `${Math.round(g.x)},${Math.round(g.y)},${Math.round(g.z)},${g.half}`).join(';')
     : '';
   if (memo?.key === key) return memo;
-  const bridges = key ? bridgeSites(pieces) : [];
+  const bridges = key ? bridgeSites(pieces, ground) : [];
   memo = { key, bridges, banks: key ? bankRuns(pieces, bridges) : [] };
   return memo;
 }

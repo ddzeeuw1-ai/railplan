@@ -4,7 +4,9 @@ import { buildGround, PORTAL } from '../src/land.ts';
 import { heightAt, makeTerrain, sculpt, tunnels } from '../src/terrain.ts';
 import { attach, exitOf, worldConnectors, type Placed } from '../src/layout.ts';
 import { presets } from '../src/table.ts';
-import type { Area } from '../src/scenery.ts';
+import { crossings, groundLines, onGroundLine, type Area } from '../src/scenery.ts';
+import { bridgeSites } from '../src/supports.ts';
+import { pierSpots } from '../src/elevation.ts';
 
 const line = (n: number, start = { x: 300, y: 600, heading: 0 }): Placed[] => {
   const out: Placed[] = []; let cur = start;
@@ -76,4 +78,26 @@ test('a long straight can be replaced by a turnout and a shorter straight', asyn
   for (const [p, q] of pairs) assert.deepEqual([p.id, q.id], [2, 4]);
   // no doubles
   assert.equal(new Set(pairs.map(([p, q]) => JSON.stringify([p.article, Math.round(p.x), Math.round(p.y), q.article, Math.round(q.x), Math.round(q.y)]))).size, pairs.length);
+});
+
+test('raised track over a road is a bridge, not a level crossing: the road stays on the ground', () => {
+  const high = line(6).map((p) => ({ ...p, z: { a: 80, b: 80 } }));
+  const road: Area = { id: 1, kind: 'road', pts: [{ x: 400, y: 300 }, { x: 600, y: 600 }, { x: 900, y: 900 }] };
+  assert.equal(crossings([road], high).length, 0, 'no level crossing under raised track');
+  const g = buildGround({ terrain: null, pieces: high, areas: [road], table, holes: [] });
+  assert.ok(g.roads[0].pts.every((p) => p.z === 0), 'the road keeps to the table');
+  // the raised track gets a bridge over the road, and no pier stands on it
+  const lines = groundLines([road]);
+  assert.ok(bridgeSites(high, lines).length > 0, 'a bridge over the road');
+  for (const pr of pierSpots(high, (x, y) => onGroundLine(lines, x, y, 8)).piers) assert.ok(!onGroundLine(lines, pr.x, pr.y), 'pier on the road');
+});
+
+test('a road climbs evenly to a level crossing and back down, without steps', () => {
+  const low = line(6);
+  const road: Area = { id: 1, kind: 'road', pts: [{ x: 300, y: 300 }, { x: 600, y: 600 }, { x: 700, y: 900 }] };
+  assert.equal(crossings([road], low).filter((c) => c.kind === 'level').length, 1);
+  const g = buildGround({ terrain: null, pieces: low, areas: [road], table, holes: [] });
+  const pts = g.roads[0].pts;
+  assert.ok(Math.max(...pts.map((p) => p.z)) > 7, 'rises to the rails');
+  for (let i = 1; i < pts.length; i++) assert.ok(Math.abs(pts[i].z - pts[i - 1].z) <= Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y) * 0.13, `step at ${i}`);
 });

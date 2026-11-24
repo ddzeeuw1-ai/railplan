@@ -162,12 +162,13 @@ const PIER = { reach: 46, below: 12, step: 12, minZ: 6 };
  * (the pier would stand on it or against it), it slides along the track to the nearest free spot;
  * if there is none within one piece, the pier is dropped and the deck spans the crossing.
  */
-export function pierSpots(pieces: Placed[]): { piers: Pier[]; dropped: number } {
+/** `keepOut`: places a pier must not stand (on a road or in a river); it moves along the track instead. */
+export function pierSpots(pieces: Placed[], keepOut: (x: number, y: number) => boolean = () => false): { piers: Pier[]; dropped: number } {
   const raised = pieces.filter((p) => p.z && Object.values(p.z).some((v) => v >= PIER.minZ));
   if (!raised.length) return { piers: [], dropped: 0 };
   const samples = new Map(pieces.map((p) => [p.id, worldSamples(p)]));
   const lowest = new Map(pieces.map((p) => [p.id, p.z ? Math.min(...C_TRACK[p.article].connectors.map((c) => p.z![c.id] ?? 0)) : 0]));
-  const blocked = (x: number, y: number, z: number, own: Set<number>) => pieces.some((q) =>
+  const blocked = (x: number, y: number, z: number, own: Set<number>) => keepOut(x, y) || pieces.some((q) =>
     !own.has(q.id) && lowest.get(q.id)! <= z - PIER.below && samples.get(q.id)!.some((s) => Math.hypot(s.x - x, s.y - y) < PIER.reach));
   /** Points along the piece, away from connector `conn`, with their distance from it. */
   const along = (p: Placed, conn: string) => {
