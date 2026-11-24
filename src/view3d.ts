@@ -8,7 +8,7 @@ import type { Pose } from './geometry.ts';
 import { pierSpots } from './elevation.ts';
 import { routeSamples, supportsOf, type Sample } from './supports.ts';
 import { buildBanks, buildBridges } from './supports3d.ts';
-import { AREAS, crossings, outlineOf, type Area, type Crossing, type SceneryItem } from './scenery.ts';
+import { AREAS, crossings, type GroundLine, groundLines, onGroundLine, outlineOf, type Area, type Crossing, type SceneryItem } from './scenery.ts';
 import { buildScenery } from './scenery3d.ts';
 import { lookOf } from './trains.ts';
 import { systemOf } from './c-track.ts';
@@ -125,7 +125,8 @@ function buildTable(table: Pt[], holes: Hole[]): THREE.Object3D {
   return m;
 }
 
-function buildTrack(pieces: Placed[]): THREE.Object3D {
+/** `ground`: roads and rivers, which raised track bridges and piers keep out of. */
+function buildTrack(pieces: Placed[], ground: GroundLine[] = []): THREE.Object3D {
   const group = new THREE.Group();
   const P = PROFILE, bh = P.beddingHeight;
   const bed: [number, number][] = [[-P.beddingBottom / 2, 0], [-P.beddingTop / 2, bh], [P.beddingTop / 2, bh], [P.beddingBottom / 2, 0]];
@@ -191,7 +192,7 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
       }
     });
   }
-  for (const pr of pierSpots(pieces).piers) if (pr.z >= 12) piers.set(`${pr.x},${pr.y}`, { x: pr.x, y: pr.y, z: pr.z, h: (pr.heading * Math.PI) / 180 });
+  for (const pr of pierSpots(pieces, (x, y) => onGroundLine(ground, x, y, 8)).piers) if (pr.z >= 12) piers.set(`${pr.x},${pr.y}`, { x: pr.x, y: pr.y, z: pr.z, h: (pr.heading * Math.PI) / 180 });
   for (const [colour, buf] of beds) group.add(mesh(buf, colour === 0x8f8b82 ? COL.bedding : colour));
   group.add(mesh(rails, COL.rail, { metal: true }));
   if (legoRails.length) group.add(mesh(legoRails, 0x8a8d88));
@@ -235,7 +236,7 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
     }
   }
   // embankments and walls instead of piers, and bridges where raised track crosses other track
-  const sup = supportsOf(pieces);
+  const sup = supportsOf(pieces, ground);
   if (sup.banks.length) group.add(buildBanks(sup.banks, maxAniso, snowy));
   if (sup.bridges.length) group.add(buildBridges(sup.bridges, maxAniso));
   const stops = buildBufferStops(pieces);
@@ -502,9 +503,10 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   g.add(board);
 
   // ---- water: lakes and rivers lie in the beds the ground carved for them ----
-  const wet = new THREE.MeshStandardMaterial({ color: 0x3f7a99, roughness: 0.22, metalness: 0.05, normalMap: rippleTex(), normalScale: new THREE.Vector2(0.22, 0.22), transparent: true, opacity: 0.9 });
-  const tar = snowy(new THREE.MeshStandardMaterial({ map: texOf(materialCanvas(6, 2), MATERIAL_MM), roughness: 0.92 }));
-  const paint = new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.8 });
+  setTableMask(l.table, l.holes);
+  const wet = onTable(new THREE.MeshStandardMaterial({ color: 0x3f7a99, roughness: 0.22, metalness: 0.05, normalMap: rippleTex(), normalScale: new THREE.Vector2(0.22, 0.22), transparent: true, opacity: 0.9 }));
+  const tar = onTable(snowy(new THREE.MeshStandardMaterial({ map: texOf(materialCanvas(6, 2), MATERIAL_MM), roughness: 0.92 })));
+  const paint = onTable(new THREE.MeshStandardMaterial({ color: 0xe9e6dc, roughness: 0.8 }));
   for (const a of l.areas ?? []) {
     const def = AREAS[a.kind], pts = outlineOf(a);
     if (a.kind === 'lake' && pts.length > 2) { const m = new THREE.Mesh(flatShape(new THREE.Shape(pts.map((p) => new THREE.Vector2(p.x, p.y))), 0.8), wet); m.receiveShadow = true; g.add(m); }
@@ -515,8 +517,9 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
     }
   }
   // ---- roads follow the ground: a gravel verge, asphalt, solid edge lines and a dashed centre line ----
-  const verge = snowy(new THREE.MeshStandardMaterial({ map: texOf(materialCanvas(5, 2), MATERIAL_MM), roughness: 1 }));
-  const levels = crossings(l.areas ?? [], l.pieces).filter((c) => c.kind === 'level');
+  const verge = onTable(snowy(new THREE.MeshStandardMaterial({ map: texOf(materialCanvas(5, 2), MATERIAL_MM), roughness: 1 })));
+  const groundAt = (x: number, y: number) => heightAt(l.terrain ?? null, x, y);
+  const levels = crossings(l.areas ?? [], l.pieces, groundAt).filter((c) => c.kind === 'level');
   const villages = (l.areas ?? []).filter((a) => a.kind === 'village' && a.pts.length > 2).map(outlineOf);
   const lamps: THREE.BufferGeometry[] = [], heads: THREE.BufferGeometry[] = [];
   const near = villages.length && l.pieces.length ? trackSamples(l.pieces, null, 20) : [];
@@ -558,7 +561,7 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   }
   const steel = new THREE.MeshStandardMaterial({ color: 0x4a5258, roughness: 0.6, metalness: 0.3 });
   const barriers: Barrier[] = [];
-  for (const c of crossings(l.areas ?? [], l.pieces)) {
+  for (const c of crossings(l.areas ?? [], l.pieces, groundAt)) {
     if (c.kind === 'level') { const x = levelCrossing(c, gr); g.add(x.group); barriers.push(...x.barriers); continue; }
     const h = (c.heading * Math.PI) / 180;
     for (const side of [-1, 1]) {
@@ -776,6 +779,54 @@ function fascia(table: Pt[], holes: Hole[], at: (x: number, y: number) => number
 
 /** Snow lying on upward-facing surfaces, and the darker look of wet ground; one strength each for the whole scene, set by the weather. */
 const snowCover = { value: 0 }, wetness = { value: 0 };
+/**
+ * Roads, rivers and lakes stop exactly at the table edge (and at the edge of holes): a mask of the
+ * table top, drawn once per layout, and every fragment off it is dropped.
+ */
+const tableMask = { value: null as THREE.Texture | null }, tableRect = { value: new THREE.Vector4(0, 0, 1, 1) };
+function setTableMask(table: Pt[], holes: Hole[]) {
+  const xs = table.map((p) => p.x), ys = table.map((p) => p.y);
+  const bx = Math.min(...xs) - 4, by = Math.min(...ys) - 4, W = Math.max(...xs) - bx + 4, H = Math.max(...ys) - by + 4;
+  const k = Math.min(2, 4096 / Math.max(W, H));
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(W * k); cv.height = Math.ceil(H * k);
+  const c = cv.getContext('2d')!;
+  // canvas rows run down from the far edge (+y), as the texture is flipped
+  const X = (x: number) => (x - bx) * k, Y = (y: number) => (by + H - y) * k;
+  c.fillStyle = '#fff';
+  c.beginPath();
+  table.forEach((p, i) => (i ? c.lineTo(X(p.x), Y(p.y)) : c.moveTo(X(p.x), Y(p.y))));
+  c.closePath(); c.fill();
+  c.globalCompositeOperation = 'destination-out';
+  for (const h of holes) {
+    c.beginPath();
+    if (h.kind === 'circle') c.arc(X(h.x), Y(h.y), h.r * k, 0, Math.PI * 2);
+    else c.rect(X(h.x - h.w / 2), Y(h.y + h.h / 2), h.w * k, h.h * k);
+    c.fill();
+  }
+  tableMask.value?.dispose();
+  const t = new THREE.CanvasTexture(cv);
+  t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+  tableMask.value = t;
+  tableRect.value.set(bx, by, W, H);
+}
+function onTable<T extends THREE.Material>(m: T): T {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => {
+    before.call(m, sh, r);
+    sh.uniforms.tableMask = tableMask; sh.uniforms.tableRect = tableRect;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vTablePos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTablePos = (modelMatrix * vec4(transformed, 1.0)).xz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D tableMask;\nuniform vec4 tableRect;\nvarying vec2 vTablePos;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if (texture2D(tableMask, vec2((vTablePos.x - tableRect.x) / tableRect.z, (-vTablePos.y - tableRect.y) / tableRect.w)).r < 0.5) discard;`);
+  };
+  m.customProgramCacheKey = () => `${key}|table`;
+  return m;
+}
+
 function snowy<T extends THREE.Material>(m: T): T {
   const before = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (sh, r) => {
@@ -1349,7 +1400,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       key = k;
       scene.remove(world); disposeAll(world);
       world = new THREE.Group();
-      world.add(buildTable(l.table, l.holes), buildTrack(l.pieces));
+      world.add(buildTable(l.table, l.holes), buildTrack(l.pieces, groundLines(l.areas ?? [], (x, y) => heightAt(l.terrain ?? null, x, y))));
       scene.add(world);
       box = new THREE.Box3().setFromObject(world);
       frame();

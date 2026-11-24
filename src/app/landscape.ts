@@ -2,7 +2,7 @@
 import { groundCanvas } from '../ground.ts';
 import { type AreaKind, AREAS, crossings, kindOf, outlineOf, populate, type SceneryItem, sceneryProblems, widthOf } from '../scenery.ts';
 import { type Hole, type Pt } from '../table.ts';
-import { type Brush, brushAmount, edgeDistance, edgeLimit, fillSurface, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceColour, surfaceSmooth, SURFACES, tunnels } from '../terrain.ts';
+import { type Brush, brushAmount, edgeDistance, heightAt, edgeLimit, fillSurface, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceColour, surfaceSmooth, SURFACES, tunnels } from '../terrain.ts';
 import { app, sel, snapshot } from './context.ts';
 import { render } from './plan.ts';
 import { show3d, update3d } from './view3d-panel.ts';
@@ -116,7 +116,7 @@ export function landLayer(u: number): string {
 /** Bridges, level crossings, tunnel mouths and the area being drawn: above the track. */
 export function landMarks(u: number): string {
   let out = '';
-  for (const c of crossings(state.areas, state.pieces)) {
+  for (const c of crossings(state.areas, state.pieces, (x, y) => heightAt(state.terrain ?? null, x, y))) {
     const half = c.span / 2;
     out += `<g transform="translate(${c.x.toFixed(1)} ${(-c.y).toFixed(1)}) rotate(${(-c.heading).toFixed(1)})" pointer-events="none" fill="none" stroke="${c.kind === 'bridge' ? '#1d2a35' : '#c2553a'}" stroke-width="${Math.max(3, 1.6 * u).toFixed(1)}" stroke-linecap="round">` +
       (c.kind === 'bridge' ? `<path d="M${-half - 10} -36L${-half} -27H${half}L${half + 10} -36M${-half - 10} 36L${-half} 27H${half}L${half + 10} 36"/>` : `<path d="M-14 -44L14 -30M-14 -30L14 -44M-14 30L14 44M-14 44L14 30"/>`) + `</g>`;
