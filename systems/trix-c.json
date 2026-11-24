@@ -1,0 +1,68 @@
+{
+  "$schema": "./track-system.schema.json",
+  "id": "trix-c",
+  "name": "Trix C track",
+  "maker": "Trix",
+  "scale": "H0",
+  "gauge": 16.5,
+  "roadbed": { "width": 40, "verified": false },
+  "source": "Trix C track is the two-rail (DC) twin of Märklin C track: the same lengths, radii and angles, with Trix article numbers 62xxx where Märklin has 24xxx. Geometry as in marklin-c.json.",
+  "radii": { "R1": 360, "R2": 437.5, "R3": 515, "R4": 579.3, "R5": 643.6, "slim": 1114.6 },
+  "angles": { "turnout": 24.3, "slim": 12.1 },
+  "roles": { "straight": "62188", "curve": "62130", "turnoutLeft": "62611", "turnoutRight": "62612", "counterCurve": "62224", "buffer": "62977" },
+  "pieces": [
+    { "article": "62064", "type": "straight", "length": 64.3 },
+    { "article": "62071", "type": "straight", "length": 70.8 },
+    { "article": "62077", "type": "straight", "length": 77.5 },
+    { "article": "62094", "type": "straight", "length": 94.2 },
+    { "article": "62172", "type": "straight", "length": 171.7 },
+    { "article": "62188", "type": "straight", "length": 188.3 },
+    { "article": "62229", "type": "straight", "length": 229.3 },
+    { "article": "62236", "type": "straight", "length": 236.1 },
+    { "article": "62360", "type": "straight", "length": 360 },
+
+    { "article": "62130", "type": "curve", "radius": "R1", "angle": 30 },
+    { "article": "62115", "type": "curve", "radius": "R1", "angle": 15 },
+    { "article": "62107", "type": "curve", "radius": "R1", "angle": 7.5 },
+    { "article": "62230", "type": "curve", "radius": "R2", "angle": 30 },
+    { "article": "62215", "type": "curve", "radius": "R2", "angle": 15 },
+    { "article": "62207", "type": "curve", "radius": "R2", "angle": 7.5 },
+    { "article": "62224", "type": "curve", "radius": "R2", "angle": "turnout", "name": "Turnout counter-curve R2 24.3°" },
+    { "article": "62206", "type": "curve", "radius": "R2", "angle": 5.7, "name": "Filler curve R2 5.7°" },
+    { "article": "62330", "type": "curve", "radius": "R3", "angle": 30 },
+    { "article": "62315", "type": "curve", "radius": "R3", "angle": 15 },
+    { "article": "62430", "type": "curve", "radius": "R4", "angle": 30 },
+    { "article": "62530", "type": "curve", "radius": "R5", "angle": 30 },
+    { "article": "62912", "type": "curve", "radius": "slim", "angle": "slim", "name": "Slim turnout counter-curve 12.1°" },
+
+    { "article": "62611", "type": "turnout", "hand": "left", "length": 188.3, "radius": "R2", "angle": "turnout", "name": "Left turnout R2 24.3°" },
+    { "article": "62612", "mirrorOf": "62611", "name": "Right turnout R2 24.3°" },
+    { "article": "62671", "type": "paths", "category": "turnout", "name": "Left curved turnout R1",
+      "paths": [
+        { "segments": [{ "arc": "R1", "angle": 30 }] },
+        { "segments": [{ "line": 77.5 }, { "arc": "R1", "angle": 30 }] }
+      ],
+      "note": "Outer arc modelled as an R1 arc shifted by 77.5 mm." },
+    { "article": "62672", "mirrorOf": "62671", "name": "Right curved turnout R1" },
+    { "article": "62711", "type": "turnout", "hand": "left", "length": 236.1, "radius": "slim", "angle": "slim", "name": "Slim left turnout 12.1°" },
+    { "article": "62712", "mirrorOf": "62711", "name": "Slim right turnout 12.1°" },
+    { "article": "62630", "type": "three-way", "length": 188.3, "radius": "R2", "angle": "turnout", "name": "Three-way turnout R2 24.3°" },
+
+    { "article": "62624", "type": "crossing", "length": 188.3, "angle": "turnout", "slips": true, "name": "Double slip switch 24.3°" },
+    { "article": "62640", "type": "crossing", "length": 188.3, "angle": "turnout", "name": "Crossing 24.3°" },
+    { "article": "62649", "type": "crossing", "length": 103.3, "angle": 48.6, "name": "Crossing 48.6°" },
+
+    { "article": "62977", "type": "buffer", "length": 77.5, "name": "Buffer stop 77.5 mm" }
+  ],
+  "checks": [
+    { "name": "A full circle of R1 curves closes", "route": [["62130"]], "times": 12, "closes": true },
+    { "name": "A full circle of R2 curves closes", "route": [["62230"]], "times": 12, "closes": true },
+    { "name": "A full circle of R3 curves closes", "route": [["62330"]], "times": 12, "closes": true },
+    { "name": "A full circle of R4 curves closes", "route": [["62430"]], "times": 12, "closes": true },
+    { "name": "A full circle of R5 curves closes", "route": [["62530"]], "times": 12, "closes": true },
+    { "name": "Starter oval C1 closes", "route": [["62188"], ["62172"], ["62130"], ["62130"], ["62130"], ["62130"], ["62130"], ["62130"]], "times": 2, "closes": true },
+    { "name": "Counter-curve plus filler equals a 30° R2 curve", "route": [["62224"], ["62206"]], "same": [["62230"]] },
+    { "name": "Turnout plus counter-curve gives a parallel track at 77.5 mm", "route": [["62611", "a", "c"], ["62224", "b", "a"]], "end": { "heading": 0, "y": 77.5 }, "tolerance": 0.1 },
+    { "name": "Both branches of the turnout end level", "route": [["62611", "a", "c"]], "end": { "x": 188.3 }, "tolerance": 0.01 }
+  ]
+}

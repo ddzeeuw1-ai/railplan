@@ -17,8 +17,9 @@ What is done, and where help is welcome. Issues on GitHub hold the details.
 
 ## Next, and good places to start
 
-- **More track systems** (data only): Märklin K and M, Roco geoLine, Fleischmann Profi, Piko A,
-  Trix C, Kato Unitrack; N and Z gauge. *Good first issue.*
+- **More track systems** (data only): Märklin M, Roco Line, Fleischmann profi, Peco Setrack,
+  Kato Unitrack; N and Z gauge (rolling stock would need scaling). Märklin K, Trix C, Roco geoLINE
+  and PIKO A are in. *Good first issue.*
 - **More rolling stock** in `data/rolling-stock.json`, with lengths from catalogues. *Good first
   issue.*
 - **The Central Station bridge on real hardware**: someone with a CS2/CS3 to test and fix it.

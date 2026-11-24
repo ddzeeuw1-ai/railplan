@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+<<<<<<< HEAD
 - Example layouts on the start page: two stations round the room, an L-shaped table with a yard,
   a figure eight over a viaduct and a LEGO town line, each with signals, trains and some landscape,
   ready to drive.
@@ -25,6 +26,14 @@
   (contents in `data/track-sets.json`, from the makers' pages). The old "C1 starter set" button
   added an oval, not the C1 set; it is replaced by these.
 
+=======
+- Four more track systems for a new project: Märklin K, Trix C, Roco geoLINE and PIKO A (H0),
+  with the makers' lengths, radii and angles. Each gets the parts list, drawing tools, the
+  example oval, the generator and ready-made motifs (passing loop, station, sidings), and is
+  drawn in its own look (K and PIKO A without a ballast bed, two-rail systems without centre studs).
+- A track system can name its standard pieces under `roles`; layouts and motifs for it are then
+  built from those. `npm run check-systems` also checks that no two systems share an article number.
+>>>>>>> pr8
 - Raised track (Track tab, Height) can now be carried on a closed grass or gravel embankment,
   or on a brick, stone or concrete wall, instead of open piers.
 - Where raised track crosses other track it gets a bridge, in one of five classic models:
@@ -49,6 +58,16 @@
   across the missing corner (also not briefly while raising terrain), and a hole cut in a hill
   no longer leaves a ring of slivers around it.
 - Dragging an object, area or track piece from a list no longer selects text on the page.
+- More realistic scenery in 3D, all modelled procedurally (no artwork from any brand's kits):
+  trees with branching trunks and lumpy, leafy crowns in varied greens, conifers in ragged
+  drooping tiers; houses in brick or plaster with tiled gable or hipped roofs, chimneys, framed
+  windows, doors and a plinth that follows a slope; sheds in weatherboard; a brick station with
+  stone trim, a clock and a canopy on its track side; a warehouse with corrugated walls, sliding
+  doors and a loading dock; platforms with an edge line, and benches under a canopy.
+- Two new trees: birch (white bark) and Lombardy poplar. Forests now mix in some birches.
+- Roads have a gravel verge, solid edge lines and properly spaced dashes, all stopping short of a
+  level crossing; where a road runs through a village it gets street lamps that light up at night.
+- Scenery is merged by material, so a large forest draws quickly.
 
 ## 0.5.1, November 2026
 

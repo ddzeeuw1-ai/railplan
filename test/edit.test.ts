@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { C_TRACK } from '../src/c-track.ts';
+import { C_TRACK, SYSTEMS } from '../src/c-track.ts';
 import { analyse, attach, exitOf, mirrorPieces, replacements, rotatePieces, snapGroup, worldConnectors, type Placed } from '../src/layout.ts';
 import { presets } from '../src/table.ts';
 
@@ -18,7 +18,7 @@ const curves = Array.from({ length: 6 }, () => ['24130'] as [string]);
 const oval = chain([['24188'], ['24172'], ...curves, ['24188'], ['24172'], ...curves]);
 const table = presets.rect(2400, 1200);
 const fits = (piece: Placed, pieces: Placed[]) =>
-  Object.keys(C_TRACK).filter((a) => a !== piece.article && replacements(piece, pieces, a).length > 0).sort();
+  Object.keys(SYSTEMS['marklin-c'].pieces).filter((a) => a !== piece.article && replacements(piece, pieces, a).length > 0).sort();
 
 test('a 188.3 mm straight in the middle of the track can be replaced by turnouts and crossings', () => {
   assert.deepEqual(fits(oval[0], oval), ['24611', '24612', '24624', '24630', '24640']);
@@ -40,7 +40,7 @@ test('after replacing with a turnout the track stays joined, with an open branch
 
 test('a piece at an open end can be replaced by anything', () => {
   const open = oval.slice(0, 5);
-  assert.equal(fits(open[4], open).length, Object.keys(C_TRACK).length - 1);
+  assert.equal(fits(open[4], open).length, Object.keys(SYSTEMS['marklin-c'].pieces).length - 1);
 });
 
 test('mirroring keeps a track with a turnout closed and swaps left and right', () => {

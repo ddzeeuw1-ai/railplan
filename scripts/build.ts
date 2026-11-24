@@ -221,14 +221,15 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     </select></label>
     <fieldset class="systems"><legend>Brand and track system</legend>
       <label class="sys"><input type="radio" name="np-sys" value="marklin-c" checked><span><b>Märklin C track</b>3-rail AC · moulded roadbed</span><em>available</em></label>
+      <label class="sys"><input type="radio" name="np-sys" value="marklin-k"><span><b>Märklin K track</b>3-rail AC · without roadbed</span><em>available</em></label>
+      <label class="sys"><input type="radio" name="np-sys" value="trix-c"><span><b>Trix C track</b>2-rail DC · moulded roadbed</span><em>available</em></label>
+      <label class="sys"><input type="radio" name="np-sys" value="roco-geoline"><span><b>Roco geoLINE</b>2-rail DC · moulded roadbed</span><em>available</em></label>
+      <label class="sys"><input type="radio" name="np-sys" value="piko-a"><span><b>PIKO A track</b>2-rail DC · without roadbed</span><em>available</em></label>
       <label class="sys"><input type="radio" name="np-sys" value="lego"><span><b>LEGO train track</b>R40 curves, switches · L gauge</span><em>available</em></label>
-      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Märklin K track</b>3-rail AC · without roadbed</span><em>coming later</em></label>
       <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Märklin M track</b>3-rail AC · metal roadbed</span><em>coming later</em></label>
-      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Trix C track</b>2-rail DC · moulded roadbed</span><em>coming later</em></label>
-      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Roco geoLine</b>2-rail DC · moulded roadbed</span><em>coming later</em></label>
+      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Roco Line</b>2-rail DC · without roadbed</span><em>coming later</em></label>
       <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Fleischmann profi</b>2-rail DC · moulded roadbed</span><em>coming later</em></label>
-      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Piko A track</b>2-rail DC · without roadbed</span><em>coming later</em></label>
-      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Peco Streamline</b>2-rail DC · flexible track</span><em>coming later</em></label>
+      <label class="sys off"><input type="radio" name="np-sys" disabled><span><b>Peco Setrack</b>2-rail DC · without roadbed</span><em>coming later</em></label>
     </fieldset>
     <div class="field">Control<div class="seg2"><label><input type="radio" name="np-ctl" value="digital" checked> Digital (Central Station)</label><label><input type="radio" name="np-ctl" value="analog"> Analog (transformer)</label></div></div>
     <div class="field">Table<div class="row"><select id="np-shape" style="width:110px"><option value="rect">Rectangle</option><option value="l">L-shape</option><option value="u">U-shape</option></select><input id="np-w" type="number" value="2400" min="300" step="10" aria-label="Width"><span class="mm">×</span><input id="np-d" type="number" value="1200" min="300" step="10" aria-label="Depth"><span class="mm">mm</span></div></div>
@@ -247,7 +248,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     <div class="row"><input id="start-link" type="text" placeholder="Paste a layout link" aria-label="Shared layout link" style="flex:1;min-width:0"><button id="start-link-open">Open</button></div>
    </section>
   </div>
-  <footer><div class="row wrap" style="justify-content:space-between"><label class="check" style="font-weight:400"><input type="checkbox" id="start-show"> Show this page when the app opens</label><button id="tour-start">Take the tour</button></div><p class="about">Railplan is source-available for non-commercial use (PolyForm Noncommercial 1.0.0); its track and rolling-stock data are CC BY 4.0. Not affiliated with or endorsed by Märklin, the LEGO Group or any railway.</p></footer>
+  <footer><div class="row wrap" style="justify-content:space-between"><label class="check" style="font-weight:400"><input type="checkbox" id="start-show"> Show this page when the app opens</label><button id="tour-start">Take the tour</button></div><p class="about">Railplan is source-available for non-commercial use (PolyForm Noncommercial 1.0.0); its track and rolling-stock data are CC BY 4.0. Not affiliated with or endorsed by Märklin, Trix, Roco, PIKO, the LEGO Group or any railway.</p></footer>
  </div>
 </div>
 

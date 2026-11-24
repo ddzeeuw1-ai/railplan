@@ -1,5 +1,5 @@
 // Editing commands for the track: adding, flipping, rotating, mirroring and replacing pieces, and dragging the ends of a run.
-import { C_TRACK } from '../c-track.ts';
+import { activeSystem, C_TRACK, useSystem } from '../c-track.ts';
 import { chainOf, type Link } from '../elevation.ts';
 import { analyse, attach, exitOf, fitPlacements, matedConnectors, mates, mirrorPieces, replacements, rotatePieces, type WorldConn, worldConnectors, worldSamples, zOf } from '../layout.ts';
 import { bbox } from '../table.ts';
@@ -152,12 +152,17 @@ export function flip() {
 export function loadOval() {
   snapshot();
   state.pieces = []; app.selConn = null; app.last = null; app.ana = analyse([], state.table);
-  const lego = state.system.track === 'lego';
-  const seq = lego ? ['53401', '53401', '53401', ...Array(8).fill('53400'), '53401', '53401', '53401', ...Array(8).fill('53400')]
-    : ['24188', '24172', ...Array(6).fill('24130'), '24188', '24172', ...Array(6).fill('24130')];
+  useSystem(state.system.track);
+  // an oval of the system's standard pieces: two straights, a half circle, two straights, a half circle
+  const sys = activeSystem(), roles = sys.roles ?? { straight: '24188', curve: '24130' };
+  const arc = C_TRACK[roles.curve].routes[0].segments[0], R = arc.kind === 'arc' ? arc.radius : 360, n = arc.kind === 'arc' ? Math.round(180 / arc.angle) : 6;
+  const lego = sys.id === 'lego', marklin = sys.id === 'marklin-c' || sys.id === 'trix-c';
+  const pair = lego ? [roles.straight, roles.straight, roles.straight] : marklin ? [roles.straight, roles.straight.replace(/188$/, '172')] : [roles.straight, roles.straight];
+  const sl = pair.reduce((t, a) => t + C_TRACK[a].routes[0].length, 0);
+  const seq = [...pair, ...Array(n).fill(roles.curve), ...pair, ...Array(n).fill(roles.curve)];
   for (const a of seq) {
     const b = bbox(state.table);
-    const target = state.pieces.length ? findConn(app.selConn!)! : lego ? { x: b.x + b.w / 2 - 192, y: b.y + b.h / 2 - 320, heading: 0 } : { x: b.x + b.w / 2 - 180, y: b.y + b.h / 2 - 360, heading: 0 };
+    const target = state.pieces.length ? findConn(app.selConn!)! : { x: b.x + b.w / 2 - sl / 2, y: b.y + b.h / 2 - R, heading: 0 };
     const id = state.nextId++;
     state.pieces.push(attach(target, a, 'a', id));
     app.selConn = { piece: id, conn: 'b' };

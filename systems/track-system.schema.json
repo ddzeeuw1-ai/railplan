@@ -15,6 +15,8 @@
     "source": { "type": "string" },
     "radii": { "type": "object", "additionalProperties": { "type": "number", "exclusiveMinimum": 0 } },
     "angles": { "type": "object", "additionalProperties": { "type": "number" } },
+    "roles": { "type": "object", "description": "Standard pieces the generator and the ready-made motifs build with", "required": ["straight", "curve"], "additionalProperties": false,
+      "properties": { "straight": { "type": "string" }, "curve": { "type": "string" }, "turnoutLeft": { "type": "string" }, "turnoutRight": { "type": "string" }, "counterCurve": { "type": "string" }, "buffer": { "type": "string" } } },
     "pieces": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/piece" } },
     "checks": { "type": "array", "items": { "$ref": "#/$defs/check" } }
   },
