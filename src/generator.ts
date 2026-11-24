@@ -1,6 +1,8 @@
 // Generator: closed layout proposals from templates, fitting the table and the stock.
 import { figureEights } from './figure8.ts';
 import { legoProposals } from './lego-gen.ts';
+import { genericProposals } from './generic-gen.ts';
+import { fromTrix, toTrix } from './role-motifs.ts';
 import { SYSTEM, C_TRACK, RENDER } from './c-track.ts';
 import { analyse, attach, exitOf, mates, worldConnectors, worldSamples, type Placed } from './layout.ts';
 import { bbox, clearOf, signedArea, type Hole, type Pt } from './table.ts';
@@ -870,6 +872,13 @@ function eights(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOptions)
 
 export function generate(table: Pt[], stock: Stock, holes: Hole[] = [], opts: GenerateOptions = {}): Proposal[] {
   if (opts.system === 'lego') return scored(legoProposals(table, holes), table, opts, stock);
+  // Trix C is Märklin C renumbered: Märklin's proposals, with Trix article numbers
+  if (opts.system === 'trix-c') {
+    const back = (s: Record<string, number> | null | undefined) => (s ? Object.fromEntries(Object.entries(s).map(([a, n]) => [fromTrix(a), n])) : s);
+    const props = generate(table, back(stock) as Stock, holes, { ...opts, system: 'marklin-c', owned: back(opts.owned) ?? undefined });
+    return props.map((p) => ({ ...p, pieces: p.pieces.map((q) => ({ ...q, article: toTrix(q.article) })), counts: new Map([...p.counts].map(([a, n]) => [toTrix(a), n])) }));
+  }
+  if (opts.system && opts.system !== 'marklin-c') return scored(genericProposals(opts.system, table, holes), table, opts, stock);
   const seen = new Set<string>();
   const perKind = templates(table, stock, holes).filter((p) => {
     const kind = p.name.replace(/R\d( \+ R\d)?/, '');

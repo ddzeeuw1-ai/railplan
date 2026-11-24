@@ -1,18 +1,45 @@
 // Drawing and dragging: pulling track from an open end, and snapping a loose piece into place.
-import { activeSystem, C_TRACK } from './c-track.ts';
+import { activeSystem, C_TRACK, SYSTEMS } from './c-track.ts';
 import { closingArticles, buildClosure, findClosures, movesFor, step, type Move } from './close.ts';
 import { analyse, attach, replacements, worldConnectors, type Placed, type WorldConn } from './layout.ts';
 import type { Hole, Pt } from './table.ts';
 
 type Pose = { x: number; y: number; heading: number };
 
-/** Curves of the same radius, from large to small (30°, 15°, 7.5°). */
-export const CURVE_FAMILY: Record<string, string[]> = {
-  '24130': ['24130', '24115', '24107'], '24230': ['24230', '24215', '24207'], '24330': ['24330', '24315'],
-  '24430': ['24430'], '24530': ['24530'], '53400': ['53400'],
-};
+/**
+ * Curves of the same radius, from large to small (30°, 15°, 7.5°), keyed by the largest. Worked
+ * out from every system's data: per radius, the curves whose angle divides the largest one (which
+ * itself divides 90°), so odd counter-curves (24.3°, 5.7°, 12.1°) are left out.
+ */
+export const CURVE_FAMILY: Record<string, string[]> = (() => {
+  const out: Record<string, string[]> = {};
+  const fits = (whole: number, part: number) => Math.abs(whole / part - Math.round(whole / part)) < 1e-6;
+  for (const sys of Object.values(SYSTEMS)) {
+    const byRadius = new Map<number, { article: string; angle: number }[]>();
+    for (const p of Object.values(sys.pieces)) {
+      if (p.category !== 'curve' || p.routes[0].segments.length !== 1) continue;
+      const g = p.routes[0].segments[0];
+      if (g.kind !== 'arc' || !fits(90, g.angle)) continue;
+      const r = Math.round(g.radius * 10) / 10;
+      (byRadius.get(r) ?? byRadius.set(r, []).get(r)!).push({ article: p.article, angle: g.angle });
+    }
+    for (const list of byRadius.values()) {
+      list.sort((a, b) => b.angle - a.angle);
+      const top = list[0].angle;
+      out[list[0].article] = list.filter((c) => fits(top, c.angle)).map((c) => c.article);
+    }
+  }
+  return out;
+})();
+/** The 30° curves of the project's system, smallest radius first. */
+export const familiesOfSystem = () => Object.keys(CURVE_FAMILY).filter((a) => activeSystem().pieces[a])
+  .sort((a, b) => arcOf(a).radius - arcOf(b).radius);
 /** The standard curve of the project's system (R1 for Märklin C, R40 for LEGO). */
-export const baseCurve = () => (activeSystem().pieces['24130'] ? '24130' : Object.values(activeSystem().pieces).find((p) => p.category === 'curve')?.article ?? '24130');
+export const baseCurve = () => {
+  const role = activeSystem().roles?.curve;
+  if (role && CURVE_FAMILY[role]) return role;
+  return familiesOfSystem()[0] ?? Object.values(activeSystem().pieces).find((p) => p.category === 'curve')?.article ?? '24130';
+};
 const arcOf = (article: string) => { const s = C_TRACK[article].routes[0].segments.find((g) => g.kind === 'arc'); return s && s.kind === 'arc' ? s : { radius: 360, angle: 30 }; };
 /** The 30° curve of this article's radius; R1 if it is not a curve. */
 export function familyOf(article: string | undefined): string {
@@ -238,7 +265,7 @@ export function turnoutConnect(
   let best: (Drawn & { swap: Placed; cost: number }) | null = null;
   const owned = movesOf().close.filter((m) => !left || (left[m.article] ?? 0) > 0);
   // preferably only straight track, curves of the radius being built and the turnout's counter-curve
-  const family = new Set([...CURVE_FAMILY[familyOf(curve)], '24224', '24206']);
+  const family = new Set([...CURVE_FAMILY[familyOf(curve)], ...[activeSystem().roles?.counterCurve, '24206'].filter((a): a is string => !!a)]);
   const tidy = owned.filter((m) => C_TRACK[m.article].category === 'straight' || family.has(m.article));
   for (const [moves, n] of [[tidy, 10], [owned, 6]] as const) {
   if (best?.clean) break;

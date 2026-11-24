@@ -1,0 +1,56 @@
+{
+  "$schema": "./track-system.schema.json",
+  "id": "marklin-k",
+  "name": "Märklin K track",
+  "maker": "Märklin",
+  "scale": "H0",
+  "gauge": 16.5,
+  "roadbed": { "width": 30, "verified": false },
+  "source": "Lengths, radii and angles from Märklin's article descriptions as listed in Märklin K-track overviews (180 mm standard straight; R1 360, R2 424.6, R3 553.9, R4 618.5 mm, 64.6 mm apart; 22.5° turnouts 168.9 mm long with an R2 branch; slim 14.43° turnouts 225 mm long, R 902.4 mm). K track has no ballast bed; the 30 mm is the sleeper width.",
+  "radii": { "R1": 360, "R2": 424.6, "R3": 553.9, "R4": 618.5, "slim": 902.4 },
+  "angles": { "turnout": 22.5, "slim": 14.433 },
+  "roles": { "straight": "2200", "curve": "2221", "turnoutLeft": "2262", "turnoutRight": "2263", "counterCurve": "2232", "buffer": "k-buffer" },
+  "pieces": [
+    { "article": "2200", "type": "straight", "length": 180 },
+    { "article": "2201", "type": "straight", "length": 90 },
+    { "article": "2202", "type": "straight", "length": 45 },
+    { "article": "2203", "type": "straight", "length": 30 },
+    { "article": "2204", "type": "straight", "length": 22.5 },
+    { "article": "2206", "type": "straight", "length": 168.9, "name": "Straight 168.9 mm (turnout length)" },
+    { "article": "2207", "type": "straight", "length": 156 },
+    { "article": "2208", "type": "straight", "length": 35.1 },
+    { "article": "2209", "type": "straight", "length": 217.9 },
+    { "article": "2293", "type": "straight", "length": 41.3 },
+
+    { "article": "2221", "type": "curve", "radius": "R1", "angle": 30 },
+    { "article": "2223", "type": "curve", "radius": "R1", "angle": 15 },
+    { "article": "2224", "type": "curve", "radius": "R1", "angle": 7.5 },
+    { "article": "2231", "type": "curve", "radius": "R2", "angle": 30 },
+    { "article": "2232", "type": "curve", "radius": "R2", "angle": "turnout", "name": "Curve R2 22.5° (turnout counter-curve)" },
+    { "article": "2233", "type": "curve", "radius": "R2", "angle": 15 },
+    { "article": "2234", "type": "curve", "radius": "R2", "angle": 7.5 },
+    { "article": "2235", "type": "curve", "radius": "R2", "angle": 3.75 },
+    { "article": "2241", "type": "curve", "radius": "R3", "angle": 30 },
+    { "article": "2251", "type": "curve", "radius": "R4", "angle": 30, "note": "R4 taken as 618.5 mm (R3 + 64.6 mm, the largest K radius); one overview prints 681.5." },
+    { "article": "2274", "type": "curve", "radius": "slim", "angle": "slim", "name": "Slim counter-curve 14.4°" },
+
+    { "article": "2262", "type": "turnout", "hand": "left", "length": 168.9, "radius": "R2", "angle": "turnout", "name": "Left turnout 22.5°", "note": "Branch as the 2232 curve (Märklin: \"branch same as 2232\"); its short lead-in is derived from length, radius and angle." },
+    { "article": "2263", "mirrorOf": "2262", "name": "Right turnout 22.5°" },
+    { "article": "22715", "type": "turnout", "hand": "left", "length": 225, "radius": "slim", "angle": "slim", "name": "Slim left turnout 14.4°" },
+    { "article": "22716", "mirrorOf": "22715", "name": "Slim right turnout 14.4°" },
+    { "article": "2270", "type": "three-way", "length": 168.9, "radius": "R2", "angle": "turnout", "name": "Three-way turnout 22.5°" },
+
+    { "article": "2260", "type": "crossing", "length": 168.9, "angle": "turnout", "slips": true, "name": "Double slip switch 22.5°" },
+    { "article": "2257", "type": "crossing", "length": 225, "angle": "slim", "name": "Slim crossing 14.4°" },
+
+    { "article": "k-buffer", "type": "buffer", "length": 90, "name": "Buffer stop on a 90 mm straight", "note": "No K-track buffer article was found in the sources; modelled as a 90 mm end piece with a buffer stop." }
+  ],
+  "checks": [
+    { "name": "A full circle of R1 curves closes", "route": [["2221"]], "times": 12, "closes": true },
+    { "name": "A full circle of R2 curves closes", "route": [["2231"]], "times": 12, "closes": true },
+    { "name": "A full circle of R3 curves closes", "route": [["2241"]], "times": 12, "closes": true },
+    { "name": "Turnout plus counter-curve gives a parallel track at 64.6 mm", "route": [["2262", "a", "c"], ["2232", "b", "a"]], "end": { "heading": 0, "y": 64.6 }, "tolerance": 0.1 },
+    { "name": "Slim turnout plus slim counter-curve gives a parallel track at 57 mm", "route": [["22715", "a", "c"], ["2274", "b", "a"]], "end": { "heading": 0, "y": 57 }, "tolerance": 0.1 },
+    { "name": "Both branches of the turnout end level", "route": [["2262", "a", "c"]], "end": { "x": 168.9 }, "tolerance": 0.01 }
+  ]
+}

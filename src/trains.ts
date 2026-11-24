@@ -18,8 +18,10 @@ export const LOCOS: LocoModel[] = stock.locomotives as LocoModel[];
 export interface WagonModel { id: string; name: string; len: number; article?: string; note?: string; look?: Look; system?: string }
 export const WAGONS: WagonModel[] = stock.wagons as WagonModel[];
 /** Rolling stock that runs on a track system. */
-export const locosFor = (system: string) => LOCOS.filter((l) => (l.system ?? 'marklin-c') === system);
-export const wagonsFor = (system: string) => WAGONS.filter((w) => (w.system ?? 'marklin-c') === system);
+// every H0 system (Märklin C and K, Trix C, Roco geoLINE, PIKO A) runs the same H0 stock
+const stockOf = (system: string) => (system === 'lego' ? 'lego' : 'marklin-c');
+export const locosFor = (system: string) => LOCOS.filter((l) => (l.system ?? 'marklin-c') === stockOf(system));
+export const wagonsFor = (system: string) => WAGONS.filter((w) => (w.system ?? 'marklin-c') === stockOf(system));
 /** Two LEGO trains to start a LEGO layout with. */
 export const legoTrains = (): TrainSpec[] => [
   { id: 1, loco: 'lego-60197', customLen: 256, cars: ['lego-60197-c', 'lego-60197-c'], speed: 300 },
