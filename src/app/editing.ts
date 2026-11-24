@@ -1,7 +1,7 @@
 // Editing commands for the track: adding, flipping, rotating, mirroring and replacing pieces, and dragging the ends of a run.
 import { activeSystem, C_TRACK, useSystem } from '../c-track.ts';
 import { chainOf, type Link } from '../elevation.ts';
-import { analyse, attach, exitOf, fitPlacements, matedConnectors, mates, mirrorPieces, replacements, rotatePieces, type WorldConn, worldConnectors, worldSamples, zOf } from '../layout.ts';
+import { analyse, attach, exitOf, inheritLevel, fitPlacements, matedConnectors, mates, mirrorPieces, replacements, rotatePieces, type WorldConn, worldConnectors, worldSamples, zOf } from '../layout.ts';
 import { bbox } from '../table.ts';
 import { kindOf, platformsBeside } from '../scenery.ts';
 import { app, changed, history, one, sel, snapshot } from './context.ts';
@@ -51,6 +51,7 @@ export function addPiece(article: string) {
   snapshot();
   const id = state.nextId++, via = defaultVia(article, state.pieces.length ? app.selConn : null);
   state.pieces.push(attach(target, article, via, id));
+  state.pieces = inheritLevel(state.pieces, new Set([id]));
   app.last = { id, target: { x: target.x, y: target.y, heading: target.heading }, via };
   sel.clear();
   app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance);
@@ -65,7 +66,8 @@ function flipLast() {
   if (ids.length < 2) return;
   snapshot();
   app.last.via = ids[(ids.indexOf(app.last.via) + 1) % ids.length];
-  state.pieces[i] = attach(app.last.target, article, app.last.via, app.last.id);
+  const { z, bank, bridge } = state.pieces[i];
+  state.pieces[i] = { ...attach(app.last.target, article, app.last.via, app.last.id), ...(z ? { z } : {}), ...(bank ? { bank } : {}), ...(bridge ? { bridge } : {}) };
   if (C_TRACK[article].category === 'curve') app.turnLeft = app.last.via === 'a';
   app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance);
   selectAfter(app.last.id, article, app.last.via);

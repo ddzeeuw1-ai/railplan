@@ -2,6 +2,8 @@
 // your own plus what to buy, or no limit) and what matters most (stations, passing, sidings,
 // double track, a long run); proposals are sorted by that and say what they offer.
 import { generate, type Proposal, type Wish } from '../generator.ts';
+import { lengthOf } from '../sim.ts';
+import { composition } from '../trains.ts';
 import { sceneryShape } from './landscape.ts';
 import { bbox } from '../table.ts';
 import { app, changed, sel, snapshot } from './context.ts';
@@ -9,6 +11,8 @@ import { setPane } from './panels.ts';
 import { placeAllSignals } from './control.ts';
 import { drawLine } from './plan.ts';
 import { $, save, saveUi, state, ui } from './state.ts';
+/** The longest train in the train list (mm), so passing loops and stations are made to hold it. */
+const longestTrain = () => Math.max(0, ...state.trains.map((t) => lengthOf(composition(t))));
 
 let proposals: Proposal[] = [];
 type StockMode = 'own' | 'buy' | 'all';
@@ -58,7 +62,7 @@ export function init() {
     saveUi(); syncControls();
     // re-sort what is there already
     if (proposals.length) {
-      proposals = generate(state.table, stockMode() === 'own' ? state.inventory.stock : null, state.holes, { seed: lastSeed, wishes: wishes(), owned: state.inventory.stock, system: state.system.track });
+      proposals = generate(state.table, stockMode() === 'own' ? state.inventory.stock : null, state.holes, { seed: lastSeed, wishes: wishes(), owned: state.inventory.stock, system: state.system.track, trainLength: longestTrain() });
       listProposals();
     }
   });
@@ -66,7 +70,7 @@ export function init() {
   $('#gen').addEventListener('click', () => {
     lastSeed = (Date.now() & 0xfffff) + proposals.length;
     const mode = stockMode();
-    proposals = generate(state.table, mode === 'own' ? state.inventory.stock : null, state.holes, { seed: lastSeed, wishes: wishes(), owned: mode === 'all' ? undefined : state.inventory.stock, system: state.system.track });
+    proposals = generate(state.table, mode === 'own' ? state.inventory.stock : null, state.holes, { seed: lastSeed, wishes: wishes(), owned: mode === 'all' ? undefined : state.inventory.stock, system: state.system.track, trainLength: longestTrain() });
     setPane('proposals');
     listProposals();
   });

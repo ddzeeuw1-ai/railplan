@@ -147,6 +147,75 @@ function eightMotifs(): Motif[] {
 }
 export const motifById = (id: string) => motifs().find((m) => m.id === id);
 
+// ---- passing loops and stations long enough for the trains ----
+type PieceStep = Extract<Step, { a: string }>;
+const asStep = (st: Step): PieceStep | null => (typeof st === 'string' ? { a: st } : 'a' in st ? st : null);
+const stepLen = (st: Step) => { const s = asStep(st); return s ? C_TRACK[s.a].routes[0].length : 0; };
+/**
+ * The two tracks of a passing loop or station between its turnouts: the through track (after the
+ * first turnout up to the closing one) and the branch (after `{ from: [0, 'c'] }`, up to its last
+ * counter-curve). Null for motifs of another shape.
+ */
+function loopTracks(def: MotifDef): { close: number; from: number } | null {
+  const from = def.steps.findIndex((st) => typeof st !== 'string' && 'from' in st && st.from[0] === 0 && st.from[1] === 'c');
+  if (from < 2 || def.steps.slice(from + 1).some((st) => typeof st !== 'string' && 'from' in st)) return null;
+  const close = def.steps.findIndex((st, i) => i > 0 && i < from && typeof st !== 'string' && 'via' in st && st.via === 'b' && st.exit === 'a');
+  return close > 0 && close === from - 1 ? { close, from } : null;
+}
+/** Room for a train on the shorter of the two tracks of a loop (mm between the turnouts). */
+export function loopRoom(def: MotifDef): number {
+  const t = loopTracks(def);
+  if (!t) return 0;
+  const sum = (a: Step[]) => a.reduce((n, st) => n + stepLen(st), 0);
+  return Math.min(sum(def.steps.slice(1, t.close)), sum(def.steps.slice(t.from + 1)));
+}
+/** The loop with `n` more straights on both of its tracks (platforms too, where the track has them). */
+export function stretchDef(def: MotifDef, n: number): MotifDef | null {
+  const t = loopTracks(def);
+  if (!t || n <= 0) return t ? def : null;
+  const main = def.steps.slice(1, t.close).map(asStep).filter(Boolean) as PieceStep[];
+  const branch = def.steps.slice(t.from + 1).map(asStep).filter(Boolean) as PieceStep[];
+  // the system's standard straight: the longest straight on the through track
+  const straights = [...main, ...branch].filter((s) => C_TRACK[s.a].category === 'straight' && C_TRACK[s.a].routes.length === 1);
+  if (!straights.length) return null;
+  const S = straights.reduce((b, s) => (stepLen(s) > stepLen(b) ? s : b)).a;
+  const extra = (track: PieceStep[]): Step[] => { const side = track.find((s) => s.platform)?.platform; return Array.from({ length: n }, () => (side ? { a: S, platform: side } : S)); };
+  const steps = [...def.steps.slice(0, t.close), ...extra(main), ...def.steps.slice(t.close, def.steps.length - 1), ...extra(branch), def.steps[def.steps.length - 1]];
+  return { ...def, id: `${def.id}+${n}`, steps };
+}
+const stretchedCache = new Map<string, Motif | null>();
+/**
+ * A passing loop or station whose tracks each hold a train of `trainLength` mm (with a little
+ * room at both ends), or the motif as it is when it already does or is not a loop.
+ */
+export function motifFitting(id: string, trainLength = 0): Motif | undefined {
+  return motifTries(id, trainLength)[0];
+}
+/** Straights to add to each track of loop `id` so it holds a train of `trainLength` mm (0: none, or not a loop). */
+function stretchNeeded(id: string, trainLength: number): number {
+  const def = trainLength ? allDefs().find((d) => d.id === id) : undefined;
+  const room = def ? loopRoom(def) : 0, want = trainLength + 60;
+  if (!def || !room || room >= want) return 0;
+  const probe = stretchDef(def, 1);
+  return probe ? Math.ceil((want - room) / (loopRoom(probe) - room)) : 0;
+}
+let defs: MotifDef[] | null = null;
+const allDefs = () => (defs ??= [...BUILT_IN, ...allRoleMotifs(BUILT_IN)]);
+function stretched(id: string, n: number): Motif | undefined {
+  if (!n) return motifById(id);
+  const key = `${id}+${n}`;
+  if (!stretchedCache.has(key)) { const def = allDefs().find((d) => d.id === id), d = def && stretchDef(def, n); stretchedCache.set(key, d ? buildMotif(d) : null); }
+  return stretchedCache.get(key) ?? undefined;
+}
+/**
+ * The motifs to try for `id`, best first: stretched to hold the train, then a straight shorter
+ * each time (on a small table the loop may only fit part of the way), then as drawn.
+ */
+export function motifTries(id: string, trainLength = 0): Motif[] {
+  const n = stretchNeeded(id, trainLength);
+  return Array.from({ length: n + 1 }, (_, k) => stretched(id, n - k)).filter((m): m is Motif => !!m);
+}
+
 /**
  * Places a motif so that its open end `end` joins the end `target` of the layout (or sits at
  * `target` facing that way, if nothing is there). Returns new pieces and scenery in world axes.
@@ -180,3 +249,16 @@ export const motifCounts = (m: Motif) => {
   for (const p of m.pieces) out.set(p.article, (out.get(p.article) ?? 0) + 1);
   return out;
 };
+/** Room on the tracks of a passing loop or station motif (mm), 0 for other motifs. */
+export function motifRoom(m: Motif): number {
+  const [id, n] = m.id.split('+'), def = allDefs().find((d) => d.id === id);
+  const d = def && (n ? stretchDef(def, Number(n)) : def);
+  return d ? loopRoom(d) : 0;
+}
+/** A sentence for a proposal whose passing loops or station tracks are too short for the longest train ('' if they hold it). */
+export function shortLoopNote(used: Motif[], trainLength = 0): string {
+  const rooms = used.map(motifRoom).filter((r) => r > 0);
+  if (!trainLength || !rooms.length) return '';
+  const room = Math.min(...rooms);
+  return room >= trainLength + 20 ? '' : ` Its passing tracks hold trains up to ${Math.round(room)} mm, shorter than your longest train (${Math.round(trainLength)} mm): a longer table side would let them pass.`;
+}

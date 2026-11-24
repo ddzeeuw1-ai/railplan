@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyse, attach, exitOf, worldConnectors, type Placed } from '../src/layout.ts';
+import { analyse, attach, exitOf, inheritLevel, worldConnectors, type Placed } from '../src/layout.ts';
 import { applyHeights, baseHeight, chainOf, climb, gradeStats, pierSpots, rampProfile, steepestOf, viaductProfile, RULES } from '../src/elevation.ts';
 import { presets } from '../src/table.ts';
 
@@ -94,4 +94,21 @@ test('a gradient joins the height of the track before it, and a loose step is re
   assert.equal(baseHeight(lifted, rest), 20);
   assert.ok(analyse(lifted, presets.rect(3000, 3000)).steps.size > 0);
   assert.equal(chainOf(pieces, new Set([1, 3])), null);
+});
+
+test('track laid on to raised track carries on at its height, on the same embankment or bridge', () => {
+  const [a, b] = chain([['24188'], ['24188']]);
+  const raised: Placed = { ...a, z: { a: 40, b: 60 }, bank: 'brick', bridge: 'truss' };
+  const end = worldConnectors(raised).find((c) => c.conn === 'b')!;
+  // a straight and a curve laid on from the raised end, the curve joined only through the straight
+  const s = attach(end, '24188', 'a', 10), c = attach(worldConnectors(s).find((k) => k.conn === 'b')!, '24130', 'a', 11);
+  const out = inheritLevel([raised, b, s, c], new Set([10, 11]));
+  for (const id of [10, 11]) {
+    const p = out.find((q) => q.id === id)!;
+    assert.deepEqual(Object.values(p.z!), [60, 60]);
+    assert.equal(p.bank, 'brick'); assert.equal(p.bridge, 'truss');
+  }
+  // laid on to track on the table, a new piece stays on the table
+  const flat = inheritLevel([a, attach(worldConnectors(a).find((k) => k.conn === 'b')!, '24188', 'a', 12)], new Set([12]));
+  assert.equal(flat[1].z, undefined);
 });

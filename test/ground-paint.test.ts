@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { brushAmount, edgeDistance, makeSurface, paint, surfaceAt, surfaceSmooth } from '../src/terrain.ts';
+import { brushAmount, edgeDistance, fillSurface, makeSurface, paint, surfaceAt, surfaceSmooth } from '../src/terrain.ts';
 import { presets } from '../src/table.ts';
 
 const table = presets.rect(2400, 1200);
@@ -38,4 +38,12 @@ test('brush strength scales the step, with 5 as the old default', () => {
   assert.equal(brushAmount('smooth', 5), 12);
   assert.ok(brushAmount('lower', 1) < brushAmount('lower', 10));
   assert.equal(brushAmount('raise', 50), brushAmount('raise', 10));
+});
+
+test('the whole table can be covered in one surface, or left bare', () => {
+  const sf = fillSurface(table, 2)!;
+  assert.ok(sf.s.every((v) => v === 2));
+  assert.equal(surfaceSmooth(sf, 5, 5), 2);
+  assert.equal(surfaceSmooth(sf, 2395, 1195), 2);
+  assert.equal(fillSurface(table, 0), null);
 });

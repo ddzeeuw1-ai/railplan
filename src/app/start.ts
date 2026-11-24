@@ -1,5 +1,6 @@
 // The start page: a new project or carrying on with the current one.
 import { bbox, presets } from '../table.ts';
+import { fillSurface, SURFACES } from '../terrain.ts';
 import { legoTrains, ownedTrains } from '../trains.ts';
 import { app, changed, history, runningIds, sel } from './context.ts';
 import examples from '../../data/examples.json' with { type: 'json' };
@@ -41,7 +42,9 @@ function createProject() {
   const w = Math.max(300, Number($<HTMLInputElement>('#np-w').value) || 2400), h = Math.max(300, Number($<HTMLInputElement>('#np-d').value) || 1200);
   history.length = 0; // undo stays within this project
   Object.assign(state, {
-    table: presets[shape](w, h), holes: [], pieces: [], signals: [], scenery: [], areas: [], terrain: null, surface: null, nextId: 1,
+    table: presets[shape](w, h), holes: [], pieces: [], signals: [], scenery: [], areas: [], terrain: null, nextId: 1,
+    // the whole table in one ground surface (meadow, sand…) from the start, if one was picked
+    surface: fillSurface(presets[shape](w, h), Number($<HTMLSelectElement>('#np-ground').value) || 0),
     system: { scale: val('np-sys') === 'lego' ? 'L' : $<HTMLSelectElement>('#np-scale').value, track: val('np-sys'), control: val('np-ctl') as 'digital' | 'analog' },
   });
   sel.clear(); app.selConn = null; app.last = null; runningIds.clear(); app.net = null;
@@ -109,6 +112,7 @@ export function renderFileHint() {
 
 /** Wires up this part of the interface; called once at start-up. */
 export function init() {
+  $('#np-ground').insertAdjacentHTML('beforeend', SURFACES.filter((x) => x.name !== 'Asphalt' && x.name !== 'Rock').map((x) => `<option value="${x.id}">${x.name}</option>`).join(''));
   $('#start-continue').addEventListener('click', hideStart);
   $<HTMLInputElement>('#start-show').addEventListener('change', (e) => { ui.startup = (e.target as HTMLInputElement).checked; saveUi(); });
   $('#start-file').addEventListener('click', () => { hideStart(); $<HTMLInputElement>('#design-file').click(); });

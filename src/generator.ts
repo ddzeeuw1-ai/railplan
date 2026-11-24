@@ -6,7 +6,7 @@ import { fromTrix, toTrix } from './role-motifs.ts';
 import { SYSTEM, C_TRACK, RENDER } from './c-track.ts';
 import { analyse, attach, exitOf, mates, worldConnectors, worldSamples, type Placed } from './layout.ts';
 import { bbox, clearOf, signedArea, type Hole, type Pt } from './table.ts';
-import { motifById, placeMotif, type Motif } from './motifs.ts';
+import { motifById, motifTries, placeMotif, shortLoopNote, type Motif } from './motifs.ts';
 import { sceneryProblems, type SceneryItem } from './scenery.ts';
 import { movesFor, step, type Move } from './close.ts';
 
@@ -662,6 +662,8 @@ export interface GenerateOptions {
   owned?: Record<string, number>;
   /** Track system: 'marklin-c' (default) or 'lego'. */
   system?: string;
+  /** The longest train (mm): passing loops and stations get tracks long enough to hold it. */
+  trainLength?: number;
 }
 
 function shapeLoops(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOptions): Proposal[] {
@@ -706,18 +708,19 @@ function shapeLoopsOn(base: Pt[], table: Pt[], stock: Stock, holes: Hole[], opts
     const seenNames = new Set<string>();
     for (const [, , ids] of [...plans].sort((p, q) => rankPlan(p) - rankPlan(q))) {
       // on each of the candidate loops in turn, until one takes all the motifs
-      let cur = { pieces: loops[0], scenery: [] as SceneryItem[] }, got: string[] = [];
+      let cur = { pieces: loops[0], scenery: [] as SceneryItem[] }, got: string[] = [], used: Motif[] = [];
       for (const loop of loops) {
         let c = { pieces: loop, scenery: [] as SceneryItem[] };
-        const g: string[] = [];
+        const g: string[] = [], u: Motif[] = [];
         for (const id of ids) {
-          const tries = id === 'station-long' ? ['station-long', 'station-2'] : [id];
-          for (const t of tries) {
-            const m = motifById(t), next = m && insertMotif(c.pieces, m, table, holes, stock, sums, rand, c.scenery);
-            if (next) { c = next; g.push(t); break; }
+          // stretched to hold the longest train first, then as drawn
+          const tries = (id === 'station-long' ? ['station-long', 'station-2'] : [id]).flatMap((t) => motifTries(t, opts.trainLength).map((m) => [t, m] as const));
+          for (const [t, m] of tries) {
+            const next = insertMotif(c.pieces, m, table, holes, stock, sums, rand, c.scenery);
+            if (next) { c = next; g.push(t); u.push(m); break; }
           }
         }
-        if (g.length > got.length) { cur = c; got = g; }
+        if (g.length > got.length) { cur = c; got = g; used = u; }
         if (got.length === ids.length) break;
       }
       if (!got.length) continue;
@@ -730,7 +733,7 @@ function shapeLoopsOn(base: Pt[], table: Pt[], stock: Stock, holes: Hole[], opts
       seenNames.add(label);
       const why = [has('station') ? 'A through station with platforms, where trains stop and pass.' : '', has('passing') ? 'Trains can pass each other on the passing loops.' : '',
         has('yard') ? 'A ladder of sidings to sort and store wagons.' : '', has('industry') ? 'An industry siding with a warehouse.' : '', has('siding') ? 'Sidings to park trains.' : ''].filter(Boolean).join(' ');
-      push(label, `${note} ${why}`, cur.pieces, cur.scenery);
+      push(label, `${note} ${why}${shortLoopNote(used, opts.trainLength)}`, cur.pieces, cur.scenery);
     }
   };
   const shuffled = <T,>(list: T[]) => list.map((v) => [rand(), v] as const).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
@@ -860,25 +863,25 @@ function eights(table: Pt[], stock: Stock, holes: Hole[], opts: GenerateOptions)
     const a = analyse(e.pieces, table, holes);
     out.push({ name: e.name, note: e.note, pieces: e.pieces, length: a.length, counts: a.counts });
     for (const [id, label, note] of [['station-2', 'with station', 'A station on the straight, where trains stop and pass.'], ['passing-loop', 'with passing loop', 'A passing loop, so a second train can wait while the first goes by.']] as const) {
-      const m = motifById(id);
-      const got = m && insertMotif(e.pieces, m, table, holes, stock, sums, rand);
+      let got: ReturnType<typeof insertMotif> = null, used: Motif | null = null;
+      for (const m of motifTries(id, opts.trainLength)) if ((got = insertMotif(e.pieces, m, table, holes, stock, sums, rand))) { used = m; break; }
       if (!got) continue;
       const b = analyse(got.pieces, table, holes);
-      out.push({ name: `${e.name} ${label}`.replace(/ (R\d) (with .*)$/, ' $2 ($1)'), note: `${e.note} ${note}`, pieces: got.pieces, length: b.length, counts: b.counts, scenery: got.scenery });
+      out.push({ name: `${e.name} ${label}`.replace(/ (R\d) (with .*)$/, ' $2 ($1)'), note: `${e.note} ${note}${shortLoopNote(used ? [used] : [], opts.trainLength)}`, pieces: got.pieces, length: b.length, counts: b.counts, scenery: got.scenery });
     }
   }
   return out;
 }
 
 export function generate(table: Pt[], stock: Stock, holes: Hole[] = [], opts: GenerateOptions = {}): Proposal[] {
-  if (opts.system === 'lego') return scored(legoProposals(table, holes), table, opts, stock);
+  if (opts.system === 'lego') return scored(legoProposals(table, holes, opts.trainLength), table, opts, stock);
   // Trix C is Märklin C renumbered: Märklin's proposals, with Trix article numbers
   if (opts.system === 'trix-c') {
     const back = (s: Record<string, number> | null | undefined) => (s ? Object.fromEntries(Object.entries(s).map(([a, n]) => [fromTrix(a), n])) : s);
     const props = generate(table, back(stock) as Stock, holes, { ...opts, system: 'marklin-c', owned: back(opts.owned) ?? undefined });
     return props.map((p) => ({ ...p, pieces: p.pieces.map((q) => ({ ...q, article: toTrix(q.article) })), counts: new Map([...p.counts].map(([a, n]) => [toTrix(a), n])) }));
   }
-  if (opts.system && opts.system !== 'marklin-c') return scored(genericProposals(opts.system, table, holes), table, opts, stock);
+  if (opts.system && opts.system !== 'marklin-c') return scored(genericProposals(opts.system, table, holes, opts.trainLength), table, opts, stock);
   const seen = new Set<string>();
   const perKind = templates(table, stock, holes).filter((p) => {
     const kind = p.name.replace(/R\d( \+ R\d)?/, '');

@@ -1,7 +1,7 @@
 // Previews while drawing track, and dragging a piece from the palette onto the table.
 import { C_TRACK } from '../c-track.ts';
 import { baseCurve, type Drawn, familiesOfSystem, familyOf, snapPlacement, turnoutConnect } from '../draw.ts';
-import { analyse, type Placed, type WorldConn, zOf } from '../layout.ts';
+import { analyse, inheritLevel, type Placed, type WorldConn, zOf } from '../layout.ts';
 import { type Pt } from '../table.ts';
 import { app, changed, one, sel, snapshot } from './context.ts';
 import { remaining } from './editing.ts';
@@ -35,6 +35,7 @@ export function commitGhost(pieces: Placed[], snapped: { target: WorldConn; via:
   if (swap) state.pieces = state.pieces.map((p) => (p.id === swap.id ? (p.z ? { ...swap, z: Object.fromEntries(C_TRACK[swap.article].connectors.map((c) => [c.id, zOf(p)])) } : swap) : p));
   const fresh = pieces.map((p) => ({ ...p, id: state.nextId++ }));
   state.pieces.push(...fresh);
+  state.pieces = inheritLevel(state.pieces, new Set(fresh.map((p) => p.id)));
   sel.clear(); app.note = '';
   const lastOne = fresh[fresh.length - 1];
   app.last = snapped && fresh.length === 1 ? { id: lastOne.id, target: { x: snapped.target.x, y: snapped.target.y, heading: snapped.target.heading }, via: snapped.via } : null;

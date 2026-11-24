@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Cover the whole table in one ground surface: pick *Ground* (meadow, sand, grass…) when you make
+  a new project, or *Fill whole table* in the paint brush settings later. Paint other ground on top
+  as before.
+- Houses and sheds with a gable roof no longer look open or see-through in 3D (their walls were
+  drawn inside out), and houses in a village no longer stand inside each other.
+- Trains put on the track each start in a block of their own, so one no longer stands still at
+  the start waiting for the train in front to pull away.
+- The generator makes passing loops and station tracks long enough for your longest train, as far
+  as the table allows; a proposal whose loops are still too short says so.
+- Track laid on to raised track carries on at the height of the piece it joins, on the same
+  embankment or bridge, instead of dropping to the table; the height panel offers the joining
+  track's embankment and bridge for a new run.
+- Buffer stop pieces have a buffer stop in 3D: a red and white beam with two buffers and a lamp.
+- Example layouts are regenerated with loops sized for their trains.
+
 - Example layouts on the start page: two stations round the room, an L-shaped table with a yard,
   a figure eight over a viaduct and a LEGO town line, each with signals, trains and some landscape,
   ready to drive.
