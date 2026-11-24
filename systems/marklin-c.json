@@ -9,6 +9,7 @@
   "source": "Lengths, radii and angles follow Märklin's article descriptions; anything derived from them is explained in a piece's note.",
   "radii": { "R1": 360, "R2": 437.5, "R3": 515, "R4": 579.3, "R5": 643.6, "slim": 1114.6 },
   "angles": { "turnout": 24.3, "slim": 12.1 },
+  "roles": { "straight": "24188", "curve": "24130", "turnoutLeft": "24611", "turnoutRight": "24612", "counterCurve": "24224", "buffer": "24977" },
   "pieces": [
     { "article": "24064", "type": "straight", "length": 64.3 },
     { "article": "24071", "type": "straight", "length": 70.8 },
