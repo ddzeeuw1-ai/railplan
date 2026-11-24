@@ -9,7 +9,8 @@ the table and the track you own, shape the landscape in 3D, and drive trains in 
 hand or automatically from block to block, from above or from the cab, by day or by night, in
 sun, rain, snow or fog.
 
-**Use it:** open `dist/index.html` in a browser. No server, no install.
+**Use it:** open `dist/index.html` in a browser. No server, no install. The start page offers
+example layouts to open and drive straight away, and a short tour of the screen.
 
 **Build it yourself** (only after changing the code; Node 22.18 or newer):
 
@@ -18,12 +19,16 @@ sun, rain, snow or fog.
     npm run typecheck      # TypeScript, strict
     npm run build          # makes dist/index.html
     npm run check-systems  # validates the track systems in systems/
+    npm run examples       # remakes data/examples.json (the example layouts on the start page)
     npm run preview        # makes preview/catalogue.html (every track piece)
     npm run showroom       # makes preview/showroom.html (every train model; #hour=22 for night)
     npm run check          # all of the above checks, as run on every pull request
 
-Projects are kept in the browser's own storage (under keys starting with `modelspoor.`, the
-project's earlier name; they keep that name so existing layouts stay).
+Projects are kept in the browser's own storage; if saving there fails (storage full or switched
+off) the app says so and offers to save a file. *Save as file* (or Ctrl/Cmd+S) makes a backup that
+opens on any computer: with *Open file*, or by dropping it on the window. Opening a file, an
+example or a design first puts the layout you had under Designs, unless it is saved there already.
+Storage keys start with `modelspoor.`, the project's earlier name, kept so existing layouts stay.
 
 ## Licence
 
@@ -45,6 +50,13 @@ them, and draws no makers' or operators' logos.
 Track systems and rolling stock are plain data files, so you can help without writing code. See
 [CONTRIBUTING.md](CONTRIBUTING.md), the [roadmap](ROADMAP.md) and the
 [code of conduct](CODE_OF_CONDUCT.md).
+
+## Publishing on the web
+
+`.github/workflows/pages.yml` puts the built app on GitHub Pages, so it opens from a web address
+and share links open with one click. It is off until switched on: set Settings → Pages → Source to
+*GitHub Actions*, and add the repository variable `PAGES_ENABLED` = `true`. Every push to main then
+publishes.
 
 ## Sharing a layout
 

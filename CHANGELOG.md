@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- Example layouts on the start page: two stations round the room, an L-shaped table with a yard,
+  a figure eight over a viaduct and a LEGO town line, each with signals, trains and some landscape,
+  ready to drive.
+- A short tour of the screen, shown once after the first project or example, and again from the
+  start page or the Project tab (*Take the tour*).
+- When the layout cannot be saved in the browser (storage full or switched off) the app says so,
+  and a warning with a *Save as file* button stays in the left panel until saving works again.
+- Ctrl/Cmd+S saves the layout as a file; the Project tab shows when that was last done.
+- Drop a design file anywhere on the window to open it.
+- Opening a file, an example or a saved design first keeps the layout you had under Designs (unless
+  it is there already), as keeping a shared layout did.
+- Deleting a saved design works again (the × button did nothing).
+- A workflow to publish the app on GitHub Pages, off until switched on.
+- Someone new starts with no track or rolling stock of their own filled in and no "own pieces
+  only" limits, instead of the author's own collection; a layout saved earlier keeps its stock.
+  The "Fill in our stock" button is gone.
+- Filling in what you own is quicker (Project tab, Inventory): paste a list of article numbers
+  with counts (typed, from a spreadsheet or an order mail; track pieces, track sets, Märklin
+  locomotives and wagons, LEGO train sets), check what was read, and add it. Or add a whole track
+  set: the Märklin C1 to C4 extension sets, an R1 oval, LEGO 60205 Tracks and 60238 Switch Tracks
+  (contents in `data/track-sets.json`, from the makers' pages). The old "C1 starter set" button
+  added an oval, not the C1 set; it is replaced by these.
 - Four more track systems for a new project: Märklin K, Trix C, Roco geoLINE and PIKO A (H0),
   with the makers' lengths, radii and angles. Each gets the parts list, drawing tools, the
   example oval, the generator and ready-made motifs (passing loop, station, sidings), and is

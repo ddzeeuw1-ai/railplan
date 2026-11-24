@@ -2,12 +2,17 @@
 import { bbox, presets } from '../table.ts';
 import { legoTrains, ownedTrains } from '../trains.ts';
 import { app, changed, history, runningIds, sel } from './context.ts';
-import { designData, esc, loadDesign, readDesigns, renderDesigns, setName } from './designs.ts';
+import examples from '../../data/examples.json' with { type: 'json' };
+import { designData, esc, keepCurrent, layoutKey, pristine, loadDesign, openFile, readDesigns, renderDesigns, setName, stopViewing } from './designs.ts';
 import { loadOval } from './editing.ts';
 import { setMode } from './panels.ts';
-import { fit, render } from './plan.ts';
+import { drawLine, fit, render } from './plan.ts';
+import { tourOnce } from './tour.ts';
+import { type Placed } from '../layout.ts';
+import { type Pt } from '../table.ts';
 import { $, saveUi, state, ui } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
+import { renderStock } from './stock-panel.ts';
 
 // Start page: a new project (name, scale, track system, control, table), or carry on with what is there
 const startBox = $<HTMLElement>('#start');
@@ -52,11 +57,54 @@ function createProject() {
   else if (state.trains.some((t) => t.loco.startsWith('lego-'))) state.trains = ownedTrains();
   setName($<HTMLInputElement>('#np-name').value.trim());
   $<HTMLInputElement>('#table-w').value = String(w); $<HTMLInputElement>('#table-d').value = String(h);
-  renderTableForm(); fit();
+  renderTableForm(); renderStock(); fit();
   hideStart();
   if (val('np-begin') === 'oval') { loadOval(); setMode('track'); } else { setMode('table'); }
   app.note = `Project "${state.name || 'Untitled'}" created.`;
   changed();
+  tourOnce();
+}
+
+// Example layouts (data/examples.json, made by npm run examples): open one to look round and drive
+const EXAMPLES = examples as unknown as ({ example: string; name: string; note: string; table: Pt[]; pieces: Placed[]; system: { track: string } } & Record<string, unknown>)[];
+function thumb(d: (typeof EXAMPLES)[number]) {
+  const b = bbox(d.table), w = 200, h = Math.round((w * (b.h + 60)) / (b.w + 60));
+  return `<svg viewBox="${b.x - 30} ${-(b.y + b.h) - 30} ${b.w + 60} ${b.h + 60}" width="${w}" height="${h}" aria-hidden="true"><polygon points="${d.table.map((q) => `${q.x},${-q.y}`).join(' ')}" fill="#fff" stroke="#1d2a35" stroke-width="10"/>${d.pieces.map((q) => drawLine(q, '#1d2a35', 26, 1)).join('')}</svg>`;
+}
+function openExample(i: number) {
+  const d = EXAMPLES[i];
+  if (!d) return;
+  const kept = keepCurrent('opening an example');
+  stopViewing();
+  loadDesign(JSON.parse(JSON.stringify({ ...d, inventory: undefined })), false);
+  // LEGO: no limit to owned stock (none of it is LEGO), as for a new LEGO project
+  const lego = d.system.track === 'lego';
+  if (lego) { Object.assign(state.own, { trains: false, build: false, generate: false }); ui.genStock = 'all'; }
+  for (const k of Object.keys(state.own) as (keyof typeof state.own)[]) { const box = document.getElementById(`own-${k}`) as HTMLInputElement | null; if (box) box.checked = !!state.own[k]; }
+  const gs = document.getElementById('gen-stock') as HTMLSelectElement | null; if (gs && ui.genStock) gs.value = ui.genStock;
+  setName(d.name);
+  hideStart();
+  setMode('drive');
+  app.note = `Example “${d.name}” opened: press Start all to run the trains, or switch to 3D.${kept ? ` Your previous layout is saved under Designs as “${kept}”.` : ''}`;
+  changed();
+  tourOnce();
+}
+
+/** Saves the layout as a .json file: the backup that works on any computer. */
+export function saveFile() {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(designData(), null, 1)], { type: 'application/json' }));
+  a.download = `${(state.name.trim() || 'model-railway').replace(/[^\w\- ]+/g, '').trim() || 'model-railway'}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  ui.lastFile = new Date().toISOString(); saveUi();
+  app.note = `Saved as “${a.download}” in your downloads.`;
+  renderFileHint(); render();
+}
+/** The line under the file buttons: when the layout was last saved as a file. */
+export function renderFileHint() {
+  const t = ui.lastFile ? new Date(ui.lastFile) : null;
+  $('#file-when').textContent = t ? `Last saved as a file: ${t.toLocaleDateString('en-GB')} ${t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : 'Not saved as a file yet.';
 }
 
 /** Wires up this part of the interface; called once at start-up. */
@@ -68,26 +116,40 @@ export function init() {
     const el = (e.target as Element).closest<HTMLButtonElement>('[data-open]');
     if (!el) return;
     const d = readDesigns()[Number(el.dataset.open)];
-    try { loadDesign(d.data, false); setName(d.name); app.note = `Design "${d.name}" opened.`; } catch { app.note = 'This saved design is damaged.'; }
+    keepCurrent('opening a design');
+    try { stopViewing(); loadDesign(d.data, false); setName(d.name); app.note = `Design "${d.name}" opened.`; } catch { app.note = 'This saved design is damaged.'; }
     hideStart(); render();
   });
   startBox.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideStart(); });
   $('#np-create').addEventListener('click', createProject);
   $('#np-name').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') createProject(); });
   renderDesigns();
-  $('#save-file').addEventListener('click', () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(designData(), null, 1)], { type: 'application/json' }));
-    a.download = `${(state.name.trim() || 'model-railway').replace(/[^\w\- ]+/g, '').trim() || 'model-railway'}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+  for (const d of EXAMPLES) pristine.add(layoutKey(d.pieces));
+  $('#start-examples').innerHTML = EXAMPLES.map((d, i) => `<button class="example" data-example="${i}">${thumb(d)}<span><b>${esc(d.name)}</b><small>${esc(d.note)}</small></span></button>`).join('');
+  $('#start-examples').addEventListener('click', (e) => { const el = (e.target as Element).closest<HTMLElement>('[data-example]'); if (el) openExample(Number(el.dataset.example)); });
+  // Ctrl/Cmd+S saves a file instead of the browser saving the page
+  window.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopImmediatePropagation(); saveFile(); } }, true);
+  // a design file dropped anywhere on the window opens it
+  const hasFile = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  let depth = 0;
+  window.addEventListener('dragenter', (e) => { if (!hasFile(e)) return; depth++; document.body.dataset.drop = '1'; });
+  window.addEventListener('dragleave', (e) => { if (!hasFile(e)) return; if (--depth <= 0) { depth = 0; delete document.body.dataset.drop; } });
+  window.addEventListener('dragover', (e) => { if (hasFile(e)) { e.preventDefault(); e.dataTransfer!.dropEffect = 'copy'; } });
+  window.addEventListener('drop', (e) => {
+    if (!hasFile(e)) return;
+    e.preventDefault(); depth = 0; delete document.body.dataset.drop;
+    const file = e.dataTransfer!.files[0];
+    if (!file) return;
+    if (!/\.json$/i.test(file.name) && file.type !== 'application/json') { app.note = `“${file.name}” is not a design file: drop a .json file saved by Railplan.`; render(); return; }
+    hideStart(); void openFile(file);
   });
+  renderFileHint();
+  $('#save-file').addEventListener('click', saveFile);
+  $('#save-warn-file').addEventListener('click', saveFile);
   $('#open-file').addEventListener('click', () => $<HTMLInputElement>('#design-file').click());
   $<HTMLInputElement>('#design-file').addEventListener('change', async (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    try { const d = JSON.parse(await file.text()); loadDesign(d, true); setName(typeof d.name === 'string' && d.name ? d.name : file.name.replace(/\.json$/i, '')); }
-    catch { app.note = 'This file is not a model railway design.'; render(); }
+    if (file) await openFile(file);
     (e.target as HTMLInputElement).value = '';
   });
 }

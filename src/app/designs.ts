@@ -8,7 +8,7 @@ import { app, changed, history, runningIds, sel } from './context.ts';
 import { grownItems } from './landscape.ts';
 import { fit, layers, render } from './plan.ts';
 import { showStart } from './start.ts';
-import { $, save, state } from './state.ts';
+import { $, OLD_STORE, save, session, state, STORE } from './state.ts';
 import { renderStock } from './stock-panel.ts';
 import { renderTableForm } from './table-panel.ts';
 
@@ -56,6 +56,44 @@ export const readDesigns = (): Design[] => { try { const v = JSON.parse(localSto
 export function writeDesigns(list: Design[]): boolean {
   try { localStorage.setItem(DESIGNS, JSON.stringify(list)); return true; } catch { app.note = 'Saving failed: this browser\'s storage is full or switched off. Save the design as a file instead.'; return false; }
 }
+/**
+ * Puts the layout that is about to be replaced under Designs, unless it is empty or already there,
+ * so that opening a file, an example or a shared link never loses work. Returns the name it got.
+ */
+/** Layouts that need no keeping because they can be opened again as they are: the examples. */
+export const pristine = new Set<string>();
+export const layoutKey = (pieces: Placed[]) => pieces.map((p) => `${p.article}@${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.rot)}`).join(' ');
+export function keepCurrent(why: string): string {
+  let before: any = null;
+  try { before = session.viewing ? JSON.parse(localStorage.getItem(STORE) ?? localStorage.getItem(OLD_STORE) ?? 'null') : designData(); } catch { /* nothing stored */ }
+  if (!before?.pieces?.length || pristine.has(layoutKey(before.pieces))) return '';
+  const list = readDesigns(), same = JSON.stringify(before.pieces);
+  if (list.some((d) => JSON.stringify(d.data.pieces) === same)) return '';
+  const taken = new Set(list.map((d) => d.name)), base = `${before.name || 'Untitled'} (before ${why})`;
+  let name = base, n = 2;
+  while (taken.has(name)) name = `${base} ${n++}`;
+  list.unshift({ name, saved: new Date().toISOString(), data: JSON.parse(JSON.stringify({ ...before, app: 'modelspoor' })) });
+  return writeDesigns(list) ? name : '';
+}
+/** Leaves the view of a shared layout, if one is shown, so what comes next is saved again. */
+export function stopViewing() {
+  if (!session.viewing) return;
+  session.viewing = false;
+  $<HTMLElement>('#shared-bar').hidden = true; delete document.body.dataset.shared;
+  window.history.replaceState(null, '', location.href.split('#')[0]);
+}
+/** Opens a design from a file (also dropped on the window): the layout there is kept under Designs first. */
+export async function openFile(file: File) {
+  let d: any;
+  try { d = JSON.parse(await file.text()); } catch { app.note = `“${file.name}” is not a model railway design.`; return render(); }
+  if (d?.app !== 'modelspoor' || !Array.isArray(d.pieces)) { app.note = `“${file.name}” is not a model railway design.`; return render(); }
+  const kept = keepCurrent('opening a file');
+  try { stopViewing(); loadDesign(d, true); } catch { app.note = `“${file.name}” is not a model railway design.`; return render(); }
+  setName(typeof d.name === 'string' && d.name ? d.name : file.name.replace(/\.json$/i, ''));
+  app.note = `“${file.name}” opened.${kept ? ` Your previous layout is saved under Designs as “${kept}”.` : ''}`;
+  renderDesigns(); render();
+}
+
 const nameBox = $<HTMLInputElement>('#design-name');
 export function setName(name: string) {
   state.name = name; nameBox.value = name;
@@ -68,7 +106,7 @@ export function setName(name: string) {
 export const esc = (t: string) => t.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!));
 export function renderDesigns() {
   const list = readDesigns();
-  $('#designs').innerHTML = list.map((d, i) => `<div class="design"><button data-open="${i}" title="Open">${esc(d.name)}<small>${new Date(d.saved).toLocaleDateString('en-GB')} · ${d.data.pieces.length} pieces</small></button><button data-delete="${i}" title="Delete this saved design" aria-label="Delete ${esc(d.name)}">×</button></div>`).join('')
+  $('#designs').innerHTML = list.map((d, i) => `<div class="design"><button data-open="${i}" title="Open">${esc(d.name)}<small>${new Date(d.saved).toLocaleDateString('en-GB')} · ${d.data.pieces.length} pieces</small></button><button data-del="${i}" title="Delete this saved design" aria-label="Delete ${esc(d.name)}">×</button></div>`).join('')
     || '<div class="hint" style="margin:4px 0">No saved designs yet.</div>';
 }
 
@@ -91,7 +129,8 @@ export function init() {
     const list = readDesigns();
     if (el.dataset.open) {
       const d = list[Number(el.dataset.open)];
-      try { loadDesign(d.data, false); setName(d.name); app.note = `Design "${d.name}" opened.`; } catch { app.note = 'This saved design is damaged.'; }
+      if (keepCurrent('opening a design')) renderDesigns();
+      try { stopViewing(); loadDesign(d.data, false); setName(d.name); app.note = `Design "${d.name}" opened.`; } catch { app.note = 'This saved design is damaged.'; }
       render();
     } else if (el.dataset.del) {
       if (!el.classList.contains('delete-ok')) {

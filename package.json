@@ -11,6 +11,7 @@
     "build": "node scripts/build.ts",
     "typecheck": "tsc -p .",
     "check-systems": "node scripts/check-systems.ts",
+    "examples": "node scripts/examples.ts",
     "check": "tsc -p . && node --test test/*.test.ts && node scripts/check-systems.ts && node scripts/build.ts",
     "showroom": "node scripts/showroom.ts"
   },
