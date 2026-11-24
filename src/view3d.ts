@@ -238,6 +238,67 @@ function buildTrack(pieces: Placed[]): THREE.Object3D {
   const sup = supportsOf(pieces);
   if (sup.banks.length) group.add(buildBanks(sup.banks, maxAniso, snowy));
   if (sup.bridges.length) group.add(buildBridges(sup.bridges, maxAniso));
+  const stops = buildBufferStops(pieces);
+  if (stops) group.add(stops);
+  return group;
+}
+
+/**
+ * Buffer stops at the dead end of every buffer piece: the two rails bent up into a frame, a red
+ * and white beam across the track, two buffers facing the train and a small lamp on top. Built in
+ * H0 sizes (rail top 8.7 mm, buffers about 20 mm apart) and scaled up for LEGO track.
+ */
+let bufferLamp: THREE.MeshStandardMaterial | null = null;
+function buildBufferStops(pieces: Placed[]): THREE.Object3D | null {
+  const steel: THREE.BufferGeometry[] = [], red: THREE.BufferGeometry[] = [], white: THREE.BufferGeometry[] = [], dark: THREE.BufferGeometry[] = [], lens: THREE.BufferGeometry[] = [];
+  for (const p of pieces) {
+    const def = C_TRACK[p.article];
+    if (def?.category !== 'buffer') continue;
+    const route = routeSamples(p)[0];
+    if (!route || route.length < 2) continue;
+    const end = route[route.length - 1], lego = systemOf(p.article) === 'lego';
+    const k = lego ? 2.3 : 1, top = lego ? RAIL_TOP : PROFILE.rail.top, g = lego ? 37.5 / 2 + 1.8 : RENDER.gauge / 2 + PROFILE.rail.width / 2;
+    // local axes: +x towards the dead end, y up, z across; the stop stands just short of the end
+    const m = new THREE.Matrix4().makeRotationY(end.h).setPosition(end.x, end.z, -end.y);
+    const at = (geo: THREE.BufferGeometry, x: number, y: number, z: number, list: THREE.BufferGeometry[], rz = 0) => {
+      if (rz) geo.rotateZ(rz);
+      geo.translate(x, y, z).applyMatrix4(m); list.push(geo);
+    };
+    const beamY = top + 9 * k, back = -4 * k;
+    // the rails bent up: a raking strut on each rail behind a short upright
+    for (const side of [-1, 1]) {
+      const z = side * g;
+      at(new THREE.BoxGeometry(1.4 * k, 12 * k, 1.2 * k), back - 1 * k, top + 5 * k, z, steel);
+      const len = 16 * k, rise = beamY - top;
+      at(new THREE.BoxGeometry(Math.hypot(len, rise), 1.2 * k, 1.2 * k), back - 1 * k - len / 2, top + rise / 2, z, steel, Math.atan2(rise, len));
+    }
+    // the beam: red with a white middle band, as most buffer stops are painted
+    at(new THREE.BoxGeometry(2.4 * k, 5 * k, 30 * k), back, beamY, 0, red);
+    at(new THREE.BoxGeometry(2.5 * k, 5.05 * k, 9 * k), back, beamY, 0, white);
+    // two buffers facing the train
+    for (const side of [-1, 1]) {
+      const z = side * 10 * k;
+      at(new THREE.CylinderGeometry(1.1 * k, 1.1 * k, 4 * k, 10), back - 3.2 * k, beamY, z, dark, Math.PI / 2);
+      at(new THREE.CylinderGeometry(2 * k, 2 * k, 0.8 * k, 14), back - 5.4 * k, beamY, z, steel, Math.PI / 2);
+    }
+    // a small lamp on a post at the left, with a red lens towards the track
+    at(new THREE.BoxGeometry(1 * k, 7 * k, 1 * k), back, beamY + 6 * k, -10 * k, dark);
+    at(new THREE.BoxGeometry(3 * k, 3 * k, 3 * k), back, beamY + 10.5 * k, -10 * k, dark);
+    at(new THREE.BoxGeometry(0.4 * k, 1.8 * k, 1.8 * k), back - 1.6 * k, beamY + 10.5 * k, -10 * k, lens);
+  }
+  if (!red.length) return null;
+  const group = new THREE.Group();
+  const add = (list: THREE.BufferGeometry[], mat: THREE.MeshStandardMaterial) => {
+    if (!list.length) return;
+    const mm = new THREE.Mesh(mergeGeometries(list)!, mat);
+    mm.castShadow = true; mm.receiveShadow = true;
+    group.add(mm);
+  };
+  add(steel, new THREE.MeshStandardMaterial({ color: 0x5d5f61, roughness: 0.6, metalness: 0.5 }));
+  add(red, new THREE.MeshStandardMaterial({ color: 0xb8291f, roughness: 0.7 }));
+  add(white, new THREE.MeshStandardMaterial({ color: 0xeeeeea, roughness: 0.7 }));
+  add(dark, new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.6 }));
+  add(lens, (bufferLamp ??= (() => { const m = new THREE.MeshStandardMaterial({ color: 0xd01a10, emissive: 0xff2a1a, emissiveIntensity: 0.6, roughness: 0.4 }); nightMats.add(m); return m; })()));
   return group;
 }
 

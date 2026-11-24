@@ -149,8 +149,10 @@ function walls(w: number, d: number, base: number, top: number, rise: number): G
   if (!rise) return box(w, top - base, d, 0, base);
   const s = new THREE.Shape([new THREE.Vector2(-d / 2, base), new THREE.Vector2(d / 2, base), new THREE.Vector2(d / 2, top), new THREE.Vector2(0, top + rise), new THREE.Vector2(-d / 2, top)]);
   const g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false });
-  // the profile lies in (z, y); extruded along x
-  g.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, -w / 2, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1));
+  // the profile lies in (z, y); extruded along -x. A proper rotation (not a mirror), so the faces
+  // keep their outward winding: a mirrored extrusion turned every gable wall inside out, and the
+  // near walls of houses and sheds were culled, leaving them looking open.
+  g.applyMatrix4(new THREE.Matrix4().set(0, 0, -1, w / 2, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1));
   g.computeVertexNormals();
   return mmUv(g);
 }

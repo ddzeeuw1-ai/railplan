@@ -138,6 +138,14 @@ export function applyHeights(pieces: Placed[], chain: Link[], joints: number[], 
 /** Height of the track the run joins at its start (0 if there is none). */
 export const baseHeight = (pieces: Placed[], chain: Link[]): number => neighbourHeight(pieces, chain) ?? 0;
 /** Like `baseHeight`, but null if no other track joins the start of the run. */
+/** The piece joined on before the start of the run (outside it), or null. */
+export function neighbourOf(pieces: Placed[], chain: Link[]): Placed | null {
+  const first = pieces.find((p) => p.id === chain[0].id)!;
+  const entry = worldConnectors(first).find((c) => c.conn === chain[0].entry)!;
+  for (const p of pieces) if (!chain.some((c) => c.id === p.id))
+    for (const c of worldConnectors(p)) if (mates(entry, c)) return p;
+  return null;
+}
 export function neighbourHeight(pieces: Placed[], chain: Link[]): number | null {
   const first = pieces.find((p) => p.id === chain[0].id)!;
   const entry = worldConnectors(first).find((c) => c.conn === chain[0].entry)!;
