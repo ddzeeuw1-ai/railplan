@@ -2,7 +2,6 @@
 
 ## Unreleased
 
-<<<<<<< HEAD
 - Example layouts on the start page: two stations round the room, an L-shaped table with a yard,
   a figure eight over a viaduct and a LEGO town line, each with signals, trains and some landscape,
   ready to drive.
@@ -25,15 +24,12 @@
   set: the Märklin C1 to C4 extension sets, an R1 oval, LEGO 60205 Tracks and 60238 Switch Tracks
   (contents in `data/track-sets.json`, from the makers' pages). The old "C1 starter set" button
   added an oval, not the C1 set; it is replaced by these.
-
-=======
 - Four more track systems for a new project: Märklin K, Trix C, Roco geoLINE and PIKO A (H0),
   with the makers' lengths, radii and angles. Each gets the parts list, drawing tools, the
   example oval, the generator and ready-made motifs (passing loop, station, sidings), and is
   drawn in its own look (K and PIKO A without a ballast bed, two-rail systems without centre studs).
 - A track system can name its standard pieces under `roles`; layouts and motifs for it are then
   built from those. `npm run check-systems` also checks that no two systems share an article number.
->>>>>>> pr8
 - Raised track (Track tab, Height) can now be carried on a closed grass or gravel embankment,
   or on a brick, stone or concrete wall, instead of open piers.
 - Where raised track crosses other track it gets a bridge, in one of five classic models:
