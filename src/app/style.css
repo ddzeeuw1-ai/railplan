@@ -327,3 +327,33 @@ body.brushing[data-view="3d"] .orbit-hint{display:none}
 .viewbar .daytime #daytime-speed{min-width:0;margin-left:0}
 #signal-box .lever,#signal-box .lever:hover,#signal-box .lever:focus,#signal-box .lever:active{background:none;box-shadow:none;outline:none;border:0}
 #signal-box .lever:focus-visible .plate{outline:2px solid #ffd24a}
+/* examples on the start page */
+.examples{display:grid;gap:6px;max-height:330px;overflow:auto}
+.example{display:flex;gap:10px;align-items:center;text-align:left;white-space:normal;padding:6px}
+.example svg{flex:none;width:96px;height:auto;background:#f3f0e8}
+.example b{display:block}.example small{display:block;font-size:11px;opacity:.75;margin-top:2px}
+.example:hover small{opacity:.9}
+/* saving in this browser failed */
+.save-warn{margin:6px 0 4px;padding:6px 8px;border:1.5px solid var(--accent);background:#fbe9e3;font-size:12px}
+.save-warn[hidden]{display:none}
+.save-warn button{margin-top:4px;display:block}
+/* a file dragged over the window */
+#drop{display:none}
+body[data-drop] #drop{display:flex;position:fixed;inset:0;z-index:40;background:#1d2a35aa;align-items:center;justify-content:center;pointer-events:none}
+#drop div{background:#fbfaf5;border:2px dashed var(--ink);padding:28px 36px;font-size:16px;font-weight:600}
+/* the tour */
+#tour{position:fixed;inset:0;z-index:30}
+#tour[hidden]{display:none}
+#tour-spot{position:fixed;border:2px solid var(--accent);box-shadow:0 0 0 9999px #1d2a3566;pointer-events:none;transition:all .2s}
+#tour-spot[hidden]{display:block;left:50%;top:50%;width:0;height:0;border:0}
+#tour-card{position:fixed;width:min(340px,calc(100vw - 24px));background:#fbfaf5;border:1.5px solid var(--ink);box-shadow:0 3px 0 #1d2a3533;padding:12px 14px}
+#tour-card.centred{left:50%!important;top:50%!important;transform:translate(-50%,-50%)}
+.tour-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+#tour-count{font:11px var(--mono);opacity:.6}
+#tour-card p{margin:6px 0 10px}
+#tour-card .row{gap:6px}
+#tour-card button.primary{width:auto}
+/* adding what you own */
+#inv-paste{width:100%;box-sizing:border-box;font:12px var(--mono);margin:6px 0;border:1px solid var(--ink);padding:4px 5px;resize:vertical}
+#inv-found .found{border:1px solid var(--line);background:#fff;padding:4px 8px;margin:6px 0}
+#inv-found ul{margin:2px 0 6px;padding-left:16px;font-size:12px}

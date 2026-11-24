@@ -3,9 +3,9 @@
 // layout, until they choose to keep a copy.
 import { decodeLayout, encodeLayout, LONG_LINK, SHARE_PREFIX, shareUrl } from '../share.ts';
 import { app } from './context.ts';
-import { designData, loadDesign, readDesigns, renderDesigns, setName, writeDesigns } from './designs.ts';
+import { designData, keepCurrent, loadDesign, readDesigns, renderDesigns, setName, stopViewing, writeDesigns } from './designs.ts';
 import { render } from './plan.ts';
-import { $, OLD_STORE, save, session, state, STORE } from './state.ts';
+import { $, save, session, state } from './state.ts';
 
 const bar = $<HTMLElement>('#shared-bar');
 
@@ -40,23 +40,14 @@ export async function openShared(text: string): Promise<boolean> {
 
 /** Keeps the shared layout: the user's previous layout goes into the saved designs first. */
 function keepCopy() {
-  const list = readDesigns();
-  try {
-    const before = JSON.parse(localStorage.getItem(STORE) ?? localStorage.getItem(OLD_STORE) ?? 'null');
-    if (before?.pieces?.length && !list.some((d) => JSON.stringify(d.data.pieces) === JSON.stringify(before.pieces))) {
-      const name = `${before.name || 'Untitled'} (before shared link)`;
-      list.unshift({ name, saved: new Date().toISOString(), data: { ...before, app: 'modelspoor' } });
-    }
-  } catch { /* nothing stored */ }
-  const taken = new Set(list.map((d) => d.name));
+  keepCurrent('shared link');
+  const list = readDesigns(), taken = new Set(list.map((d) => d.name));
   let name = state.name, n = 2;
   while (taken.has(name)) name = `${state.name} (${n++})`;
   list.unshift({ name, saved: new Date().toISOString(), data: JSON.parse(JSON.stringify(designData())) });
-  session.viewing = false;
+  stopViewing();
   writeDesigns(list);
   setName(name); save();
-  bar.hidden = true; delete document.body.dataset.shared;
-  history.replaceState(null, '', location.href.split('#')[0]);
   app.note = `“${name}” is now your layout, and saved under Designs.`;
   renderDesigns(); render();
 }

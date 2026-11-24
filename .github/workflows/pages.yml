@@ -1,0 +1,50 @@
+name: Publish on GitHub Pages
+
+# Puts the built app (dist/index.html) on GitHub Pages, so it opens from a web address and share
+# links open with one click. It does nothing until it is switched on, so the app stays private:
+#   1. Repository Settings → Pages → Source: "GitHub Actions".
+#   2. Settings → Secrets and variables → Actions → Variables: add PAGES_ENABLED = true.
+# From then on every push to main publishes. "Run workflow" on the Actions tab publishes once by hand.
+# Note: on a private repository, GitHub Pages needs a paid plan, and the site itself is public.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name == 'workflow_dispatch' || vars.PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Check and build
+        run: npm run check
+      - name: Prepare the site
+        run: |
+          mkdir -p site
+          cp dist/index.html site/index.html
+          touch site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

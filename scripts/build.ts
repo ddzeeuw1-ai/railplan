@@ -23,13 +23,14 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 <aside class="side left" id="left">
 <div class="side-body">
   <h1>Railplan <span class="version">v${version}</span></h1><div class="sub" id="sub">Untitled</div>
+  <div id="save-warn" class="save-warn" role="alert" hidden><b>Not saved in this browser.</b> Its storage is full or switched off. <button id="save-warn-file">Save as file</button></div>
 
   <section class="t-project">
     <details class="sec" id="sec-project" open><summary>Project</summary>
       <div class="row"><input id="design-name" type="text" placeholder="Project name" style="flex:1;min-width:0" aria-label="Project name"><button id="design-save">Save</button></div>
-      <div class="hint" style="margin:0 0 6px">Saved designs stay in this browser, with table, track, heights, signals, scenery and trains.</div>
+      <div class="hint" style="margin:0 0 6px">Your layout is saved in this browser as you work. Save it under a name to keep several; saved designs also stay in this browser, so save a file now and then as a backup.</div>
       <div id="designs"></div>
-      <div class="row wrap" style="margin-top:6px"><button id="design-new">New project…</button><button id="start-open">Start page</button></div>
+      <div class="row wrap" style="margin-top:6px"><button id="design-new">New project…</button><button id="start-open">Start page</button><button id="tour-again">Take the tour</button></div>
     </details>
     <details class="sec" id="sec-decals"><summary>Logos on the trains</summary>
       <div class="hint" style="margin:0 0 6px">The app paints liveries but no operator logos. If you have an image of the logo you want (a PNG or SVG, ideally on a transparent background), choose it here: it is painted where the logo goes on the NS 1600 and the ICR coaches. It stays in this browser and is not shared.</div>
@@ -40,7 +41,8 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <div class="row wrap"><button id="save-file">Save as file</button><button id="open-file">Open file</button><button id="print-sheet">Print / PDF</button></div>
       <div class="row wrap" style="margin-top:6px"><button id="share-link">Copy share link</button></div>
       <input id="share-out" type="text" readonly hidden aria-label="Share link" style="width:100%;margin-top:6px;font-size:11px">
-      <div class="hint" style="margin-top:2px">A file takes a design to another computer or serves as a backup. A share link carries the whole layout (not your stock) inside the link. Print gives a scale drawing with the parts and shopping list.</div>
+      <div class="hint" id="file-when" style="margin-top:2px"></div>
+      <div class="hint" style="margin-top:2px">A file (Ctrl/Cmd+S) takes a design to another computer or serves as a backup; to open one, you can also drop it on the window. A share link carries the whole layout (not your stock) inside the link. Print gives a scale drawing with the parts and shopping list.</div>
       <input id="design-file" type="file" accept=".json,application/json" hidden>
     </details>
     <details class="sec" id="sec-overview"><summary>Overview</summary>
@@ -235,6 +237,8 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     <button type="button" id="np-create" class="primary">Create project</button>
    </div>
    <section class="start-open">
+    <h2>Examples</h2>
+    <div id="start-examples" class="examples"></div>
     <h2>Continue</h2>
     <button id="start-continue" class="primary"></button>
     <h2>Saved designs</h2>
@@ -244,10 +248,12 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     <div class="row"><input id="start-link" type="text" placeholder="Paste a layout link" aria-label="Shared layout link" style="flex:1;min-width:0"><button id="start-link-open">Open</button></div>
    </section>
   </div>
-  <footer><label class="check" style="font-weight:400"><input type="checkbox" id="start-show"> Show this page when the app opens</label><p class="about">Railplan is source-available for non-commercial use (PolyForm Noncommercial 1.0.0); its track and rolling-stock data are CC BY 4.0. Not affiliated with or endorsed by Märklin, Trix, Roco, PIKO, the LEGO Group or any railway.</p></footer>
+  <footer><div class="row wrap" style="justify-content:space-between"><label class="check" style="font-weight:400"><input type="checkbox" id="start-show"> Show this page when the app opens</label><button id="tour-start">Take the tour</button></div><p class="about">Railplan is source-available for non-commercial use (PolyForm Noncommercial 1.0.0); its track and rolling-stock data are CC BY 4.0. Not affiliated with or endorsed by Märklin, Trix, Roco, PIKO, the LEGO Group or any railway.</p></footer>
  </div>
 </div>
 
+<div id="tour" hidden role="dialog" aria-modal="true" aria-labelledby="tour-title"><div id="tour-spot"></div><div id="tour-card" aria-live="polite"><div class="tour-head"><b id="tour-title"></b><span id="tour-count"></span></div><p id="tour-text"></p><div class="row"><button id="tour-skip">Skip</button><span style="flex:1"></span><button id="tour-back">Back</button><button id="tour-next" class="primary">Next</button></div></div></div>
+<div id="drop" aria-hidden="true"><div>Drop a Railplan design file (.json) to open it</div></div>
 <div id="status" hidden><span id="status-text"></span><button id="status-x" aria-label="Dismiss">×</button></div>
 <nav class="tabbar" aria-label="Tabs">
   <button id="mode-project"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6"/></svg>Project</button>

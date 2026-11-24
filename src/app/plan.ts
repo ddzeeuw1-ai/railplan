@@ -21,7 +21,7 @@ import { renderObjSel } from './panels.ts';
 import { signalPose, signalSvg } from './signals.ts';
 import { computeAspects, renderControlList } from './control.ts';
 import { renderSignalBox } from './signal-box.ts';
-import { $, state, svg, ui } from './state.ts';
+import { $, state, storage, svg, ui } from './state.ts';
 import { update3d } from './view3d-panel.ts';
 
 const size = () => ({ W: svg.clientWidth, H: svg.clientHeight });
@@ -230,6 +230,10 @@ export function render() {
   if (short) msgs.push(`Short: ${short} track pieces`);
   $('#track-warn').innerHTML = msgs.join('<br>');
   $('#warn').innerHTML = tableMsgs.join('<br>');
+  // saving in this browser failed: say so once, and keep a warning in the left panel until it works again
+  if (!storage.ok && !storage.warned) { storage.warned = true; app.note = 'Your layout could not be saved in this browser: its storage is full or switched off. Save it as a file (Project tab, or Ctrl/Cmd+S) so you do not lose it.'; }
+  if (storage.ok) storage.warned = false;
+  $<HTMLElement>('#save-warn').hidden = storage.ok;
   $<HTMLElement>('#status').hidden = !app.note;
   $('#status-text').textContent = app.note;
   renderObjSel();
