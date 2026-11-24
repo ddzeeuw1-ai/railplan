@@ -2,8 +2,8 @@
 
 *Railplan is a working name.*
 
-A model railway layout designer that runs in the browser, for Märklin C track and LEGO train
-track: draw the table, lay track at true size, build from a
+A model railway layout designer that runs in the browser, for Märklin C and K track, Trix C,
+Roco geoLINE, PIKO A and LEGO train track: draw the table, lay track at true size, build from a
 library of motifs (stations, passing loops, yards, junctions), generate whole layouts that fit
 the table and the track you own, shape the landscape in 3D, and drive trains in 2D and 3D, by
 hand or automatically from block to block, from above or from the cab, by day or by night, in
@@ -36,7 +36,7 @@ The **data** (track systems in `systems/`, rolling stock in `data/rolling-stock.
 [CC BY 4.0](LICENSE-DATA.md), so other tools may reuse it with credit. The built app includes
 three.js (MIT); see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
-Märklin, LEGO and the names of railways, train types and products are trademarks of their
+Märklin, Trix, Roco, PIKO, LEGO and the names of railways, train types and products are trademarks of their
 owners, used only to say what the app works with. Railplan is not affiliated with or endorsed by
 them, and draws no makers' or operators' logos.
 
@@ -100,6 +100,17 @@ the other on a viaduct, the line climbing all the way round one half and coming 
 other (3% where the table allows, up to 4.5% for short trains). Both are motifs as well, with two
 crossing motifs.
 
+## Other track systems
+
+Besides Märklin C, a new project can use **Märklin K**, **Trix C**, **Roco geoLINE**, **PIKO A**
+or **LEGO** track (H0 systems share the H0 rolling stock). Each is data in `systems/`, with the
+makers' published lengths, radii and angles and geometry checks (circles close, a turnout and its
+counter-curve give the system's track spacing). The parts list, drawing tools, closing aid and
+plan and 3D drawing follow the project's system. Trix C is Märklin C geometry with Trix numbers,
+so it gets Märklin's generator and motifs; the others get layouts and motifs (passing loop,
+station, sidings) built from the standard pieces their file names under `roles`. Where a maker
+has no buffer-stop piece, or a value was derived rather than printed, the piece says so in a note.
+
 ## LEGO train track
 
 Choose *LEGO train track* for a new project. The pieces (straight, R40 curve, left and right
@@ -124,7 +135,7 @@ Turnout and signal changes go to the Central Station as for manual driving.
 
 | Path | What it holds |
 |---|---|
-| `systems/*.json` | Track systems as data (Märklin C, LEGO): pieces, radii, geometry checks; see `systems/README.md` |
+| `systems/*.json` | Track systems as data (Märklin C and K, Trix C, Roco geoLINE, PIKO A, LEGO): pieces, radii, roles, geometry checks; see `systems/README.md` |
 | `src/track-system.ts` | Loads and validates a track system |
 | `src/c-track.ts` | Märklin C track, loaded from `systems/marklin-c.json`, and the track we own |
 | `src/geometry.ts` | Geometry core: connectors, routes, placing pieces |
@@ -142,6 +153,8 @@ Turnout and signal changes go to the Central Station as for manual driving.
 | `src/signalling.ts` | Signal kinds and aspects, and placing signals at logical places |
 | `src/figure8.ts` | Figure eights, on the level and over a viaduct |
 | `src/lego-gen.ts` | Layout proposals for LEGO track |
+| `src/generic-gen.ts` | Layout proposals for any system from its roles (Märklin K, geoLINE, PIKO A) |
+| `src/role-motifs.ts` | Passing loop, station and sidings for any system from its roles; Märklin motifs renumbered for Trix C |
 | `src/auto.ts` | The dispatcher: reservations, turnout locking, braking, stops |
 | `src/trains.ts` | Locomotives and wagons, with their looks |
 | `src/digital.ts` | Digital control: commands, Central Station encoding (not yet tried on hardware) |

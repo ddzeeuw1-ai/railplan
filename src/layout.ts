@@ -1,5 +1,5 @@
 // Layout model: placed track pieces, connections, collisions and the table edge.
-import { C_TRACK, RENDER } from './c-track.ts';
+import { C_TRACK, RENDER, SYSTEMS } from './c-track.ts';
 import { place, type Placement } from './geometry.ts';
 import { samplePath } from './render.ts';
 import { clearOf, type Hole, type Pt } from './table.ts';
@@ -219,9 +219,8 @@ export function pairReplacements(piece: Placed, pieces: Placed[], articles: stri
   return out;
 }
 
-const MIRRORED: Record<string, string> = {
-  '24611': '24612', '24612': '24611', '24671': '24672', '24672': '24671', '24711': '24712', '24712': '24711',
-};
+// left and right turnouts of every system (from the systems' mirrorOf)
+const MIRRORED: Record<string, string> = Object.assign({}, ...Object.values(SYSTEMS).map((s) => s.mirrors));
 /** Mirrors the pieces with the given ids about a vertical axis through their middle. */
 export function mirrorPieces(pieces: Placed[], ids: Set<number>): Placed[] {
   const group = pieces.filter((p) => ids.has(p.id));

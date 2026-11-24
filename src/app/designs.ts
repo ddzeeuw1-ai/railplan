@@ -1,5 +1,5 @@
 // Project tab: printing to scale, and saving and opening designs.
-import { C_TRACK } from '../c-track.ts';
+import { C_TRACK, SYSTEMS } from '../c-track.ts';
 import { LAYOUT_VERSION, migrateLayout } from '../migrate.ts';
 import { type Placed } from '../layout.ts';
 import { kindOf, sceneryCounts, type SceneryItem } from '../scenery.ts';
@@ -57,12 +57,11 @@ export function writeDesigns(list: Design[]): boolean {
   try { localStorage.setItem(DESIGNS, JSON.stringify(list)); return true; } catch { app.note = 'Saving failed: this browser\'s storage is full or switched off. Save the design as a file instead.'; return false; }
 }
 const nameBox = $<HTMLInputElement>('#design-name');
-const SYSTEMS: Record<string, string> = { 'marklin-c': 'Märklin C track', lego: 'LEGO train track' };
 export function setName(name: string) {
   state.name = name; nameBox.value = name;
   $('#sub').textContent = name || 'Untitled';
   $('#sheet-name').textContent = name || 'Untitled';
-  $('#sheet-system').textContent = `${SYSTEMS[state.system.track] ?? state.system.track} · ${state.system.scale}`;
+  $('#sheet-system').textContent = `${SYSTEMS[state.system.track]?.name ?? state.system.track} · ${state.system.scale}`;
   $('#sheet-control').textContent = state.system.control;
   save();
 }
