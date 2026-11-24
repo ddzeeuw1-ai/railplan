@@ -12,6 +12,21 @@ test('every track system in systems/ passes its own checks', () => {
   for (const f of files) assert.deepEqual(checkSystem(read(f)), [], f);
 });
 
+test('no two track systems share an article number', () => {
+  const seen = new Map<string, string>();
+  for (const f of files) for (const p of read(f).pieces) {
+    assert.ok(!seen.has(p.article), `${p.article} is in ${seen.get(p.article)} and ${f}`);
+    seen.set(p.article, f);
+  }
+});
+
+test('the roles of each system name pieces of the right kind', () => {
+  for (const f of files) {
+    const d = read(f);
+    if (d.roles) assert.ok(checkSystem(d).every((p) => !p.startsWith('roles.')), f);
+  }
+});
+
 const tiny = (): SystemData => ({
   id: 'tiny', name: 'Tiny', scale: 'H0', gauge: 16.5, roadbed: { width: 30 }, radii: { R1: 400 },
   pieces: [

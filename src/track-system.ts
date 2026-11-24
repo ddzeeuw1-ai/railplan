@@ -48,12 +48,20 @@ export interface SystemData {
   angles?: Record<string, number>;
   pieces: PieceData[];
   checks?: CheckData[];
+  /** The pieces the generator and the ready-made motifs build with (see systems/README.md). */
+  roles?: Roles;
 }
+/** Standard pieces of a system: the straight and curve a loop is made of, the turnouts, the curve
+ * that brings a turnout's branch back parallel, and a buffer stop. */
+export interface Roles { straight: string; curve: string; turnoutLeft?: string; turnoutRight?: string; counterCurve?: string; buffer?: string }
 export interface TrackSystem {
   id: string; name: string; maker?: string; scale: string;
   gauge: number; roadbed: { width: number; verified: boolean };
   radii: Record<string, number>; angles: Record<string, number>;
   pieces: Record<string, Piece>;
+  roles?: Roles;
+  /** Left and right versions of the same piece, both ways round. */
+  mirrors: Record<string, string>;
 }
 
 const sin = (deg: number) => Math.sin((deg * Math.PI) / 180);
@@ -153,6 +161,8 @@ export function loadSystem(data: SystemData): TrackSystem {
     gauge: data.gauge, roadbed: { width: data.roadbed.width, verified: !!data.roadbed.verified },
     radii: { ...data.radii }, angles: { ...(data.angles ?? {}) },
     pieces: Object.fromEntries(definitions(data).map((d) => [d.article, buildPiece(d)])),
+    roles: data.roles ? { ...data.roles } : undefined,
+    mirrors: Object.fromEntries(data.pieces.flatMap((p) => (p.mirrorOf !== undefined ? [[p.article, p.mirrorOf], [p.mirrorOf, p.article]] : []))),
   };
 }
 
@@ -187,6 +197,15 @@ export function checkSystem(data: SystemData): string[] {
   for (const p of Object.values(sys.pieces)) {
     if (!expectEnds[p.category](p.connectors.length)) out.push(`piece ${p.article}: a ${p.category} with ${p.connectors.length} connectors`);
     if (!p.routes.length) out.push(`piece ${p.article}: no routes`);
+  }
+  if (data.roles) {
+    const want: Record<keyof Roles, Category> = { straight: 'straight', curve: 'curve', turnoutLeft: 'turnout', turnoutRight: 'turnout', counterCurve: 'curve', buffer: 'buffer' };
+    for (const [role, article] of Object.entries(data.roles) as [keyof Roles, string][]) {
+      const p = sys.pieces[article];
+      if (!want[role]) out.push(`roles.${role}: unknown role`);
+      else if (!p) out.push(`roles.${role}: unknown piece ${article}`);
+      else if (p.category !== want[role]) out.push(`roles.${role}: ${article} is a ${p.category}, not a ${want[role]}`);
+    }
   }
   for (const c of data.checks ?? []) {
     try {

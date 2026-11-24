@@ -1,7 +1,7 @@
 // Draws track pieces to true size as SVG: roadbed, sleepers, rails and centre
 // conductor. Units are millimetres; y is flipped for the screen.
 import { advance, type Piece, type Pose, type Segment } from './geometry.ts';
-import { RENDER, SYSTEMS, systemOf } from './c-track.ts';
+import { lookOf, RENDER, SYSTEMS, systemOf } from './c-track.ts';
 
 export const STYLE = {
   bedding: '#b8b1a2', beddingEdge: '#8f887a', sleeper: '#6a5b4c',
@@ -63,6 +63,8 @@ function renderLego(piece: Piece, opts: { connectors?: boolean }): string {
 
 export function renderPiece(piece: Piece, opts: { connectors?: boolean } = {}): string {
   if (systemOf(piece.article) === 'lego') return renderLego(piece, opts);
+  // colours, studs and bed of the piece's own system (Märklin C: the STYLE colours)
+  const look = lookOf(piece.article), col = look.plan;
   const half = RENDER.gauge / 2 + STYLE.railWidth / 2;
   const samples = piece.routes.map((r) => samplePath(r.start, r.segments));
   const layer = (fn: (pts: Pose[]) => string) => samples.map(fn).join('');
@@ -71,7 +73,7 @@ export function renderPiece(piece: Piece, opts: { connectors?: boolean } = {}): 
   // Sleepers: on turnouts and crossings the first path's sleepers run on under the
   // other paths, which then draw no sleepers of their own there.
   const REACH = 22;
-  const HALF = STYLE.sleeperLength / 2;
+  const HALF = (look.bed ? STYLE.sleeperLength : look.sleeper.length) / 2;
   const every = Math.round(STYLE.sleeperPitch / 2);
   const f = (v: number) => v.toFixed(2);
   let sleeperSvg = '';
@@ -80,7 +82,7 @@ export function renderPiece(piece: Piece, opts: { connectors?: boolean } = {}): 
       const p = pts[i];
       const h = (p.heading * Math.PI) / 180;
       const [cx, cy] = offset(p, 0);
-      sleeperSvg += `<circle cx="${f(cx)}" cy="${f(cy)}" r="0.7" fill="${STYLE.stud}"/>`;
+      if (look.studs) sleeperSvg += `<circle cx="${f(cx)}" cy="${f(cy)}" r="0.7" fill="${STYLE.stud}"/>`;
       const covered = samples.slice(0, k).some((o) => o.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < REACH));
       if (covered) continue;
       let lo = -HALF, hi = HALF;
@@ -91,7 +93,7 @@ export function renderPiece(piece: Piece, opts: { connectors?: boolean } = {}): 
         if (Math.abs(lat) <= REACH + 1) { lo = Math.min(lo, lat - HALF); hi = Math.max(hi, lat + HALF); }
       }
       const [x1, y1] = offset(p, hi), [x2, y2] = offset(p, lo);
-      sleeperSvg += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${STYLE.sleeper}" stroke-width="${STYLE.sleeperWidth}"/>`;
+      sleeperSvg += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="${col.sleeper}" stroke-width="${look.bed ? STYLE.sleeperWidth : look.sleeper.width}"/>`;
     }
   });
   const ticks = piece.connectors.map((c) => {
@@ -101,10 +103,11 @@ export function renderPiece(piece: Piece, opts: { connectors?: boolean } = {}): 
     return `<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="${STYLE.connector}" stroke-width="1.2"/>`;
   }).join('');
   return [
-    layer((p) => line(p, 0, STYLE.beddingEdge, RENDER.beddingWidth)),
-    layer((p) => line(p, 0, STYLE.bedding, RENDER.beddingWidth - 2)),
+    // track without a bed: only a faint footprint under the sleepers
+    look.bed ? layer((p) => line(p, 0, col.bedEdge, RENDER.beddingWidth)) : layer((p) => line(p, 0, col.bed, RENDER.beddingWidth + 4).replace('/>', ' stroke-opacity="0.35"/>')),
+    look.bed ? layer((p) => line(p, 0, col.bed, RENDER.beddingWidth - 2)) : '',
     sleeperSvg,
-    layer((p) => line(p, half, STYLE.rail, STYLE.railWidth) + line(p, -half, STYLE.rail, STYLE.railWidth)),
+    layer((p) => line(p, half, col.rail, STYLE.railWidth) + line(p, -half, col.rail, STYLE.railWidth)),
     opts.connectors === false ? '' : ticks,
   ].join('');
 }
