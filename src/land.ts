@@ -2,7 +2,7 @@
 // rivers and lakes, levelled under roads, and shaped around the stone tunnel portals.
 // Pure geometry (no three.js), so it can be tested.
 import { edgeDistance, heightAt, isFlat, trackSamples, tunnels, type Portal, type Terrain, type TrackSample } from './terrain.ts';
-import { AREAS, crossings, outlineOf, type Area } from './scenery.ts';
+import { AREAS, type Crossing, crossings, outlineOf, type Area } from './scenery.ts';
 import type { Placed } from './layout.ts';
 import { type Hole, nearestEdge, type Pt } from './table.ts';
 
@@ -98,6 +98,26 @@ export function gatesOf(portals: Portal[], t: Terrain): Gate[] {
   });
 }
 
+/** Rise of the ramp up to a level crossing, per mm along the road. */
+const RAMP = 0.12;
+/** Lifts a road to each level crossing on it: flat over the rails, then an even ramp measured along the road. */
+export function raiseToCrossings(r: RoadLine, level: Crossing[]): void {
+  const s: number[] = [0];
+  for (let i = 1; i < r.pts.length; i++) s.push(s[i - 1] + Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y));
+  for (const c of level) {
+    // where the road's middle passes closest to the crossing
+    let best = -1, bd = Infinity;
+    r.pts.forEach((p, i) => { const d = Math.hypot(p.x - c.x, p.y - c.y); if (d < bd) { bd = d; best = i; } });
+    if (best < 0 || bd > r.half + c.span / 2) continue;
+    // the stretch of road that lies over the track stays at rail height
+    const flatHalf = 26 + r.half * 0.2;
+    r.pts.forEach((p, i) => {
+      const d = Math.abs(s[i] - s[best]);
+      p.z = Math.max(p.z, c.z + CROSSING_TOP - Math.max(0, d - flatHalf) * RAMP);
+    });
+  }
+}
+
 export interface GroundInput { terrain: Terrain | null; pieces: Placed[]; areas: Area[]; table: Pt[]; holes: Hole[]; step?: number }
 
 export function buildGround(inp: GroundInput): Ground {
@@ -122,14 +142,9 @@ export function buildGround(inp: GroundInput): Ground {
     }
     roads.push({ pts, half: (a.width ?? AREAS.road.width) / 2 });
   }
-  // at a level crossing the road rises to the rails, with a short ramp on either side
-  const level = crossings(inp.areas, inp.pieces).filter((c) => c.kind === 'level');
-  for (const r of roads) for (const p of r.pts) for (const c of level) {
-    const h = (c.heading * Math.PI) / 180, dx = p.x - c.x, dy = p.y - c.y;
-    const along = Math.abs(dx * Math.cos(h) + dy * Math.sin(h)), across = Math.abs(-dx * Math.sin(h) + dy * Math.cos(h));
-    if (along > c.span / 2 + r.half) continue;
-    p.z = Math.max(p.z, c.z + CROSSING_TOP - Math.max(0, across - 26) * 0.12);
-  }
+  // at a level crossing the road rises to the rails, with an even ramp along the road on either side
+  const level = crossings(inp.areas, inp.pieces, (x, y) => (flat ? 0 : heightAt(t, x, y))).filter((c) => c.kind === 'level');
+  for (const r of roads) raiseToCrossings(r, level);
   if (flat) {
     const roadZ = (x: number, y: number) => { void x; void y; return 0; };
     return { x0, y0, step: W, cols: 2, rows: 2, h: new Float32Array(4), at: roadZ, gates: [], roads };

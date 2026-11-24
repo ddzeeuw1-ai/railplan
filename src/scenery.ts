@@ -176,8 +176,31 @@ export function populate(area: Area, pieces: Placed[], holes: Hole[] = []): Scen
 }
 
 export interface Crossing { x: number; y: number; z: number; heading: number; kind: 'bridge' | 'level'; span: number }
-/** Where the track crosses a river, lake or road: a bridge over water, a level crossing over a road. */
-export function crossings(areas: Area[], pieces: Placed[]): Crossing[] {
+/** A road or river as points along its middle (every 8 mm), with half its width and the ground height there. */
+export interface GroundLine { x: number; y: number; z: number; half: number }
+export function groundLines(areas: Area[], ground: (x: number, y: number) => number = () => 0): GroundLine[] {
+  const out: GroundLine[] = [];
+  for (const a of areas) {
+    if (a.kind !== 'road' && a.kind !== 'river') continue;
+    const line = outlineOf(a), half = (a.width ?? AREAS[a.kind].width) / 2;
+    for (let i = 1; i < line.length; i++) {
+      const p = line[i - 1], q = line[i], n = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 8));
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) { const x = p.x + ((q.x - p.x) * k) / n, y = p.y + ((q.y - p.y) * k) / n; out.push({ x, y, z: ground(x, y), half }); }
+    }
+  }
+  return out;
+}
+/** Whether a point lies on (or within `pad` of) a road or river. */
+export const onGroundLine = (lines: GroundLine[], x: number, y: number, pad = 0) => lines.some((l) => Math.abs(l.x - x) < l.half + pad + 8 && Math.abs(l.y - y) < l.half + pad + 8 && Math.hypot(l.x - x, l.y - y) < l.half + pad);
+
+/** Track higher than this above the ground passes over a road or river on a raised bridge, not at ground level. */
+export const RAISED_OVER = 20;
+/**
+ * Where the track crosses a river, lake or road at ground level: a low bridge over water, a level
+ * crossing over a road. Raised track passes over on its own bridge (see supports.ts), so it is left out.
+ */
+export function crossings(areas: Area[], pieces: Placed[], ground: (x: number, y: number) => number = () => 0): Crossing[] {
+  const low = trackSamples(pieces, null, 10).filter((s) => s.z - ground(s.x, s.y) < RAISED_OVER);
   const out: Crossing[] = [];
   for (const a of areas) {
     if (a.kind === 'forest' || a.kind === 'village') continue;
@@ -186,7 +209,7 @@ export function crossings(areas: Area[], pieces: Placed[]): Crossing[] {
     const inside = (p: Pt) => def.line ? shape.some((q, i) => i > 0 && distToSegment(p, shape[i - 1], q) < half) : shape.length > 2 && pointInPolygon(p, shape);
     let run: { x: number; y: number; z: number; heading: number; piece: number }[] = [];
     const flush = () => { if (run.length) { const m = run[Math.floor(run.length / 2)]; out.push({ x: m.x, y: m.y, z: m.z, heading: m.heading, kind: a.kind === 'road' ? 'level' : 'bridge', span: Math.hypot(run[0].x - run[run.length - 1].x, run[0].y - run[run.length - 1].y) + 30 }); run = []; } };
-    for (const s of trackSamples(pieces, null, 10)) {
+    for (const s of low) {
       const prev = run[run.length - 1];
       if (prev && Math.hypot(prev.x - s.x, prev.y - s.y) > 30) flush();
       if (inside(s)) run.push(s); else flush();
