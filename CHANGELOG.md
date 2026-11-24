@@ -18,6 +18,12 @@
 - Someone new starts with no track or rolling stock of their own filled in and no "own pieces
   only" limits, instead of the author's own collection; a layout saved earlier keeps its stock.
   The "Fill in our stock" button is gone.
+- Filling in what you own is quicker (Project tab, Inventory): paste a list of article numbers
+  with counts (typed, from a spreadsheet or an order mail; track pieces, track sets, Märklin
+  locomotives and wagons, LEGO train sets), check what was read, and add it. Or add a whole track
+  set: the Märklin C1 to C4 extension sets, an R1 oval, LEGO 60205 Tracks and 60238 Switch Tracks
+  (contents in `data/track-sets.json`, from the makers' pages). The old "C1 starter set" button
+  added an oval, not the C1 set; it is replaced by these.
 
 - Raised track (Track tab, Height) can now be carried on a closed grass or gravel embankment,
   or on a brick, stone or concrete wall, instead of open piers.

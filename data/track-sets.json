@@ -1,0 +1,17 @@
+{
+  "note": "Track sets that can be added to the inventory in one go, and other article numbers for the same pieces. Contents from the makers' product pages and LEGO's parts lists (see source).",
+  "sets": [
+    { "id": "24900", "system": "marklin-c", "name": "Märklin 24900 C1 extension set", "source": "https://www.marklin.com/products/details/article/24900", "pieces": { "24172": 2, "24224": 1, "24611": 1, "24977": 1 } },
+    { "id": "24902", "system": "marklin-c", "name": "Märklin 24902 C2 extension set", "source": "https://www.marklin.com/products/details/article/24902", "pieces": { "24188": 3, "24172": 5, "24224": 2, "24611": 1, "24612": 1 } },
+    { "id": "24903", "system": "marklin-c", "name": "Märklin 24903 C3 extension set", "source": "https://www.marklin.com/products/details/article/24903", "pieces": { "24188": 7, "24172": 7, "24130": 2, "24671": 1, "24672": 1 } },
+    { "id": "24904", "system": "marklin-c", "name": "Märklin 24904 C4 extension set", "source": "https://www.marklin.com/products/details/article/24904", "pieces": { "24188": 4, "24172": 4, "24077": 2, "24130": 2, "24230": 6, "24671": 1, "24672": 1 } },
+    { "id": "oval-r1", "system": "marklin-c", "name": "Oval of 12 R1 curves (as in most starter sets)", "source": "estimated: the R1 circle of a starter set; check your set's box", "pieces": { "24130": 12, "24188": 2, "24172": 2 } },
+    { "id": "60205", "system": "lego", "name": "LEGO 60205 Tracks", "source": "https://brickset.com/inventories/60205-1", "pieces": { "53401": 8, "53400": 4 }, "skipped": "8 flexible track pieces (64022): not in the app yet" },
+    { "id": "60238", "system": "lego", "name": "LEGO 60238 Switch Tracks", "source": "https://brickset.com/inventories/60238-1", "pieces": { "53400": 4, "53407": 1, "53404": 1 } }
+  ],
+  "aliases": {
+    "17275": "53401",
+    "18612": "53407",
+    "18596": "53404"
+  }
+}

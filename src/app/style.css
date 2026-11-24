@@ -353,3 +353,7 @@ body[data-drop] #drop{display:flex;position:fixed;inset:0;z-index:40;background:
 #tour-card p{margin:6px 0 10px}
 #tour-card .row{gap:6px}
 #tour-card button.primary{width:auto}
+/* adding what you own */
+#inv-paste{width:100%;box-sizing:border-box;font:12px var(--mono);margin:6px 0;border:1px solid var(--ink);padding:4px 5px;resize:vertical}
+#inv-found .found{border:1px solid var(--line);background:#fff;padding:4px 8px;margin:6px 0}
+#inv-found ul{margin:2px 0 6px;padding-left:16px;font-size:12px}
