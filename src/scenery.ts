@@ -1,5 +1,5 @@
-// Scenery: loose objects beside the track (trees, buildings). Generic shapes for now,
-// not the sizes of real kits.
+// Scenery: loose objects beside the track (trees, buildings). Generic H0-sized models, built
+// procedurally in 3D (scenery3d.ts); not copies of any brand's kits.
 import { worldSamples, type Placed } from './layout.ts';
 import { C_TRACK } from './c-track.ts';
 import { trackSamples } from './terrain.ts';
@@ -9,6 +9,8 @@ export interface SceneryKind { id: string; name: string; group: 'tree' | 'buildi
 export const SCENERY: SceneryKind[] = [
   { id: 'deciduous', name: 'Deciduous tree', group: 'tree', shape: 'round', w: 70, d: 70, height: 110, colour: '#5f9a4e' },
   { id: 'conifer', name: 'Conifer', group: 'tree', shape: 'round', w: 46, d: 46, height: 130, colour: '#2f6b47' },
+  { id: 'birch', name: 'Birch', group: 'tree', shape: 'round', w: 50, d: 50, height: 125, colour: '#8fb05a' },
+  { id: 'poplar', name: 'Poplar', group: 'tree', shape: 'round', w: 36, d: 36, height: 175, colour: '#4f7f3c' },
   { id: 'shrub', name: 'Shrub', group: 'tree', shape: 'round', w: 34, d: 34, height: 30, colour: '#7fae5a' },
   { id: 'house', name: 'House', group: 'building', shape: 'rect', w: 110, d: 80, height: 70, colour: '#c9a27a' },
   { id: 'shed', name: 'Shed', group: 'building', shape: 'rect', w: 70, d: 50, height: 40, colour: '#a8825f' },
@@ -158,7 +160,7 @@ export function populate(area: Area, pieces: Placed[], holes: Hole[] = []): Scen
   const step = area.kind === 'forest' ? 62 : 170;
   for (let y = b.y + step / 2; y < b.y + b.h; y += step) for (let x = b.x + step / 2; x < b.x + b.w; x += step) {
     const r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
-    const kind = area.kind === 'forest' ? (r3 < 0.5 ? 'deciduous' : r3 < 0.85 ? 'conifer' : 'shrub') : r3 < 0.7 ? 'house' : 'shed';
+    const kind = area.kind === 'forest' ? (r3 < 0.42 ? 'deciduous' : r3 < 0.52 ? 'birch' : r3 < 0.86 ? 'conifer' : 'shrub') : r3 < 0.7 ? 'house' : 'shed';
     const item: SceneryItem = { id: -(area.id * 100000 + out.length + 1), kind, x: Math.round(x + (r1 - 0.5) * step * 0.7), y: Math.round(y + (r2 - 0.5) * step * 0.7), rot: area.kind === 'forest' ? 0 : r4 < 0.5 ? 0 : 90 };
     const pts = [...outline(item), { x: item.x, y: item.y }];
     if (!pts.every((p) => pointInPolygon(p, shape) && clearOf(p, [{ x: -1e6, y: -1e6 }, { x: 1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: -1e6, y: 1e6 }], holes, 0))) continue;

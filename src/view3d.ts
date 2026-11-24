@@ -8,20 +8,22 @@ import type { Pose } from './geometry.ts';
 import { pierSpots } from './elevation.ts';
 import { routeSamples, supportsOf, type Sample } from './supports.ts';
 import { buildBanks, buildBridges } from './supports3d.ts';
-import { AREAS, crossings, kindOf, outlineOf, widthOf, type Area, type Crossing, type SceneryItem } from './scenery.ts';
+import { AREAS, crossings, outlineOf, type Area, type Crossing, type SceneryItem } from './scenery.ts';
+import { buildScenery } from './scenery3d.ts';
 import { lookOf } from './trains.ts';
 import { systemOf } from './c-track.ts';
 import { buildVehicle, frontOf, setBogies, setLampLevel, setLamps } from './vehicles3d.ts';
 import { liveryVersion } from './livery.ts';
 import { skyAt, type SkyState } from './sky.ts';
 import { weatherOf, withWeather, type Weather, type WeatherKind } from './weather.ts';
-import { edgeDistance, heightAt, isFlat, surfaceSmooth, type Surface, type Terrain } from './terrain.ts';
+import { edgeDistance, heightAt, isFlat, surfaceSmooth, trackSamples, type Surface, type Terrain } from './terrain.ts';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildGround, PORTAL, type Ground } from './land.ts';
 import { tunnelRuns } from './terrain.ts';
 import { groundCanvas, masonryCanvas, materialCanvas, MATERIAL_MM, noise, rippleCanvas } from './ground.ts';
 import type { Placed } from './layout.ts';
 import { samplePath } from './render.ts';
-import { type Hole, type Pt } from './table.ts';
+import { type Hole, pointInPolygon, type Pt } from './table.ts';
 
 /** Cross-section of C track (estimated): roadbed, sleepers and rails, heights above the base. */
 export const PROFILE = {
@@ -272,6 +274,36 @@ function ribbon(pts: { x: number; y: number; z: number }[], half: number, lift: 
   geo.computeVertexNormals();
   return geo;
 }
+type P3 = { x: number; y: number; z: number };
+const lineLength = (pts: P3[]) => pts.reduce((s, q, i) => s + (i ? Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y) : 0), 0);
+/** The part of a line between two distances along it. */
+function subLine(pts: P3[], s0: number, s1: number): P3[] {
+  const out: P3[] = [];
+  let run = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], len = Math.hypot(b.x - a.x, b.y - a.y);
+    const at = (s: number) => { const t = len ? (s - run) / len : 0; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }; };
+    if (run + len >= s0 && run <= s1) {
+      if (!out.length) out.push(at(Math.max(s0, run)));
+      if (run + len <= s1) out.push(b); else { out.push(at(s1)); break; }
+    }
+    run += len;
+  }
+  return out;
+}
+/** Runs of about `len` mm, overlapping by a point so they join up. */
+function chunks(pts: P3[], len: number): P3[][] {
+  const total = lineLength(pts), out: P3[][] = [];
+  for (let s = 0; s < total; s += len) out.push(subLine(pts, s, Math.min(total, s + len)));
+  return out;
+}
+/** A line moved sideways by `d` (positive to the left). */
+function offsetLine(pts: P3[], d: number): P3[] {
+  return pts.map((q, i) => {
+    const p = pts[Math.max(0, i - 1)], r = pts[Math.min(pts.length - 1, i + 1)], dx = r.x - p.x, dy = r.y - p.y, n = Math.hypot(dx, dy) || 1;
+    return { x: q.x - (dy / n) * d, y: q.y + (dx / n) * d, z: q.z };
+  });
+}
 /** A flat shape in plan at a given height, uv in mm. */
 function flatShape(shape: THREE.Shape, y: number): THREE.BufferGeometry {
   const geo = new THREE.ShapeGeometry(shape, 24);
@@ -421,15 +453,47 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
       for (const q of [pts[0], pts[pts.length - 1]]) { const dot = new THREE.Shape(); dot.absarc(q.x, q.y, half, 0, Math.PI * 2, false); g.add(new THREE.Mesh(flatShape(dot, 0.75), wet)); }
     }
   }
-  // ---- roads follow the ground; a dashed line down the middle ----
+  // ---- roads follow the ground: a gravel verge, asphalt, solid edge lines and a dashed centre line ----
+  const verge = snowy(new THREE.MeshStandardMaterial({ map: texOf(materialCanvas(5, 2), MATERIAL_MM), roughness: 1 }));
+  const levels = crossings(l.areas ?? [], l.pieces).filter((c) => c.kind === 'level');
+  const villages = (l.areas ?? []).filter((a) => a.kind === 'village' && a.pts.length > 2).map(outlineOf);
+  const lamps: THREE.BufferGeometry[] = [], heads: THREE.BufferGeometry[] = [];
+  const near = villages.length && l.pieces.length ? trackSamples(l.pieces, null, 20) : [];
   for (const r of gr.roads) {
     const m = new THREE.Mesh(ribbon(r.pts, r.half, 0.9), tar); m.receiveShadow = true; g.add(m);
+    const v = new THREE.Mesh(ribbon(r.pts, r.half + 5, 0.82), verge); v.receiveShadow = true; g.add(v);
     for (const q of [r.pts[0], r.pts[r.pts.length - 1]]) { const dot = new THREE.Shape(); dot.absarc(q.x, q.y, r.half, 0, Math.PI * 2, false); const c = new THREE.Mesh(flatShape(dot, q.z + 0.85), tar); c.receiveShadow = true; g.add(c); }
-    let run = 0;
-    for (let i = 1; i < r.pts.length; i++) {
-      run += Math.hypot(r.pts[i].x - r.pts[i - 1].x, r.pts[i].y - r.pts[i - 1].y);
-      if (run % 34 < 17 && i + 2 < r.pts.length && r.half > 14) g.add(new THREE.Mesh(ribbon(r.pts.slice(i, i + 3), 0.7, 1.1), paint));
+    // markings stop short of the rails at a level crossing
+    const clear = (p: Pt) => !levels.some((c) => Math.hypot(p.x - c.x, p.y - c.y) < c.span / 2 + r.half + 6);
+    const total = lineLength(r.pts);
+    const marks = (pts: typeof r.pts, on: number, off: number, half: number) => {
+      for (let s = off ? off / 2 : 0; s < total; s += on + off) {
+        const piece = subLine(pts, s, Math.min(total, s + (on || total)));
+        if (piece.length < 2) continue;
+        // a solid line is cut into short runs so it can stop at a crossing
+        const runs = on ? [piece] : chunks(piece, 24);
+        for (const run of runs) if (run.length > 1 && clear(run[Math.floor(run.length / 2)])) g.add(new THREE.Mesh(ribbon(run, half, 1.05), paint));
+        if (!on) break;
+      }
+    };
+    if (r.half > 12) for (const k of [-1, 1]) marks(offsetLine(r.pts, k * (r.half - 2.2)), 0, 0, 0.45);
+    if (r.half > 14) marks(r.pts, 34, 68, 0.5);
+    // street lamps where the road runs through a village
+    if (villages.length) for (let s = 60; s < total; s += 170) {
+      const [p] = subLine(offsetLine(r.pts, r.half + 4), s, s + 1);
+      if (!p || !clear(p) || !villages.some((vl) => pointInPolygon(p, vl)) || near.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 30)) continue;
+      const z = gr.at(p.x, p.y), [a, b] = subLine(r.pts, s, s + 2), ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const nx = Math.sin(ang), ny = -Math.cos(ang);
+      lamps.push(new THREE.CylinderGeometry(0.55, 0.8, 52, 6).translate(p.x, z + 26, -p.y));
+      // the arm reaches out over the road
+      lamps.push(new THREE.CylinderGeometry(0.4, 0.4, 9, 5).rotateZ(Math.PI / 2).rotateY(Math.atan2(ny, nx)).translate(p.x + nx * 4.5, z + 51.5, -(p.y + ny * 4.5)));
+      heads.push(new THREE.BoxGeometry(5, 1.4, 2.6).rotateY(Math.atan2(ny, nx)).translate(p.x + nx * 8.5, z + 50.8, -(p.y + ny * 8.5)));
     }
+  }
+  if (lamps.length) {
+    const posts = new THREE.Mesh(mergeGeometries(lamps.map((q) => q.toNonIndexed()))!, new THREE.MeshStandardMaterial({ color: 0x3c4246, roughness: 0.6, metalness: 0.4 }));
+    posts.castShadow = true;
+    g.add(posts, new THREE.Mesh(mergeGeometries(heads.map((q) => q.toNonIndexed()))!, lampMat()));
   }
   const steel = new THREE.MeshStandardMaterial({ color: 0x4a5258, roughness: 0.6, metalness: 0.3 });
   const barriers: Barrier[] = [];
@@ -672,69 +736,8 @@ function snowy<T extends THREE.Material>(m: T): T {
 
 /** Glass that glows warm at night: a few shades, so not every window is equally bright. */
 const winMats = [0.95, 0.6, 0.0, 0.8].map((k) => { const m = new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.2, metalness: 0.3, emissive: new THREE.Color(0xffc27a).multiplyScalar(k) }); nightMats.add(m); return m; });
-const windowMats = (seed: number) => [winMats[seed % 4], winMats[(seed + 1) % 4], winMats[(seed + 2) % 4], winMats[(seed + 3) % 4]];
 let lampMatCache: THREE.MeshStandardMaterial | null = null;
 const lampMat = () => { if (!lampMatCache) { lampMatCache = new THREE.MeshStandardMaterial({ color: 0xe8e4d8, emissive: 0xfff3d6 }); nightMats.add(lampMatCache); } return lampMatCache; };
-
-/** Scenery: trees as a trunk with a crown, buildings as a block with a gable roof; all standing on the ground. */
-function buildScenery(items: SceneryItem[], ground: (x: number, y: number) => number): THREE.Group {
-  const g = new THREE.Group();
-  const trunk = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 1 }), roofMat = snowy(new THREE.MeshStandardMaterial({ color: 0x5a3a32, roughness: 0.9 }));
-  for (const it of items) {
-    const k = kindOf(it.kind);
-    if (!k) continue;
-    const mat = snowy(new THREE.MeshStandardMaterial({ color: new THREE.Color(k.colour), roughness: 1 }));
-    const one = new THREE.Group();
-    if (k.group === 'platform') {
-      const w = widthOf(it), grey = new THREE.MeshStandardMaterial({ color: new THREE.Color(k.colour), roughness: 0.9 });
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, k.id === 'platform-end' ? 6 : 12, k.d), grey);
-      slab.position.y = k.id === 'platform-end' ? 3 : 6;
-      one.add(slab);
-      if (k.id === 'platform-canopy') {
-        for (const sx of [-w / 2 + 14, w / 2 - 14]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 58, 8), trunk); post.position.set(sx, 12 + 29, 0); one.add(post); }
-        const cap = new THREE.Mesh(new THREE.BoxGeometry(w, 3, k.d + 10), roofMat);
-        cap.position.y = 72;
-        // a strip of lights under the canopy, lit at night
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(w - 20, 0.8, 2.5), lampMat());
-        strip.position.y = 70.4;
-        one.add(cap, strip);
-      }
-    } else if (k.shape === 'round') {
-      const stem = k.height * (k.id === 'shrub' ? 0 : 0.3), r = k.w / 2;
-      if (stem) { const t = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.12, r * 0.16, stem, 8), trunk); t.position.y = stem / 2; one.add(t); }
-      const crown = k.id === 'conifer' ? new THREE.Mesh(new THREE.ConeGeometry(r, k.height - stem, 12), mat) : new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), mat);
-      crown.position.y = k.id === 'conifer' ? stem + (k.height - stem) / 2 : stem + (k.height - stem) / 2;
-      if (k.id !== 'conifer') crown.scale.y = (k.height - stem) / (2 * r);
-      one.add(crown);
-    } else {
-      const wall = k.height * 0.62, rise = k.height - wall;
-      const box = new THREE.Mesh(new THREE.BoxGeometry(k.w, wall, k.d), mat);
-      box.position.y = wall / 2;
-      // windows on all four walls; at night some are lit
-      const win = windowMats(it.id >>> 0), floors = Math.max(1, Math.floor(wall / 26));
-      for (const [len, depth, rot] of [[k.w, k.d, 0], [k.d, k.w, Math.PI / 2]] as const) {
-        const n = Math.max(1, Math.floor(len / 26));
-        for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) for (const side of [-1, 1]) {
-          const pane = new THREE.Mesh(new THREE.BoxGeometry(9, 11, 0.6), win[(i + f + (side > 0 ? 1 : 0)) % win.length]);
-          const x = (i + 0.5) * (len / n) - len / 2, z = side * (depth / 2 + 0.3);
-          pane.position.set(rot ? z : x, 9 + f * 26 + 5.5, rot ? x : z);
-          pane.rotation.y = rot;
-          one.add(pane);
-        }
-      }
-      const prof = new THREE.Shape([new THREE.Vector2(-k.d / 2 - 4, 0), new THREE.Vector2(k.d / 2 + 4, 0), new THREE.Vector2(0, rise)]);
-      const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(prof, { depth: k.w + 8, bevelEnabled: false }), roofMat);
-      roof.rotation.y = Math.PI / 2;
-      roof.position.set(-k.w / 2 - 4, wall, 0);
-      one.add(box, roof);
-    }
-    one.traverse((o) => { o.castShadow = true; o.receiveShadow = true; });
-    one.position.set(it.x, ground(it.x, it.y), -it.y);
-    one.rotation.y = (it.rot * Math.PI) / 180;
-    g.add(one);
-  }
-  return g;
-}
 
 /** Colour-light signals by kind: main signals on a mast, a distant signal with its yellow disc, a dwarf for shunting. */
 const OFF_LAMP = '#3d4449';
@@ -1269,7 +1272,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       if (dk !== decoKey) {
         decoKey = dk;
         scene.remove(deco); disposeAll(deco);
-        deco = buildScenery(l.scenery ?? [], ground.at);
+        deco = buildScenery(l.scenery ?? [], ground.at, { snowy, glass: winMats, lamp: lampMat(), tex: texOf });
         scene.add(deco);
       }
       const sk = JSON.stringify((l.signals ?? []).map((q) => [q.x, q.y, q.z, q.heading, q.kind, q.lamps?.length, q.scale]));

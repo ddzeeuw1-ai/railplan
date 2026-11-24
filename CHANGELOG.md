@@ -32,6 +32,16 @@
   across the missing corner (also not briefly while raising terrain), and a hole cut in a hill
   no longer leaves a ring of slivers around it.
 - Dragging an object, area or track piece from a list no longer selects text on the page.
+- More realistic scenery in 3D, all modelled procedurally (no artwork from any brand's kits):
+  trees with branching trunks and lumpy, leafy crowns in varied greens, conifers in ragged
+  drooping tiers; houses in brick or plaster with tiled gable or hipped roofs, chimneys, framed
+  windows, doors and a plinth that follows a slope; sheds in weatherboard; a brick station with
+  stone trim, a clock and a canopy on its track side; a warehouse with corrugated walls, sliding
+  doors and a loading dock; platforms with an edge line, and benches under a canopy.
+- Two new trees: birch (white bark) and Lombardy poplar. Forests now mix in some birches.
+- Roads have a gravel verge, solid edge lines and properly spaced dashes, all stopping short of a
+  level crossing; where a road runs through a village it gets street lamps that light up at night.
+- Scenery is merged by material, so a large forest draws quickly.
 
 ## 0.5.1, November 2026
 
