@@ -9,6 +9,7 @@ import { C_TRACK } from './c-track.ts';
 import { analyse, attach, exitOf, worldConnectors, type Placed, type WorldConn } from './layout.ts';
 import { snapPlatform, type SceneryItem } from './scenery.ts';
 import { figureEights } from './figure8.ts';
+import { allRoleMotifs } from './role-motifs.ts';
 
 export type MotifCategory = 'stations' | 'loops' | 'sidings' | 'junctions' | 'eights';
 type Step =
@@ -130,7 +131,7 @@ export function buildMotif(def: MotifDef): Motif {
 const rank = (e: WorldConn) => (Math.hypot(e.x, e.y) < 1 ? 0 : Math.abs(e.y) < 1 ? 1 : 2);
 
 let library: Motif[] | null = null;
-export const motifs = (): Motif[] => (library ??= [...BUILT_IN.map(buildMotif), ...eightMotifs()]);
+export const motifs = (): Motif[] => (library ??= [...BUILT_IN.map(buildMotif), ...eightMotifs(), ...allRoleMotifs(BUILT_IN).map(buildMotif)]);
 /** Figure eights as motifs: complete small layouts, on the level and over a viaduct. */
 function eightMotifs(): Motif[] {
   const room = [{ x: 0, y: 0 }, { x: 5000, y: 0 }, { x: 5000, y: 3000 }, { x: 0, y: 3000 }];

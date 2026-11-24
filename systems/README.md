@@ -1,7 +1,7 @@
 # Track systems
 
 Each JSON file here describes one track system. The app builds its pieces from this data, so a
-new system (Märklin K, Roco geoLine, Fleischmann Profi, Trix C, …) can be added without code.
+new system can be added without code. Included: Märklin C and K, Trix C, Roco geoLINE, PIKO A and LEGO.
 
     npm run check-systems     # validates every file and runs its geometry checks
 
@@ -15,6 +15,7 @@ See `track-system.schema.json` (editors such as VS Code pick it up through `$sch
 | `gauge` | mm between the rails |
 | `roadbed.width`, `roadbed.verified` | Width of the ballast bed in mm, and whether it was measured |
 | `radii`, `angles` | Named values (`"R1": 360`, `"turnout": 24.3`) that pieces can refer to by name |
+| `roles` | The standard pieces: `straight`, `curve` (a loop is built of these), `turnoutLeft`, `turnoutRight`, `counterCurve` (brings a turnout's branch back parallel) and `buffer`. With these the generator and the passing-loop, station and siding motifs work for the system |
 | `pieces` | The catalogue, see below |
 | `checks` | Geometry that must hold; a failing check means a wrong number somewhere |
 
@@ -35,6 +36,10 @@ A piece has an `article` number and one of these forms (lengths in mm, angles in
 segments from an optional start pose. Connectors are found where paths begin and end; they are
 named `a`, `b`, `c`… in that order. Add a `note` when a dimension is derived rather than taken
 from the maker.
+
+Article numbers must be unique across all systems (they share one catalogue); `check-systems`
+reports a clash. A made-up article (for a buffer stop a maker does not sell, say) gets a
+system prefix, like `k-buffer`, and a `note`.
 
 A check runs a route of pieces (`["24611", "a", "c"]` enters at a, leaves at c; the default is
 a → b), optionally `times` over, and tests that it `closes`, ends at a given `end` pose, or ends

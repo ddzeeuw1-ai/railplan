@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { platformsBeside, sceneryCounts, sceneryProblems, type SceneryItem } from '../src/scenery.ts';
+import { platformsBeside, populate, sceneryCounts, sceneryProblems, SCENERY, type SceneryItem } from '../src/scenery.ts';
 import { attach } from '../src/layout.ts';
 import { presets } from '../src/table.ts';
 
@@ -35,4 +35,11 @@ test('platforms go beside the straight pieces of a run, on the side seen from A 
   // the same run walked the other way: left and right swap
   const back = platformsBeside(pieces, [{ id: 2, entry: 'b' }, { id: 1, entry: 'b' }], 'left');
   assert.ok(back.every((q) => q.y < 500 - 40));
+});
+
+test('forests mix broadleaf trees, birches, conifers and shrubs', () => {
+  assert.ok(SCENERY.some((k) => k.id === 'birch') && SCENERY.some((k) => k.id === 'poplar'));
+  const forest = populate({ id: 1, kind: 'forest', pts: [{ x: 0, y: 0 }, { x: 1200, y: 0 }, { x: 1200, y: 900 }, { x: 0, y: 900 }] }, []);
+  const kinds = new Set(forest.map((t) => t.kind));
+  for (const k of ['deciduous', 'birch', 'conifer', 'shrub']) assert.ok(kinds.has(k), k);
 });
