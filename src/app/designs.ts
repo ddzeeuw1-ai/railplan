@@ -11,6 +11,8 @@ import { showStart } from './start.ts';
 import { $, OLD_STORE, save, session, state, STORE } from './state.ts';
 import { renderStock } from './stock-panel.ts';
 import { renderTableForm } from './table-panel.ts';
+import { libraryFromFile } from '../library.ts';
+import { importLibrary } from './my-library.ts';
 
 // Printing to scale, saving and opening
 function printSheet() {
@@ -86,11 +88,18 @@ export function stopViewing() {
 export async function openFile(file: File) {
   let d: any;
   try { d = JSON.parse(await file.text()); } catch { app.note = `“${file.name}” is not a model railway design.`; return render(); }
+  if (d?.app === 'railplan-library') {
+    const n = importLibrary(libraryFromFile(d)!);
+    app.note = n ? `${n} sets and tables from “${file.name}” added: sets are under Add a track set (Inventory), tables under My tables (Table tab).` : `Everything in “${file.name}” was already there.`;
+    renderStock(); return render();
+  }
   if (d?.app !== 'modelspoor' || !Array.isArray(d.pieces)) { app.note = `“${file.name}” is not a model railway design.`; return render(); }
   const kept = keepCurrent('opening a file');
   try { stopViewing(); loadDesign(d, true); } catch { app.note = `“${file.name}” is not a model railway design.`; return render(); }
   setName(typeof d.name === 'string' && d.name ? d.name : file.name.replace(/\.json$/i, ''));
-  app.note = `“${file.name}” opened.${kept ? ` Your previous layout is saved under Designs as “${kept}”.` : ''}`;
+  // the sets and tables of your own that the file carries join those in this browser
+  const lib = libraryFromFile(d), added = lib ? importLibrary(lib) : 0;
+  app.note = `“${file.name}” opened.${kept ? ` Your previous layout is saved under Designs as “${kept}”.` : ''}${added ? ` ${added} of your sets and tables from it were added.` : ''}`;
   renderDesigns(); render();
 }
 
