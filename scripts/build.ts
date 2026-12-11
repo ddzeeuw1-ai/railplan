@@ -70,6 +70,12 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <div class="row"><button id="hole-square">+ Square hole</button><button id="hole-round">+ Round hole</button></div>
       <div id="holes"></div>
     </details>
+    <details class="sec" id="sec-mytables"><summary>My tables</summary>
+      <div class="hint" style="margin:0 0 6px">Save this table's shape and holes under a name, to use again here or to start a new project with (it is listed under Table on the new-project page). Kept in this browser and in every layout file you save.</div>
+      <div class="row"><input id="mytable-name" type="text" placeholder="Name, e.g. Attic table" aria-label="Name of the table" style="flex:1;min-width:0"><button id="mytable-save">Save this table</button></div>
+      <div id="mytables"></div>
+      <div class="row wrap"><button id="mytable-export">Export sets and tables</button><button id="mytable-import">Import…</button></div>
+    </details>
     <details class="sec" id="sec-table-help"><summary>Help</summary>
       <div class="hint"><b>Shape:</b> type a dimension here, or click a red dimension on the drawing. Drag a corner to change the shape; click a small circle to add a corner, double-click a corner to remove it. Drag a hole to move it; its red square resizes it.</div>
       <div class="hint"><b>Tool wheel:</b> the wheel at the bottom left holds all the landscape tools: select and move, the terrain brushes (raise, lower, smooth), ground paint, delete, rotate, clear terrain and, in the middle, undo. The brushes open the 3D view; next to the wheel you then set the brush size and strength, or pick the surface to paint. [ and ] make the brush smaller and bigger.</div>

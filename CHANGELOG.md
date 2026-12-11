@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **My sets**: save what you own under a name (Project tab, Inventory, *Save as my set*). Your sets
+  are listed first under *Add a track set…*, in every project.
+- **My tables**: save a table's shape and holes under a name (Table tab, *My tables*), use it again
+  there, or pick it under *Table* when you start a new project.
+- Your sets and tables are kept in the browser apart from any layout, are written into every layout
+  file you save (and added back when you open one), and can be exported and imported as a file of
+  their own (*Export sets and tables*, *Import…*, or drop the file on the window).
 - Cover the whole table in one ground surface: pick *Ground* (meadow, sand, grass…) when you make
   a new project, or *Fill whole table* in the paint brush settings later. Paint other ground on top
   as before.
