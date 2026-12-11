@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Parallel track**: select a piece (or a run) in the Track tab and click the side (*Inside*,
+  *Outside*, *Above*, *On the left*…): a second track is laid alongside at the system's own track
+  spacing (77.5 mm for Märklin C and Trix C, 64.6 mm K, 76.5 mm geoLINE, 61.9 mm PIKO A, 16 studs
+  LEGO), with the system's real pieces: straights copied, curves one radius larger or smaller. Where
+  no piece fits (no curve inside R1, say) a gap is left and named. Hover a button to see it first.
+- **Crossovers**: select a straight next to a parallel track and pick from *Connect to the track
+  beside it*: two turnouts, a double slip with a turnout, or a double slip on the middle of three
+  tracks with a turnout to each side. The straights under it are swapped out and the rest is filled
+  up exactly, so the parts list stays right. Works for Märklin C and K, Trix C, geoLINE and PIKO A;
+  LEGO's switch geometry fits no crossover with its straights.
+- Märklin C 24620, the digital double slip switch (same shape as 24624), is in the catalogue.
 - **My sets**: save what you own under a name (Project tab, Inventory, *Save as my set*). Your sets
   are listed first under *Add a track set…*, in every project.
 - **My tables**: save a table's shape and holes under a name (Table tab, *My tables*), use it again

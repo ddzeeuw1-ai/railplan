@@ -72,6 +72,13 @@ sidings, a yard, an industry siding, crossovers, junctions). Drag one onto an op
 snaps; Tab picks which of its ends joins, R turns it. Platforms and buildings come with it. Select
 some track and save it as a motif of your own.
 
+## Parallel track and crossovers
+
+Select a piece in the Track tab and click a side under *Parallel track*: a second track is laid
+along the whole line at the system's own track spacing (77.5 mm for Märklin C), from the system's
+real pieces. Then select a straight on either track: *Connect to the track beside it* lists the
+crossovers (two turnouts) and double slips that fit, with the straights around them filled up again.
+
 ## Platforms and editing in 3D
 
 Platforms belong to the track, so they are in the Track tab: select a run of track and click

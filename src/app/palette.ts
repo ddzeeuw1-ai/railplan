@@ -7,6 +7,7 @@ import { bounds, renderPiece } from '../render.ts';
 import { type AreaKind, AREAS, SCENERY } from '../scenery.ts';
 import { app, changed, one, sel, snapshot } from './context.ts';
 import { addPiece, platformsAlong, remaining, replacePiece } from './editing.ts';
+import { connectionRows, parallelButtons } from './parallel-panel.ts';
 import { sceneryShape } from './landscape.ts';
 import { render, xf } from './plan.ts';
 import { $, save, state } from './state.ts';
@@ -33,11 +34,12 @@ export function renderPalette() {
   let top = '';
   if (target) {
     const others = [...fits].filter((a) => a !== target.article);
-    top = `<div class="choice"><b>${target.article}</b> selected. Click a piece to replace it${hemmed ? '' : '; any piece fits an open end'}.${platformButtons()}</div>`;
+    top = `<div class="choice"><b>${target.article}</b> selected. Click a piece to replace it${hemmed ? '' : '; any piece fits an open end'}.${platformButtons()}${parallelButtons()}</div>`;
+    top += connectionRows(target);
     if (hemmed) top += `<h2>Fits this spot</h2>${others.map(row).join('') || '<div class="hint">No other piece has exactly this shape.</div>'}`;
     const pairs = pairsFor(target);
     if (pairs.length) top += `<h2>Two pieces instead</h2>` + pairs.map((pr, i) => pairRow(pr, i)).join('');
-  } else if (sel.size > 1) top = `<div class="choice"><b>${sel.size} pieces</b> selected. Drag to move, or use the tool wheel.${platformButtons()}</div>`;
+  } else if (sel.size > 1) top = `<div class="choice"><b>${sel.size} pieces</b> selected. Drag to move, or use the tool wheel.${platformButtons()}${parallelButtons()}</div>`;
   const favs = state.favorites.filter((a) => C_TRACK[a] && inSystem(a));
   $('#palette').innerHTML = top + (favs.length ? `<h2>Favourites</h2>${favs.map(row).join('')}` : '') +
     groups.map(([cat, title]) => { const list = Object.values(activeSystem().pieces).filter((p) => p.category === cat); return list.length ? `<h2>${title}</h2>` + list.map((p) => row(p.article)).join('') : ''; }).join('') +
