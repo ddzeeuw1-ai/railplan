@@ -21,7 +21,7 @@ const fits = (piece: Placed, pieces: Placed[]) =>
   Object.keys(SYSTEMS['marklin-c'].pieces).filter((a) => a !== piece.article && replacements(piece, pieces, a).length > 0).sort();
 
 test('a 188.3 mm straight in the middle of the track can be replaced by turnouts and crossings', () => {
-  assert.deepEqual(fits(oval[0], oval), ['24611', '24612', '24624', '24630', '24640']);
+  assert.deepEqual(fits(oval[0], oval), ['24611', '24612', '24620', '24624', '24630', '24640']);
   // a left turnout fits in two ways: points at the start or at the end
   assert.equal(replacements(oval[0], oval, '24611').length, 2);
 });
