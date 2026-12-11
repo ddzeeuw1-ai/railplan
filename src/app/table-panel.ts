@@ -1,8 +1,11 @@
 // Table tab: the table sides and holes with exact dimensions, and the own-pieces options.
-import { bbox, resizeEdge, snap } from '../table.ts';
-import { app, changed } from './context.ts';
+import { putTable } from '../library.ts';
+import { bbox, resizeEdge, snap, type Pt } from '../table.ts';
+import { esc } from './designs.ts';
+import { exportLibrary, library, onLibrary, pickLibraryFile, setLibrary } from './my-library.ts';
+import { app, changed, snapshot } from './context.ts';
 import { renderTrains } from './drive.ts';
-import { render } from './plan.ts';
+import { fit, render } from './plan.ts';
 import { $, save, state } from './state.ts';
 
 // Table: sides and holes with exact dimensions
@@ -18,6 +21,23 @@ export function renderTableForm() {
       ${inp('x', 'from left', h.x - b.x)}${inp('y', 'from bottom', h.y - b.y)}${h.kind === 'rect' ? inp('w', 'width', h.w) + inp('h', 'depth', h.h) : inp('d', 'diameter', 2 * h.r)}</div>`;
   }).join('') || '<div class="hint">No holes yet.</div>';
 }
+// My tables: table setups saved under a name
+const size = (t: Pt[]) => { const b = bbox(t); return `${Math.round(b.w)} × ${Math.round(b.h)} mm`; };
+export function renderMyTables() {
+  $('#mytables').innerHTML = library().tables.map((t) => `<div class="design"><button data-mytable-use="${t.id}" title="Use this table here">${esc(t.name)}<small>${size(t.table)}${t.holes.length ? ` · ${t.holes.length} ${t.holes.length === 1 ? 'hole' : 'holes'}` : ''}</small></button><button data-mytable-del="${t.id}" title="Delete this table" aria-label="Delete ${esc(t.name)}">×</button></div>`).join('')
+    || '<div class="hint" style="margin:4px 0">No tables saved yet.</div>';
+}
+/** Puts a saved table (shape and holes) under the current layout. */
+export function useTable(id: string): boolean {
+  const t = library().tables.find((x) => x.id === id);
+  if (!t) return false;
+  state.table = t.table.map((p) => ({ ...p }));
+  state.holes = JSON.parse(JSON.stringify(t.holes));
+  const b = bbox(state.table);
+  $<HTMLInputElement>('#table-w').value = String(Math.round(b.w)); $<HTMLInputElement>('#table-d').value = String(Math.round(b.h));
+  return true;
+}
+
 function addHole(kind: 'rect' | 'circle') {
   const b = bbox(state.table), id = Math.max(0, ...state.holes.map((h) => h.id)) + 1;
   const x = snap(b.x + b.w / 2, 10), y = snap(b.y + b.h / 2, 10);
@@ -53,6 +73,36 @@ export function init() {
     renderTableForm(); changed();
   });
   renderTableForm();
+  renderMyTables();
+  onLibrary(renderMyTables);
+  $('#mytable-save').addEventListener('click', () => {
+    const box = $<HTMLInputElement>('#mytable-name'), name = box.value.trim();
+    if (!name) { app.note = 'Give the table a name first.'; box.focus(); return render(); }
+    const replaced = library().tables.some((t) => t.name === name);
+    if (setLibrary(putTable(library(), name, state.table, state.holes))) app.note = `${replaced ? 'Table updated' : 'Table saved'}: “${name}”. Pick it under Table when you start a new project.`;
+    render();
+  });
+  $('#mytable-export').addEventListener('click', () => { exportLibrary(); render(); });
+  $('#mytable-import').addEventListener('click', () => pickLibraryFile(render));
+  $('#mytables').addEventListener('click', (e) => {
+    const btn = (e.target as Element).closest<HTMLElement>('[data-mytable-use],[data-mytable-del]');
+    if (!btn) return;
+    if (btn.dataset.mytableUse) {
+      const t = library().tables.find((x) => x.id === btn.dataset.mytableUse);
+      if (t) { snapshot(true); useTable(t.id); fit(); app.note = `Table “${t.name}” used. Undo brings the previous one back.`; renderTableForm(); changed(); }
+      return;
+    }
+    if (!btn.classList.contains('delete-ok')) {
+      // first click asks, second click deletes
+      btn.classList.add('delete-ok'); btn.textContent = 'Delete?';
+      setTimeout(() => { if (btn.isConnected) { btn.classList.remove('delete-ok'); btn.textContent = '×'; } }, 3000);
+      return;
+    }
+    const t = library().tables.find((x) => x.id === btn.dataset.mytableDel);
+    setLibrary({ ...library(), tables: library().tables.filter((x) => x !== t) });
+    if (t) app.note = `Table “${t.name}” deleted.`;
+    render();
+  });
   for (const k of ['generate', 'build', 'trains'] as const) {
     const box = $<HTMLInputElement>(`#own-${k}`);
     box.checked = state.own[k];

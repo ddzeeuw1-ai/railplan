@@ -14,6 +14,7 @@ import { type Pt } from '../table.ts';
 import { $, saveUi, state, ui } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
 import { renderStock } from './stock-panel.ts';
+import { library } from './my-library.ts';
 
 // Start page: a new project (name, scale, track system, control, table), or carry on with what is there
 const startBox = $<HTMLElement>('#start');
@@ -22,10 +23,25 @@ export function showStart(fresh: boolean) {
   $('#start-continue').innerHTML = `Continue: ${esc(state.name || 'Untitled')}<small>${state.pieces.length} track pieces · table ${Math.round(bbox(state.table).w)} × ${Math.round(bbox(state.table).h)} mm</small>`;
   $('#start-designs').innerHTML = list.map((d, i) => `<div class="design"><button data-open="${i}" title="Open">${esc(d.name)}<small>${new Date(d.saved).toLocaleDateString('en-GB')} · ${d.data.pieces.length} pieces</small></button></div>`).join('') || '<div class="hint" style="margin:0">No saved designs yet.</div>';
   $<HTMLInputElement>('#start-show').checked = ui.startup;
+  renderShapes();
   startBox.hidden = false;
   setTimeout(() => (fresh ? $<HTMLInputElement>('#np-name') : $<HTMLButtonElement>('#start-continue')).focus());
 }
 const hideStart = () => { startBox.hidden = true; };
+/** The table choices on the new-project page: the three shapes, then your own saved tables. */
+function renderShapes() {
+  const box = $<HTMLSelectElement>('#np-shape'), was = box.value, mine = library().tables;
+  box.innerHTML = '<option value="rect">Rectangle</option><option value="l">L-shape</option><option value="u">U-shape</option>'
+    + (mine.length ? `<optgroup label="My tables">${mine.map((t) => `<option value="my:${t.id}">${esc(t.name)}</option>`).join('')}</optgroup>` : '');
+  box.value = [...box.options].some((o) => o.value === was) ? was : 'rect';
+  shapeChosen();
+}
+/** A saved table has its own size: show it, and the width and depth boxes are not used. */
+function shapeChosen() {
+  const v = $<HTMLSelectElement>('#np-shape').value, t = v.startsWith('my:') ? library().tables.find((x) => x.id === v.slice(3)) : null;
+  for (const id of ['#np-w', '#np-d']) $<HTMLInputElement>(id).disabled = !!t;
+  if (t) { const b = bbox(t.table); $<HTMLInputElement>('#np-w').value = String(Math.round(b.w)); $<HTMLInputElement>('#np-d').value = String(Math.round(b.h)); }
+}
 document.addEventListener('change', (e) => {
   const t = e.target as HTMLInputElement;
   if (t.name === 'np-sys') $<HTMLSelectElement>('#np-scale').value = t.value === 'lego' ? 'L' : 'H0';
@@ -38,13 +54,17 @@ document.addEventListener('change', (e) => {
 });
 function createProject() {
   const val = (name: string) => (document.querySelector(`input[name="${name}"]:checked`) as HTMLInputElement).value;
-  const shape = $<HTMLSelectElement>('#np-shape').value as 'rect' | 'l' | 'u';
+  const choice = $<HTMLSelectElement>('#np-shape').value;
+  // one of your own saved tables, with its holes; else a shape at the size typed
+  const mine = choice.startsWith('my:') ? library().tables.find((t) => t.id === choice.slice(3)) : undefined;
+  const shape = (choice in presets ? choice : 'rect') as 'rect' | 'l' | 'u';
   const w = Math.max(300, Number($<HTMLInputElement>('#np-w').value) || 2400), h = Math.max(300, Number($<HTMLInputElement>('#np-d').value) || 1200);
+  const table: Pt[] = mine ? mine.table.map((q) => ({ ...q })) : presets[shape](w, h);
   history.length = 0; // undo stays within this project
   Object.assign(state, {
-    table: presets[shape](w, h), holes: [], pieces: [], signals: [], scenery: [], areas: [], terrain: null, nextId: 1,
+    table, holes: mine ? JSON.parse(JSON.stringify(mine.holes)) : [], pieces: [], signals: [], scenery: [], areas: [], terrain: null, nextId: 1,
     // the whole table in one ground surface (meadow, sand…) from the start, if one was picked
-    surface: fillSurface(presets[shape](w, h), Number($<HTMLSelectElement>('#np-ground').value) || 0),
+    surface: fillSurface(table, Number($<HTMLSelectElement>('#np-ground').value) || 0),
     system: { scale: val('np-sys') === 'lego' ? 'L' : $<HTMLSelectElement>('#np-scale').value, track: val('np-sys'), control: val('np-ctl') as 'digital' | 'analog' },
   });
   sel.clear(); app.selConn = null; app.last = null; runningIds.clear(); app.net = null;
@@ -59,7 +79,7 @@ function createProject() {
   const gs = document.getElementById('gen-stock') as HTMLSelectElement | null; if (gs && ui.genStock) gs.value = ui.genStock;
   else if (state.trains.some((t) => t.loco.startsWith('lego-'))) state.trains = ownedTrains();
   setName($<HTMLInputElement>('#np-name').value.trim());
-  $<HTMLInputElement>('#table-w').value = String(w); $<HTMLInputElement>('#table-d').value = String(h);
+  $<HTMLInputElement>('#table-w').value = String(Math.round(bbox(table).w)); $<HTMLInputElement>('#table-d').value = String(Math.round(bbox(table).h));
   renderTableForm(); renderStock(); fit();
   hideStart();
   if (val('np-begin') === 'oval') { loadOval(); setMode('track'); } else { setMode('table'); }
@@ -96,7 +116,7 @@ function openExample(i: number) {
 /** Saves the layout as a .json file: the backup that works on any computer. */
 export function saveFile() {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(designData(), null, 1)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ ...designData(), library: library() }, null, 1)], { type: 'application/json' }));
   a.download = `${(state.name.trim() || 'model-railway').replace(/[^\w\- ]+/g, '').trim() || 'model-railway'}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -126,6 +146,7 @@ export function init() {
   });
   startBox.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideStart(); });
   $('#np-create').addEventListener('click', createProject);
+  $('#np-shape').addEventListener('change', shapeChosen);
   $('#np-name').addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') createProject(); });
   renderDesigns();
   for (const d of EXAMPLES) pristine.add(layoutKey(d.pieces));
