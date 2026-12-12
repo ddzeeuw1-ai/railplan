@@ -100,7 +100,11 @@ export function analyse(pieces: Placed[], table: Pt[], holes: Hole[] = [], clear
     for (let k = 0; k < n; k++) {
       if (k === i || k === j || !joints[i][k].length || !joints[j][k].length) continue;
       const cat = C_TRACK[pieces[k].article].category;
-      if (cat !== 'turnout' && cat !== 'crossing') continue;
+      // a short piece between the two (a 22.5 mm K straight, say) brings their ends close together too
+      if (cat !== 'turnout' && cat !== 'crossing') {
+        if (C_TRACK[pieces[k].article].routes[0].length < 2 * LIMIT) for (const p of [...joints[i][k], ...joints[j][k]]) exempt.push({ p, r: 45 });
+        continue;
+      }
       for (const p of [...joints[i][k], ...joints[j][k]]) exempt.push({ p, r: 130 });
     }
     const free = (q: Pt) => !exempt.some((e) => Math.hypot(q.x - e.p.x, q.y - e.p.y) < e.r);

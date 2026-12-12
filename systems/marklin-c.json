@@ -49,6 +49,7 @@
     { "article": "24630", "type": "three-way", "length": 188.3, "radius": "R2", "angle": "turnout", "name": "Three-way turnout R2 24.3°" },
 
     { "article": "24624", "type": "crossing", "length": 188.3, "angle": "turnout", "slips": true, "name": "Double slip switch 24.3°" },
+    { "article": "24620", "type": "crossing", "length": 188.3, "angle": "turnout", "slips": true, "name": "Double slip switch 24.3°, digital", "note": "Factory-digital version of 24624 with decoder and lantern; same geometry." },
     { "article": "24640", "type": "crossing", "length": 188.3, "angle": "turnout", "name": "Crossing 24.3°" },
     { "article": "24649", "type": "crossing", "length": 103.3, "angle": 48.6, "name": "Crossing 48.6°" },
 
