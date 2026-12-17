@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Draw double, triple or quadruple track**: set *Tracks side by side* under Drawing, then drag
+  from an open end as usual. The other tracks follow beside the one you drag, at the system's track
+  spacing, with the matching inner and outer curves (R1 dragged gives R2, R3 and R4 beside it for
+  Märklin C). *Other tracks* puts them where the curves fit (the outside of the bends), or always on
+  the left or right. While dragging with more tracks, the drawn track uses whole curves only, so no
+  small bends the other way leave the inner tracks without a curve.
 - **Parallel track**: select a piece (or a run) in the Track tab and click the side (*Inside*,
   *Outside*, *Above*, *On the left*…): a second track is laid alongside at the system's own track
   spacing (77.5 mm for Märklin C and Trix C, 64.6 mm K, 76.5 mm geoLINE, 61.9 mm PIKO A, 16 studs

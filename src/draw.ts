@@ -144,7 +144,7 @@ export interface Drawn { pieces: Placed[]; connected: boolean; clean: boolean }
  */
 export function drawPath(
   pieces: Placed[], from: WorldConn, cursor: Pt, to: WorldConn | null,
-  table: Pt[], holes: Hole[], curve: string, id0: number, left: Left = null,
+  table: Pt[], holes: Hole[], curve: string, id0: number, left: Left = null, coarse = false,
 ): Drawn {
   const owned = (m: Move) => !left || (left[m.article] ?? 0) > 0;
   const check = (extra: Placed[]) => {
@@ -157,7 +157,8 @@ export function drawPath(
     return !extra.some((p) => a.collisions.has(p.id) || a.outside.has(p.id));
   };
   if (!to) {
-    const extra = build(from, greedyPath(from, cursor, curve, false, left), id0);
+    // coarse (only whole curves, no small corrections the other way) when tracks are laid beside it
+    const extra = build(from, greedyPath(from, cursor, curve, coarse, left), id0);
     return { pieces: extra, connected: false, clean: check(extra) };
   }
   // First steer to a point straight in front of the target, then close the last bit exactly.

@@ -296,3 +296,70 @@ export function parallelTrack(pieces: Placed[], links: RunLink[], side: 1 | -1, 
   return { pieces: kept.map((p, i) => ({ ...p, id: id0 + i })), problems, closed };
 }
 
+
+/** The pieces of a freshly drawn run as a run, in the order they were laid, starting at `start`. */
+export function runOfDrawn(drawn: Placed[], start: { x: number; y: number }): RunLink[] {
+  const out: RunLink[] = [];
+  let at = start;
+  for (const p of drawn) {
+    const cs = worldConnectors(p);
+    const entry = cs.reduce((b, c) => (Math.hypot(c.x - at.x, c.y - at.y) < Math.hypot(b.x - at.x, b.y - at.y) ? c : b), cs[0]);
+    const exit = exitOf(p.article, entry.conn);
+    if (!exit) break;
+    out.push({ id: p.id, entry: entry.conn, exit });
+    at = cs.find((c) => c.conn === exit)!;
+  }
+  return out;
+}
+
+/**
+ * Extra tracks beside a run being drawn: `tracks` − 1 of them, each one spacing further out, on
+ * the left (1) or right (−1), or on whichever side the system has the curves for (0, keeping
+ * `prefer` when both sides do equally well). Curves get the radius one, two or three spacings
+ * larger or smaller.
+ */
+export function besideDrawn(pieces: Placed[], drawn: Placed[], start: { x: number; y: number }, tracks: number, side: 1 | -1 | 0, system: string, id0: number, prefer: 1 | -1 = -1): { pieces: Placed[]; side: 1 | -1; problems: string[] } {
+  const links = runOfDrawn(drawn, start);
+  const spacing = trackSpacing(system);
+  // the system's radii (of curves that make a quarter circle), and the way the drawn run mostly turns
+  const radii = [...new Set(Object.values(SYSTEMS[system].pieces).flatMap((p) => {
+    const g = p.routes[0].segments;
+    return p.category === 'curve' && g.length === 1 && g[0].kind === 'arc' && Math.abs(90 / g[0].angle - Math.round(90 / g[0].angle)) < 1e-6 ? [Math.round(g[0].radius * 10) / 10] : [];
+  }))].sort((a, b) => a - b);
+  const byId = new Map(drawn.map((p) => [p.id, p]));
+  let turn = 0;
+  const seen = new Map<number, number>();
+  for (const l of links) {
+    const run = runOf(byId.get(l.id)!, l);
+    for (const g of run?.segs ?? []) if (g.kind === 'arc') {
+      turn += (g.turn === 'left' ? 1 : -1) * g.angle;
+      const r = Math.round(g.radius * 10) / 10;
+      seen.set(r, (seen.get(r) ?? 0) + g.angle);
+    }
+  }
+  const R = [...seen].sort((a, b) => b[1] - a[1])[0]?.[0];
+  /** How far out track k lies: on curves the next radius out (or in) of the system, else k spacings. */
+  const offset = (s: 1 | -1, k: number) => {
+    const i = R == null ? -1 : radii.findIndex((r) => Math.abs(r - R) < 0.5);
+    if (i < 0 || !turn) return spacing * k;
+    const outward = (turn > 0) !== (s > 0);
+    const j = outward ? i + k : i - k;
+    if (j < 0 || j >= radii.length) return spacing * k;
+    const d = Math.abs(radii[j] - radii[i]);
+    // only radii that are a track spacing apart, more or less (R4 and R5 of Märklin C are 64.3 mm apart)
+    return Math.abs(d / k - spacing) < spacing * 0.25 ? d : spacing * k;
+  };
+  const lay = (s: 1 | -1) => {
+    const out: Placed[] = [], problems: string[] = [];
+    for (let k = 1; k < tracks; k++) {
+      const r = parallelTrack([...pieces, ...drawn, ...out], links, s, offset(s, k), system, id0 + out.length);
+      out.push(...r.pieces);
+      for (const p of r.problems) if (!problems.includes(p) && !/already lies/.test(p)) problems.push(p);
+    }
+    return { pieces: out, side: s, problems };
+  };
+  if (tracks < 2 || !links.length) return { pieces: [], side: side || prefer, problems: [] };
+  if (side) return lay(side);
+  const a = lay(prefer), b = lay(prefer === 1 ? -1 : 1);
+  return b.problems.length < a.problems.length ? b : a;
+}
