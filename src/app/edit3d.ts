@@ -8,7 +8,7 @@ import { type Marks3D } from '../view3d.ts';
 import { routeSamples } from '../supports.ts';
 import { app, changed, sel, snapshot } from './context.ts';
 import { dragEnd, remaining, selChain } from './editing.ts';
-import { commitGhost, drawCurve, turnoutInto } from './ghost.ts';
+import { addTracksBeside, commitGhost, drawCurve, turnoutInto } from './ghost.ts';
 import { setPane } from './panels.ts';
 import { render, toWorld } from './plan.ts';
 import { $, save, state, svg, ui } from './state.ts';
@@ -200,7 +200,8 @@ function onPointer(phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent): bo
     if (over && key !== d.key) app.ghost = turnoutInto(over, from, w);
     if (!(over && app.ghost?.swap) && (!to || key !== d.key)) {
       const left = remaining();
-      app.ghost = drawPath(state.pieces, from, w, to, state.table, state.holes, drawCurve(from, left), 900000, left);
+      app.ghost = drawPath(state.pieces, from, w, to, state.table, state.holes, drawCurve(from, left), 900000, left, (ui.tracks ?? 1) > 1);
+      if (!to) addTracksBeside(from);
     }
     d.key = key;
     refresh3d();
