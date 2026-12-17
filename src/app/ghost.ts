@@ -3,12 +3,13 @@ import { C_TRACK } from '../c-track.ts';
 import { baseCurve, type Drawn, familiesOfSystem, familyOf, snapPlacement, turnoutConnect } from '../draw.ts';
 import { analyse, inheritLevel, type Placed, type WorldConn, zOf } from '../layout.ts';
 import { type Pt } from '../table.ts';
+import { besideDrawn } from '../parallel.ts';
 import { app, changed, one, sel, snapshot } from './context.ts';
 import { remaining } from './editing.ts';
 import { cancelDrag } from './input.ts';
 import { planPoint, refresh3d, snapReach } from './edit3d.ts';
 import { drawLine, drawPiece } from './plan.ts';
-import { $, state } from './state.ts';
+import { $, saveUi, state, ui } from './state.ts';
 
 export function drawCurve(from: WorldConn, left: Record<string, number> | null): string {
   const prev = state.pieces.find((q) => q.id === from.piece);
@@ -28,6 +29,22 @@ export function drawGhost() {
   if (!app.ghost) { g.innerHTML = ''; return; }
   const colour = app.ghost.clean ? (app.ghost.connected ? '#2f6b4a' : '#1d2a35') : '#c2553a';
   g.innerHTML = [...(app.ghost.swap ? [app.ghost.swap] : []), ...app.ghost.pieces].map((p) => `<g opacity=".6">${drawPiece(p)}</g>${drawLine(p, colour, 8, 0.9)}`).join('');
+}
+let lastSide: 1 | -1 = -1;
+/**
+ * Double, triple or quadruple track: the other tracks follow beside the run being drawn, at the
+ * system's spacing, with the inner and outer curves that go with it (the Drawing setting).
+ */
+export function addTracksBeside(from: WorldConn) {
+  const n = ui.tracks ?? 1;
+  if (n < 2 || !app.ghost?.pieces.length || app.ghost.swap) return;
+  const extra = besideDrawn(state.pieces, app.ghost.pieces, from, n, ui.trackSide ?? 0, state.system.track, 950000, lastSide);
+  lastSide = extra.side;
+  const all = [...extra.pieces, ...app.ghost.pieces];
+  const a = analyse([...state.pieces, ...all], state.table, state.holes, state.rules.clearance);
+  app.ghost = { pieces: all, connected: false, clean: !all.some((q) => a.collisions.has(q.id) || a.outside.has(q.id)) };
+  const note = extra.problems.length ? `Not every track fits here: ${extra.problems.join('; ')}.` : '';
+  if (note !== app.note && (note || /^Not every track fits/.test(app.note))) { app.note = note; $<HTMLElement>('#status').hidden = !note; $('#status-text').textContent = note; }
 }
 /** Turns the preview into real track pieces. */
 export function commitGhost(pieces: Placed[], snapped: { target: WorldConn; via: string } | null, swap?: Placed) {
@@ -59,6 +76,12 @@ export function moveCarry() {
 
 /** Wires up this part of the interface; called once at start-up. */
 export function init() {
+  const tracks = $<HTMLSelectElement>('#draw-tracks'), side = $<HTMLSelectElement>('#draw-side');
+  tracks.value = String(ui.tracks ?? 1); side.value = String(ui.trackSide ?? 0);
+  const showSide = () => { $<HTMLElement>('#draw-side-row').style.display = tracks.value === '1' ? 'none' : ''; };
+  showSide();
+  tracks.addEventListener('change', () => { ui.tracks = Number(tracks.value); saveUi(); showSide(); });
+  side.addEventListener('change', () => { ui.trackSide = Number(side.value) as 0 | 1 | -1; saveUi(); });
   $('#right-body').addEventListener('dragstart', (e) => e.preventDefault());
   $('#palette').addEventListener('pointerdown', (ev) => {
     const e = ev as PointerEvent;

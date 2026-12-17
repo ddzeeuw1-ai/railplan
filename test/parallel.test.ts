@@ -142,3 +142,25 @@ test('a crossover replaces straights on the two tracks it joins, never on a thir
     for (const id of c.remove) assert.ok(id < 100 || (up ? id < 200 : id >= 200), `${c.title} ${c.note}: removes ${id}`);
   }
 });
+
+test('drawing double, triple and quadruple track: the other tracks get the outer curves', async () => {
+  const { besideDrawn } = await import('../src/parallel.ts');
+  useSystem('marklin-c');
+  const start = attach({ x: 0, y: 0, heading: 0 }, '24188', 'a', 1);
+  const from = worldConnectors(start).find((c) => c.conn === 'b')!;
+  const drawn = chain(['24188', '24130', '24130', '24130', '24188'], from, 900000);
+  const count = (ps: Placed[]) => { const n: Record<string, number> = {}; for (const p of ps) n[p.article] = (n[p.article] ?? 0) + 1; return n; };
+  const two = besideDrawn([start], drawn, from, 2, 0, 'marklin-c', 950000);
+  assert.equal(two.side, -1); // the drawn track turns left, so the other one goes outside, on the right
+  assert.deepEqual(two.problems, []);
+  assert.equal(count(two.pieces)['24230'], 3);
+  const four = besideDrawn([start], drawn, from, 4, 0, 'marklin-c', 950000);
+  assert.deepEqual(four.problems, []);
+  const n = count(four.pieces);
+  assert.equal(n['24230'], 3); assert.equal(n['24330'], 3); assert.equal(n['24430'], 3); // R2, R3 and R4 (64.3 mm further)
+  const a = analyse([start, ...drawn, ...four.pieces], big);
+  assert.equal(a.collisions.size, 0);
+  // inside an R1 curve there is no room: asked for, it says so
+  const inside = besideDrawn([start], drawn, from, 2, 1, 'marklin-c', 950000);
+  assert.ok(inside.problems.some((p) => /no curve/.test(p)));
+});

@@ -10,7 +10,7 @@ import { app, changed, sel, snapshot, station, switches } from './context.ts';
 import { signalAddress, turnoutAddress } from './digital-panel.ts';
 import { startLoop } from './drive.ts';
 import { dragEnd, flip, remaining, removeSelected, rotateSel, selChain, selectAll, undo } from './editing.ts';
-import { commitGhost, drawCurve, drawGhost, moveCarry, turnoutInto } from './ghost.ts';
+import { addTracksBeside, commitGhost, drawCurve, drawGhost, moveCarry, turnoutInto } from './ghost.ts';
 import { finishArea, resizeBrush, setBrush, startStroke, stroke } from './landscape.ts';
 import { setPane } from './panels.ts';
 import { render, toWorld } from './plan.ts';
@@ -281,7 +281,8 @@ export function init() {
       if (over && app.ghost?.swap) { app.drag.key = key; return drawGhost(); }
       if (!to || key !== app.drag.key) {
         const left = remaining(), curve = drawCurve(from, left);
-        app.ghost = drawPath(state.pieces, from, w, to, state.table, state.holes, curve, 900000, left);
+        app.ghost = drawPath(state.pieces, from, w, to, state.table, state.holes, curve, 900000, left, (ui.tracks ?? 1) > 1);
+        if (!to) addTracksBeside(from);
       }
       app.drag.key = key;
       return drawGhost();
