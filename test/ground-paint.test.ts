@@ -47,3 +47,22 @@ test('the whole table can be covered in one surface, or left bare', () => {
   assert.equal(surfaceSmooth(sf, 2395, 1195), 2);
   assert.equal(fillSurface(table, 0), null);
 });
+
+test('a table that grows or changes shape keeps its main ground on the new part', async () => {
+  const { fillSurface, fitSurface, paint, paintReach, surfaceAt } = await import('../src/terrain.ts');
+  const { presets } = await import('../src/table.ts');
+  // a meadow table with a patch of snow, made bigger: the new strip is meadow, the snow stays
+  const small = presets.rect(1200, 1000), big = presets.rect(2200, 1600);
+  const sf = fillSurface(small, 2)!;
+  paint(sf, 300, 300, 120, 8, () => true);
+  const grown = fitSurface(sf, big, paintReach(small, []));
+  assert.equal(surfaceAt(grown, 2000, 500), 2);
+  assert.equal(surfaceAt(grown, 600, 1400), 2);
+  assert.equal(surfaceAt(grown, 300, 300), 8);
+  // an L whose notch is filled in: the notch (off the old table) takes the meadow too, also where the brush never reached
+  const l = presets.l(2200, 2400), rect = presets.rect(2200, 2400);
+  const lsf = fitSurface(null, l);
+  paint(lsf, 1100, 1200, 5000, 2, paintReach(l, []));
+  const filled = fitSurface(lsf, rect, paintReach(l, []));
+  for (const [x, y] of [[100, 100], [2100, 2300], [1700, 1900]]) assert.equal(surfaceAt(filled, x, y), 2, `${x},${y}`);
+});
