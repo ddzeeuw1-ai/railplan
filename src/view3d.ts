@@ -118,7 +118,9 @@ function buildTable(table: Pt[], holes: Hole[]): THREE.Object3D {
   const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 48 });
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, -depth, 0);
-  const top = new THREE.MeshStandardMaterial({ color: COL.table, roughness: 1 });
+  // the painted ground lies just above the table top: pushed back in depth, the top never shows through it
+  // (without this the two flicker in blocks when zooming out)
+  const top = new THREE.MeshStandardMaterial({ color: COL.table, roughness: 1, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 });
   const side = new THREE.MeshStandardMaterial({ color: COL.tableEdge, roughness: 1 });
   const m = new THREE.Mesh(geo, [top, side]);
   m.receiveShadow = true; m.castShadow = true;
@@ -1119,7 +1121,15 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
   let box = new THREE.Box3(new THREE.Vector3(0, 0, -1200), new THREE.Vector3(2400, 50, 0));
   let key = '', placedOnce = false;
 
-  const draw = () => renderer.render(scene, camera);
+  // the near plane moves out as the camera backs away, so depth stays precise enough to keep the
+  // ground, roads and track from flickering through each other when zoomed out
+  const draw = () => {
+    if (!cab) {
+      const near = Math.max(5, Math.min(120, camera.position.distanceTo(controls.target) * 0.02));
+      if (Math.abs(near - camera.near) > 0.5) { camera.near = near; camera.updateProjectionMatrix(); }
+    }
+    renderer.render(scene, camera);
+  };
   controls.addEventListener('change', draw);
   // while it rains or snows the view is drawn continuously; otherwise only when something changes
   let lastTick = 0;

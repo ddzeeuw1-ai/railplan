@@ -8,8 +8,8 @@ import { type Aim, type Fix, type Landing } from './closing.ts';
 import { analyse, type Analysis, type Placed, type WorldConn } from '../layout.ts';
 import { type AreaKind } from '../scenery.ts';
 import { type Network, type Switches, type Train } from '../sim.ts';
-import { type Pt } from '../table.ts';
-import { type Brush, clampTerrain, edgeLimit, fitTerrain, type Tunnels } from '../terrain.ts';
+import { type Hole, type Pt } from '../table.ts';
+import { type Brush, clampTerrain, edgeLimit, fitSurface, fitTerrain, paintReach, type Surface, type Tunnels } from '../terrain.ts';
 import { type View3D } from '../view3d.ts';
 import { Drag } from './input.ts';
 import { render } from './plan.ts';
@@ -74,7 +74,22 @@ export const one = () => (sel.size === 1 ? [...sel][0] : null);
 export const history: string[] = [];
 export const snapshot = (whole = false) => { history.push(JSON.stringify({ pieces: state.pieces, nextId: state.nextId, signals: state.signals, scenery: state.scenery, areas: state.areas, ...(whole ? { table: state.table, holes: state.holes, trains: state.trains, terrain: state.terrain, surface: state.surface } : {}) })); if (history.length > 200) history.shift(); };
 /** Keeps hills on the table: off the table and in holes there is no terrain, and it slopes down to the edges. */
-export const keepTerrainOnTable = () => { if (state.terrain) { state.terrain = fitTerrain(state.terrain, state.table); clampTerrain(state.terrain, edgeLimit(state.table, state.holes)); } };
+export const keepTerrainOnTable = () => {
+  if (state.terrain) { state.terrain = fitTerrain(state.terrain, state.table); clampTerrain(state.terrain, edgeLimit(state.table, state.holes)); }
+  if (state.surface) keepSurfaceOnTable();
+};
+/** The table each painted ground was last fitted to, so ground new to the table can be told apart. */
+const fittedTo = new WeakMap<Surface, string>();
+/** Keeps the painted ground covering the table when it changes size or shape: new ground gets the table's main surface. */
+function keepSurfaceOnTable() {
+  const sf = state.surface!, key = JSON.stringify({ t: state.table, h: state.holes }), was = fittedTo.get(sf);
+  if (was === key) return;
+  let wasOn: ((x: number, y: number) => boolean) | undefined;
+  if (was) { const old = JSON.parse(was) as { t: Pt[]; h: Hole[] }; wasOn = paintReach(old.t, old.h, sf.cell); }
+  const fresh = fitSurface(sf, state.table, wasOn);
+  fittedTo.set(fresh, key);
+  state.surface = fresh;
+}
 export const changed = () => { keepTerrainOnTable(); app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance); app.net = null; app.blocks = null; app.disp = null; sims.clear(); save(); render(); };
 export const sims = new Map<number, { train: Train; key: string; waiting: boolean; held?: boolean; /** current speed, for momentum */ v?: number; /** seconds stuck against another train */ stuck?: number }>();
 export const station = new Station();

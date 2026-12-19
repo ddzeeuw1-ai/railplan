@@ -105,14 +105,39 @@ export function surfaceSmooth(sf: Surface | null, x: number, y: number): number 
   for (let k = 0; k < votes.length; k++) if (weights[k] > bw) { bw = weights[k]; best = votes[k]; }
   return best;
 }
-/** Keeps the paint where it was when the table changed size. */
-export function fitSurface(sf: Surface | null, table: Pt[]): Surface {
+/**
+ * Keeps the paint where it was when the table changed size or shape. Ground that is new to the table
+ * (beyond the old grid, or off the old table when `wasOn` tells where that was) takes the table's main
+ * surface, so a table filled with meadow stays filled with meadow when it grows.
+ */
+export function fitSurface(sf: Surface | null, table: Pt[], wasOn?: (x: number, y: number) => boolean): Surface {
   const fresh = makeSurface(table, sf?.cell ?? 25);
   if (!sf) return fresh;
-  if (sf.x0 === fresh.x0 && sf.y0 === fresh.y0 && sf.cols === fresh.cols && sf.rows === fresh.rows) return sf;
-  for (let j = 0; j < fresh.rows; j++) for (let i = 0; i < fresh.cols; i++)
-    fresh.s[j * fresh.cols + i] = surfaceAt(sf, fresh.x0 + (i + 0.5) * fresh.cell, fresh.y0 + (j + 0.5) * fresh.cell);
+  if (!wasOn && sf.x0 === fresh.x0 && sf.y0 === fresh.y0 && sf.cols === fresh.cols && sf.rows === fresh.rows) return sf;
+  const inOld = (x: number, y: number) => x >= sf.x0 && y >= sf.y0 && x < sf.x0 + sf.cols * sf.cell && y < sf.y0 + sf.rows * sf.cell && (!wasOn || wasOn(x, y));
+  const base = mainSurface(sf, wasOn);
+  for (let j = 0; j < fresh.rows; j++) for (let i = 0; i < fresh.cols; i++) {
+    const x = fresh.x0 + (i + 0.5) * fresh.cell, y = fresh.y0 + (j + 0.5) * fresh.cell;
+    fresh.s[j * fresh.cols + i] = inOld(x, y) ? surfaceAt(sf, x, y) : base;
+  }
   return fresh;
+}
+/** The surface covering most of the table (0 when most of it is bare); `on` limits the count to the table. */
+export function mainSurface(sf: Surface, on?: (x: number, y: number) => boolean): number {
+  const count = new Map<number, number>();
+  for (let j = 0; j < sf.rows; j++) for (let i = 0; i < sf.cols; i++) {
+    if (on && !on(sf.x0 + (i + 0.5) * sf.cell, sf.y0 + (j + 0.5) * sf.cell)) continue;
+    const c = sf.s[j * sf.cols + i];
+    count.set(c, (count.get(c) ?? 0) + 1);
+  }
+  let best = 0, n = 0;
+  for (const [c, k] of count) if (k > n) { best = c; n = k; }
+  return best;
+}
+/** Whether a cell centred at a point counts as on the table for paint (cells reaching over the edge do). */
+export function paintReach(table: Pt[], holes: Hole[], cell = 25): (x: number, y: number) => boolean {
+  const dist = edgeDistance(table, holes), reach = -cell * 0.72;
+  return (x, y) => dist(x, y) > reach;
 }
 /** Paints (or with code 0 erases) a round patch, on the table only (cells that reach over the table edge count as on it). */
 export function paint(sf: Surface, x: number, y: number, radius: number, code: number, onTable: (x: number, y: number) => boolean): void {
