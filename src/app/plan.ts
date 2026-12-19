@@ -24,6 +24,7 @@ import { computeAspects, renderControlList } from './control.ts';
 import { renderSignalBox } from './signal-box.ts';
 import { $, state, storage, svg, ui } from './state.ts';
 import { update3d } from './view3d-panel.ts';
+import { fixLabel } from './closing.ts';
 
 const size = () => ({ W: svg.clientWidth, H: svg.clientHeight });
 export const toWorld = (px: number, py: number): Pt => {
@@ -238,6 +239,9 @@ export function render() {
   $<HTMLElement>('#save-warn').hidden = storage.ok;
   $<HTMLElement>('#status').hidden = !app.note;
   $('#status-text').textContent = app.note;
+  const fix = fixLabel();
+  $<HTMLElement>('#status-act').hidden = !fix;
+  $('#status-act').textContent = fix;
   renderObjSel();
   const nice = [10, 20, 50, 100, 200, 500, 1000, 2000].find((m) => m * v.s >= 70) ?? 2000;
   $('#scale').innerHTML = `${nice} mm<i style="width:${(nice * v.s).toFixed(0)}px"></i>`;

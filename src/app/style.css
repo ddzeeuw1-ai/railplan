@@ -170,6 +170,8 @@ body[data-mode=project] #mode-project,body[data-mode=table] #mode-table,body[dat
 #status{position:absolute;left:50%;bottom:82px;transform:translateX(-50%);max-width:min(560px,calc(100% - var(--lw) - var(--rw) - 40px));background:var(--ink);color:#fff;font-size:12px;line-height:1.45;padding:7px 8px 7px 12px;display:flex;gap:8px;align-items:flex-start;z-index:5}
 #status[hidden]{display:none}
 #status button{border:0;background:none;color:#fff;font-size:15px;padding:0 4px;line-height:1.2}
+#status #status-act{flex:none;font-size:12px;font-weight:600;background:#2f6b4a;padding:4px 10px;align-self:center}
+#status #status-act[hidden]{display:none}
 .scalebar{position:absolute;left:calc(var(--lw) + 24px);bottom:22px;font:11px var(--mono);transition:left .22s ease}
 #wheel,#twheel{position:absolute;left:calc(var(--lw) + 22px);bottom:48px;width:156px;height:178px;z-index:4;transition:left .22s ease}
 #wheel::before,#twheel::before{content:"";position:absolute;left:0;top:0;width:156px;height:156px;border-radius:50%;background:#fbfaf5;border:1.5px solid var(--ink);box-shadow:0 1px 0 #1d2a3522}

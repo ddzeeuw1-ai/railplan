@@ -4,6 +4,7 @@ import { type Blocks } from '../blocks.ts';
 import { type Aspect } from '../signalling.ts';
 import { Station } from '../digital.ts';
 import { type Drawn } from '../draw.ts';
+import { type Aim, type Fix, type Landing } from './closing.ts';
 import { analyse, type Analysis, type Placed, type WorldConn } from '../layout.ts';
 import { type AreaKind } from '../scenery.ts';
 import { type Network, type Switches, type Train } from '../sim.ts';
@@ -54,6 +55,10 @@ export const app = {
   paletteKey: '',
   // Preview while drawing and dragging
   ghost: null as (Drawn & { swap?: Placed }) | null,
+  /** The open end or landing arrow aimed at while drawing, the arrows, and a closing fix on offer. */
+  aim: null as Aim | null,
+  landing: null as Landing | null,
+  fix: null as Fix | null,
   // Dragging a track piece from the list onto the table
   carry: null as { article: string; x: number; y: number; cx: number; cy: number; active: boolean; rot: number; snap: { target: WorldConn; via: string } | null } | null,
   skipClick: false,
