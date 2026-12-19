@@ -79,6 +79,17 @@ along the whole line at the system's own track spacing (77.5 mm for Märklin C),
 real pieces. Then select a straight on either track: *Connect to the track beside it* lists the
 crossovers (two turnouts) and double slips that fit, with the straights around them filled up again.
 
+## Closing a loop
+
+While you drag from an open end onto another, that end gets a ring: green when the track fits,
+amber when it fits but runs into other track or off the table, red when no run of pieces joins
+the two. On red the status line says why (how many degrees apart the ends point, how far they
+are out of line, how close the best short run gets), and letting go offers a fix that takes back
+up to 2 pieces and closes the gap. While drawing freely, green arrows mark the spots where the
+track can arrive and still close into the nearest open end with up to 3 pieces; the ones that
+point the way your track runs are bold. Point at an arrow and the app lays track through it and
+on into the end. (On the plan; double track drawing shows no arrows.)
+
 ## Platforms and editing in 3D
 
 Platforms belong to the track, so they are in the Track tab: select a run of track and click
@@ -162,6 +173,7 @@ Turnout and signal changes go to the Central Station as for manual driving.
 | `src/table.ts` | The table as a polygon, with holes |
 | `src/layout.ts` | Layout model: connections, collisions, table edge |
 | `src/close.ts` | Closing aid: finds pieces that join two open ends |
+| `src/landing.ts` | Help closing a loop: why two ends do not meet, and landing spots where drawn track can arrive and still close |
 | `src/draw.ts` | Drawing track from an open end; snapping dragged pieces |
 | `src/elevation.ts` | Gradients and viaducts (Märklin Technik-Tipp 412) |
 | `src/supports.ts`, `src/supports3d.ts` | Embankments, walls and bridges under raised track |
@@ -193,7 +205,7 @@ Turnout and signal changes go to the Central Station as for manual driving.
 The editor (`src/app/`): `main.ts` wires everything up in a fixed order; `state.ts` holds the
 layout and saves it in the browser; `context.ts` holds what changes while you work (selection,
 undo, simulation). Each other module covers one part of the interface — `plan.ts` (the 2D
-plan), `input.ts` (mouse and keyboard), `editing.ts`, `palette.ts`, `ghost.ts`, `panels.ts`,
+plan), `input.ts` (mouse and keyboard), `editing.ts`, `palette.ts`, `ghost.ts`, `closing.ts`, `panels.ts`,
 `table-panel.ts`, `height-panel.ts`, `stock-panel.ts`, `landscape.ts`, `signals.ts`,
 `generator-panel.ts`, `motifs-panel.ts`, `drive.ts`, `control.ts` (turnouts, signals, routes), `signal-box.ts`, `digital-panel.ts`, `view3d-panel.ts`, `edit3d.ts` (editing the track in 3D), `designs.ts`,
 `start.ts`, `share-panel.ts`, `decals-panel.ts` — and does its wiring in an `init()` function.

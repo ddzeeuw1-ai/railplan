@@ -28,10 +28,11 @@ export const step = (p: Pose, m: Move): Pose => {
   const h = (p.heading * Math.PI) / 180, c = Math.cos(h), s = Math.sin(h);
   return { x: p.x + c * m.dx - s * m.dy, y: p.y + s * m.dx + c * m.dy, heading: (p.heading + m.dh) % 360 };
 };
-const angDiff = (a: number, b: number) => ((((a - b) % 360) + 540) % 360) - 180;
+export const angDiff = (a: number, b: number) => ((((a - b) % 360) + 540) % 360) - 180;
 
-interface Node { x: number; y: number; heading: number; seq: number[] }
-function reach(start: Pose, moves: Move[], depth: number, target: Pt, maxStep: number, other: number): Node[] {
+export interface Node { x: number; y: number; heading: number; seq: number[] }
+/** Every pose reachable from `start` with up to `depth` moves, skipping those too far from `target` to come back. */
+export function reach(start: Pose, moves: Move[], depth: number, target: Pt, maxStep: number, other: number): Node[] {
   const out: Node[] = [];
   const walk = (p: Pose, seq: number[]) => {
     out.push({ ...p, seq });
@@ -84,12 +85,12 @@ export function buildClosure(a: Pose, b: Pose, c: RawClosure, id0: number): Plac
 export interface Suggestion { removed: number; added: string[]; error: number; pieces: Placed[] }
 
 /**
- * Proposals to close the track from the chosen open end to the nearest other open end.
- * Also tries variants in which the last 1 or 2 pieces are dropped.
+ * Proposals to close the track from the chosen open end to another open end: `target` if given,
+ * otherwise the nearest. Also tries variants in which the last 1 or 2 pieces are dropped.
  */
 export function suggestClosures(
   pieces: Placed[], sel: { piece: number; conn: string }, table: Pt[], holes: Hole[],
-  stock: Record<string, number> | null, id0: number,
+  stock: Record<string, number> | null, id0: number, target?: { piece: number; conn: string }, clearance = 75,
 ): Suggestion[] {
   const moves = movesFor(closingArticles());
   const out: Suggestion[] = [];
@@ -100,8 +101,10 @@ export function suggestClosures(
     const a = open.find((c) => c.piece === end!.piece && c.conn === end!.conn);
     const others = open.filter((c) => c !== a);
     if (!a || !others.length) break;
-    const b = others.reduce((p, q) => (Math.hypot(q.x - a.x, q.y - a.y) < Math.hypot(p.x - a.x, p.y - a.y) ? q : p));
-    const before = analyse(current, table, holes);
+    const b = target ? others.find((c) => c.piece === target.piece && c.conn === target.conn)
+      : others.reduce((p, q) => (Math.hypot(q.x - a.x, q.y - a.y) < Math.hypot(p.x - a.x, p.y - a.y) ? q : p));
+    if (!b) break;
+    const before = analyse(current, table, holes, clearance);
     for (const raw of findClosures(a, b, moves)) {
       const extra = buildClosure(a, b, raw, id0);
       const all = [...current, ...extra];
@@ -110,13 +113,14 @@ export function suggestClosures(
         for (const p of all) used.set(p.article, (used.get(p.article) ?? 0) + 1);
         if ([...used].some(([art, n]) => n > (stock[art] ?? 0))) continue;
       }
-      const after = analyse(all, table, holes);
+      const after = analyse(all, table, holes, clearance);
       if (after.open.length !== before.open.length - 2) continue;
       if (extra.some((p) => after.collisions.has(p.id) || after.outside.has(p.id))) continue;
       out.push({ removed, added: extra.map((p) => p.article), error: raw.error, pieces: all });
     }
     // next variant: drop the piece at this end
     const owner = current.find((p) => p.id === end!.piece)!;
+    if (target && owner.id === target.piece) break;
     const mine: WorldConn[] = worldConnectors(owner);
     if (mine.length !== 2) break;
     const far = mine.find((c) => c.conn !== end!.conn)!;

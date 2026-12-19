@@ -12,6 +12,7 @@ import { $, Mode, MODES, save, saveUi, state, ui } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
 import { leaveCab } from './view3d-panel.ts';
 import { renderMotifs } from './motifs-panel.ts';
+import { applyFix } from './closing.ts';
 
 // Panels
 const num = (id: string) => Math.max(100, Number($<HTMLInputElement>(id).value) || 0);
@@ -128,6 +129,7 @@ export function init() {
   $('#tw-rotate').addEventListener('click', () => { if (app.selScenery != null) rotateSel(-15); else { app.note = 'Select a tree, building or platform to rotate it.'; render(); } });
   $('#tw-undo').addEventListener('click', undo);
   $('#status-x').addEventListener('click', () => { app.note = ''; render(); });
+  $('#status-act').addEventListener('click', applyFix);
   $('#pane-parts').addEventListener('click', () => setPane('parts'));
   $('#pane-props').addEventListener('click', () => setPane('proposals'));
   $('#pane-motifs').addEventListener('click', () => setPane('motifs'));
