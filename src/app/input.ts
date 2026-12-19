@@ -1,7 +1,6 @@
 // Mouse and keyboard on the plan: selecting, drawing, dragging, panning and zooming, and typing a length on a side.
 import { toggleTurnout } from './control.ts';
 import { C_TRACK } from '../c-track.ts';
-import { drawPath } from '../draw.ts';
 import { analyse, snapGroup, type WorldConn, worldSamples } from '../layout.ts';
 import { AREAS, kindOf, snapPlatform } from '../scenery.ts';
 import { type Pt, resizeEdge, snap } from '../table.ts';
@@ -9,8 +8,9 @@ import { fitSurface, fitTerrain } from '../terrain.ts';
 import { app, changed, sel, snapshot, station, switches } from './context.ts';
 import { signalAddress, turnoutAddress } from './digital-panel.ts';
 import { startLoop } from './drive.ts';
-import { dragEnd, flip, remaining, removeSelected, rotateSel, selChain, selectAll, undo } from './editing.ts';
-import { addTracksBeside, commitGhost, drawCurve, drawGhost, moveCarry, turnoutInto } from './ghost.ts';
+import { dragEnd, flip, removeSelected, rotateSel, selChain, selectAll, undo } from './editing.ts';
+import { commitGhost, drawGhost, moveCarry, turnoutInto } from './ghost.ts';
+import { drawTowards, releaseDraw } from './closing.ts';
 import { finishArea, resizeBrush, setBrush, startStroke, stroke } from './landscape.ts';
 import { setPane } from './panels.ts';
 import { render, toWorld } from './plan.ts';
@@ -41,7 +41,7 @@ const local = (e: PointerEvent | WheelEvent) => {
 };
 /** Cancels any drag in progress and removes the preview. */
 export function cancelDrag() {
-  app.drag = null; app.ghost = null; app.carry = null;
+  app.drag = null; app.ghost = null; app.carry = null; app.aim = null; app.landing = null;
   document.body.classList.remove('dragging');
   svg.classList.remove('pan');
   $<HTMLElement>('#marquee').style.display = 'none';
@@ -276,15 +276,12 @@ export function init() {
         .sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y))[0] ?? null;
       // if the cursor hovers over existing track, put a turnout in there and join its branch
       const over = to ? undefined : state.pieces.find((q) => q.id !== from.piece && worldSamples(q).some((m) => Math.hypot(m.x - w.x, m.y - w.y) < 24));
-      const key = to ? `${to.piece}:${to.conn}` : over ? `turnout:${over.id}` : '';
-      if (over && key !== app.drag.key) app.ghost = turnoutInto(over, from, w);
-      if (over && app.ghost?.swap) { app.drag.key = key; return drawGhost(); }
-      if (!to || key !== app.drag.key) {
-        const left = remaining(), curve = drawCurve(from, left);
-        app.ghost = drawPath(state.pieces, from, w, to, state.table, state.holes, curve, 900000, left, (ui.tracks ?? 1) > 1);
-        if (!to) addTracksBeside(from);
-      }
-      app.drag.key = key;
+      const turnoutKey = over ? `turnout:${over.id}` : '';
+      if (over && turnoutKey !== app.drag.key) app.ghost = turnoutInto(over, from, w);
+      if (over && app.ghost?.swap) { app.drag.key = turnoutKey; app.aim = null; return drawGhost(); }
+      // onto an open end, onto a landing arrow, or freely
+      const key = drawTowards(from, w, to, reach, app.drag.key);
+      app.drag.key = over ? turnoutKey : key;
       return drawGhost();
     }
     if (app.drag.kind === 'pan') {
@@ -323,8 +320,11 @@ export function init() {
   window.addEventListener('blur', () => { if (app.drag || app.carry || app.ghost) cancelDrag(); });
   svg.addEventListener('pointerup', (e) => {
     if (app.drag?.kind === 'draw') {
-      const done = app.drag.moved ? app.ghost : null;
-      app.drag = null; app.ghost = null;
+      const done = app.drag.moved ? app.ghost : null, from = app.drag.from;
+      app.drag = null;
+      // a red end: nothing is laid, a fix is offered instead
+      if (releaseDraw(from)) { app.ghost = null; return render(); }
+      app.ghost = null;
       if (done?.pieces.length) commitGhost(done.pieces, null, done.swap);
       else drawGhost();
       return;
