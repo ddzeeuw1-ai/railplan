@@ -2,7 +2,7 @@
 import { groundCanvas } from '../ground.ts';
 import { type AreaKind, AREAS, crossings, kindOf, outlineOf, populate, type SceneryItem, sceneryProblems, widthOf } from '../scenery.ts';
 import { type Hole, type Pt } from '../table.ts';
-import { type Brush, brushAmount, edgeDistance, heightAt, edgeLimit, fillSurface, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceColour, surfaceSmooth, SURFACES, tunnels } from '../terrain.ts';
+import { type Brush, brushAmount, heightAt, edgeLimit, paintReach, fillSurface, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceColour, surfaceSmooth, SURFACES, tunnels } from '../terrain.ts';
 import { app, sel, snapshot } from './context.ts';
 import { render } from './plan.ts';
 import { show3d, update3d } from './view3d-panel.ts';
@@ -159,8 +159,7 @@ function applyStroke(w: Pt) {
   const r = brushSize();
   if (app.brush === 'paint' && state.surface) {
     // a cell that reaches over the table edge is painted too, so the paint fills the table right up to its edge
-    const dist = edgeDistance(state.table, state.holes), reach = -state.surface.cell * 0.72;
-    paint(state.surface, w.x, w.y, r / 2, app.paintCode, (x, y) => dist(x, y) > reach);
+    paint(state.surface, w.x, w.y, r / 2, app.paintCode, paintReach(state.table, state.holes, state.surface.cell));
   } else if (app.brush && app.brush !== 'paint' && state.terrain) sculpt(state.terrain, w.x, w.y, r, brushAmount(app.brush, brushStrength()), app.brush, edgeLimit(state.table, state.holes));
   else return false;
   return true;

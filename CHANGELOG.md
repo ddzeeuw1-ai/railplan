@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Painted ground follows the table**: when the table grows or changes shape, the new part gets the
+  table's main ground (meadow stays meadow) instead of staying bare, and painting afterwards no
+  longer leaves a bare band (or a band of hill colours) where the table was enlarged.
+- **No more flicker when zooming out in 3D**: the table top no longer shows through the ground in
+  blocks, and the camera keeps its depth precise at any distance.
 - **Draw double, triple or quadruple track**: set *Tracks side by side* under Drawing, then drag
   from an open end as usual. The other tracks follow beside the one you drag, at the system's track
   spacing, with the matching inner and outer curves (R1 dragged gives R2, R3 and R4 beside it for
