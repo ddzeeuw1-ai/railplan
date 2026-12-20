@@ -34,7 +34,7 @@ export const toWorld = (px: number, py: number): Pt => {
 export function fit() {
   // the table and all track pieces together, so a stray piece also comes into view
   const b = bbox([...state.table, ...state.pieces.flatMap(worldConnectors)]), { W, H } = size();
-  const L = ui.left ? 290 : 10, R = ui.right ? 294 : 10; // room for the sidebars
+  const L = ui.left ? 330 : 40, R = ui.right ? 330 : 40; // room for the sidebars
   const s = Math.min((W - L - R - 80) / b.w, (H - 210) / b.h);
   state.view = { cx: b.x + b.w / 2 - (L - R) / 2 / s, cy: b.y + b.h / 2 - 34 / s, s };
 }
@@ -179,8 +179,8 @@ export function render() {
   // the project's track system decides the parts, the drawing and the trains on offer
   if (RENDER.system !== state.system.track) { useSystem(state.system.track); app.net = null; app.blocks = null; app.disp = null; app.paletteKey = ''; app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance); }
   syncHeightForm();
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#undo,#tw-undo')) b.disabled = !history.length;
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#redo,#tw-redo')) b.disabled = !future.length;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#undo')) b.disabled = !history.length;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#redo')) b.disabled = !future.length;
   if (state.signals.some((sg) => !signalPose(sg))) state.signals = state.signals.filter((sg) => signalPose(sg));
   const { W, H } = size(), v = state.view, u = 1 / v.s; // u = millimeters per pixel
   const t = state.table, n = t.length, editTable = state.mode === 'table';

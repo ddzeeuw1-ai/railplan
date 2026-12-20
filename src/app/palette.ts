@@ -39,7 +39,7 @@ export function renderPalette() {
     if (hemmed) top += `<h2>Fits this spot</h2>${others.map(row).join('') || '<div class="hint">No other piece has exactly this shape.</div>'}`;
     const pairs = pairsFor(target);
     if (pairs.length) top += `<h2>Two pieces instead</h2>` + pairs.map((pr, i) => pairRow(pr, i)).join('');
-  } else if (sel.size > 1) top = `<div class="choice"><b>${sel.size} pieces</b> selected. Drag to move, or use the tool wheel.${platformButtons()}${parallelButtons()}</div>`;
+  } else if (sel.size > 1) top = `<div class="choice"><b>${sel.size} pieces</b> selected. Drag to move, or use the toolbar.${platformButtons()}${parallelButtons()}</div>`;
   const favs = state.favorites.filter((a) => C_TRACK[a] && inSystem(a));
   $('#palette').innerHTML = top + (favs.length ? `<h2>Favourites</h2>${favs.map(row).join('')}` : '') +
     groups.map(([cat, title]) => { const list = Object.values(activeSystem().pieces).filter((p) => p.category === cat); return list.length ? `<h2>${title}</h2>` + list.map((p) => row(p.article)).join('') : ''; }).join('') +
