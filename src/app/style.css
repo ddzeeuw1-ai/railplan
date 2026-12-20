@@ -181,7 +181,11 @@ body[data-mode=project] #mode-project,body[data-mode=table] #mode-table,body[dat
 #wheel button.hub,#twheel button.hub{left:52px;top:52px;width:52px;height:52px;transform:none;background:var(--ink);color:#fff;border:0}
 #wheel button.hub:hover,#twheel button.hub:hover{background:var(--accent)}
 #wheel svg,#twheel svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#wheel .hub svg,#twheel .hub svg{width:22px;height:22px}
+#wheel .hub svg,#twheel .hub svg{width:18px;height:18px}
+/* the hub is split: undo on the left half, redo on the right */
+#wheel button.hub.undo,#twheel button.hub.undo{width:26px;border-radius:26px 0 0 26px;padding-left:4px}
+#wheel button.hub.redo,#twheel button.hub.redo{left:79px;width:25px;border-radius:0 26px 26px 0;padding-right:4px;border-left:1px solid #ffffff40}
+#wheel button.hub:disabled,#twheel button.hub:disabled{background:#8a939b;cursor:default}
 #wheel .cap,#twheel .cap{position:absolute;left:-30px;right:-30px;top:160px;text-align:center;font:11px var(--mono);opacity:.75;white-space:nowrap}
 body:not([data-mode=table]) [data-scenery],body:not([data-mode=table]) [data-area]{pointer-events:none}
 body:not([data-mode=table]) [data-scenery]{cursor:default}
