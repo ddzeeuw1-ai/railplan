@@ -2,7 +2,7 @@
 import { bbox, presets } from '../table.ts';
 import { fillSurface, SURFACES } from '../terrain.ts';
 import { legoTrains, ownedTrains } from '../trains.ts';
-import { app, changed, history, runningIds, sel } from './context.ts';
+import { app, changed, clearHistory, runningIds, sel } from './context.ts';
 import examples from '../../data/examples.json' with { type: 'json' };
 import { designData, esc, keepCurrent, layoutKey, pristine, loadDesign, openFile, readDesigns, renderDesigns, setName, stopViewing } from './designs.ts';
 import { loadOval } from './editing.ts';
@@ -60,7 +60,7 @@ function createProject() {
   const shape = (choice in presets ? choice : 'rect') as 'rect' | 'l' | 'u';
   const w = Math.max(300, Number($<HTMLInputElement>('#np-w').value) || 2400), h = Math.max(300, Number($<HTMLInputElement>('#np-d').value) || 1200);
   const table: Pt[] = mine ? mine.table.map((q) => ({ ...q })) : presets[shape](w, h);
-  history.length = 0; // undo stays within this project
+  clearHistory(); // undo stays within this project
   Object.assign(state, {
     table, holes: mine ? JSON.parse(JSON.stringify(mine.holes)) : [], pieces: [], signals: [], scenery: [], areas: [], terrain: null, nextId: 1,
     // the whole table in one ground surface (meadow, sand…) from the start, if one was picked

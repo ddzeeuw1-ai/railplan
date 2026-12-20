@@ -190,7 +190,8 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   <button id="oval" style="--a:225deg" data-label="Example: C1 oval"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="5"/></svg></button>
   <button id="selall" style="--a:270deg" data-label="Select all · Ctrl/Cmd+A"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" stroke-dasharray="3 2.4"/></svg></button>
   <button id="rotl" style="--a:315deg" data-label="Rotate 15° anticlockwise · Q"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 3.5v4h4"/></svg></button>
-  <button id="undo" class="hub" data-label="Undo · Ctrl/Cmd+Z"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button id="undo" class="hub undo" aria-label="Undo" data-label="Undo · Ctrl/Cmd+Z"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button id="redo" class="hub redo" aria-label="Redo" data-label="Redo · Ctrl/Cmd+Shift+Z"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
   <div class="cap" id="wheel-cap" data-default="Track tools">Track tools</div>
 </div>
 
@@ -203,7 +204,8 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
   <button id="tw-delete" class="only-2d" style="--a:225deg" data-label="Delete selected object · Del"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button>
   <button id="tw-rotate" class="only-2d" style="--a:270deg" data-label="Rotate selected object 15° · E"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 3.5v4h-4"/></svg></button>
   <button id="terrain-clear" style="--a:315deg" data-label="Clear terrain and painted ground"><svg viewBox="0 0 24 24"><path d="M3 19l6-9 4 5 3-3 5 7zM4 4l16 16"/></svg></button>
-  <button id="tw-undo" class="hub" data-label="Undo · Ctrl/Cmd+Z"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button id="tw-undo" class="hub undo" aria-label="Undo" data-label="Undo · Ctrl/Cmd+Z"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+  <button id="tw-redo" class="hub redo" aria-label="Redo" data-label="Redo · Ctrl/Cmd+Shift+Z"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
   <div class="cap" data-default="Table tools">Table tools</div>
 </div>
 <div id="brush-panel" role="group" aria-label="Brush settings">
