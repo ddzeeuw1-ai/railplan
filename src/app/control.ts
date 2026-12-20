@@ -253,6 +253,17 @@ export function renderControlList() {
   if (!box) return;
   const sigs = [...state.signals].sort((a, b) => (a.kind ?? 'block').localeCompare(b.kind ?? 'block') || a.id - b.id);
   const tos = turnouts();
+  // one line in the panel; the full list folds away under it (and the signal box shows it all)
+  const sum = document.getElementById('control-sum');
+  if (sum) {
+    const red = sigs.filter((sg) => sg.kind !== 'distant' && aspectOf(sg) === 'stop').length;
+    const div = tos.filter((p) => turnoutState(p.id)?.diverging).length;
+    const count = [sigs.length === 1 ? '1 signal' : `${sigs.length} signals`, tos.length === 1 ? '1 turnout' : `${tos.length} turnouts`].join(' · ');
+    const now = [red ? (red === 1 ? '1 signal at stop' : `${red} signals at stop`) : 'All signals clear', div ? (div === 1 ? '1 turnout diverging' : `${div} turnouts diverging`) : ''].filter(Boolean).join(' · ');
+    sum.hidden = !sigs.length && !tos.length;
+    sum.dataset.state = red ? 'stop' : 'clear';
+    sum.innerHTML = `<span><b>${count}</b><br>${now}</span>`;
+  }
   box.innerHTML = (sigs.length ? '<h3>Signals</h3>' + sigs.map((sg) => {
     const a = aspectOf(sg);
     return `<div class="row"><svg viewBox="-14 -22 28 44" width="16" height="26">${signalIcon(sg.kind, a)}</svg><b>${signalLabel(sg)}</b><span>${KIND_NAMES[sg.kind ?? 'block'].replace(' signal', '')}: ${a === 'slow' ? 'slow' : ASPECT_NAMES[a]}</span>${sg.kind === 'distant' ? '' : `<button data-sig-toggle="${sg.id}">${sg.red ? 'Clear' : 'Stop'}</button>`}</div>`;
