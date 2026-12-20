@@ -9,7 +9,8 @@ the table and the track you own, shape the landscape in 3D, and drive trains in 
 hand or automatically from block to block, from above or from the cab, by day or by night, in
 sun, rain, snow or fog.
 
-**Use it:** open `dist/index.html` in a browser. No server, no install. The start page offers
+**Use it:** open <https://ddzeeuw1-ai.github.io/railplan/> in a browser, or download
+`dist/index.html` and open that file. No server, no install. The start page offers
 example layouts to open and drive straight away, and a short tour of the screen.
 
 **Build it yourself** (only after changing the code; Node 22.18 or newer):
@@ -56,7 +57,7 @@ Track systems and rolling stock are plain data files, so you can help without wr
 `.github/workflows/pages.yml` puts the built app on GitHub Pages, so it opens from a web address
 and share links open with one click. It is off until switched on: set Settings → Pages → Source to
 *GitHub Actions*, and add the repository variable `PAGES_ENABLED` = `true`. Every push to main then
-publishes.
+publishes. The public copy is at <https://ddzeeuw1-ai.github.io/railplan/>.
 
 ## Sharing a layout
 
