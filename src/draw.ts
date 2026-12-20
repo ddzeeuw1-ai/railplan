@@ -306,3 +306,70 @@ export function turnoutConnect(
   const { cost: _c, ...out } = best;
   return out;
 }
+
+/**
+ * Drawing with a key held: a fixed shape instead of following the cursor freely.
+ * straight: only straight track, as far ahead as the cursor;
+ * corner: straight on, a quarter turn towards the cursor's side, and straight on to the cursor (an L);
+ * uturn: straight on and half a turn back, towards the cursor's side;
+ * curves: only curves of one radius, as far round as comes closest to the cursor.
+ */
+export type DrawShape = 'straight' | 'corner' | 'uturn' | 'curves';
+
+/** The moves of a drawing shape from `start` towards `target`, using only what is `left`. */
+export function shapedPath(start: Pose, target: Pt, shape: DrawShape, curve = baseCurve(), left: Left = null): Move[] {
+  const used = new Map<string, number>();
+  const free = (m: Move) => !left || (left[m.article] ?? 0) - (used.get(m.article) ?? 0) > 0;
+  const take = (m: Move) => { used.set(m.article, (used.get(m.article) ?? 0) + 1); return m; };
+  const h = (start.heading * Math.PI) / 180, dx = target.x - start.x, dy = target.y - start.y;
+  const ahead = dx * Math.cos(h) + dy * Math.sin(h), side = -dx * Math.sin(h) + dy * Math.cos(h);
+  const straights = movesOf().straight;
+  /** Straight pieces, longest first, to cover `d` mm as closely as the pieces allow. */
+  const run = (d: number): Move[] => {
+    const out: Move[] = [];
+    let rest = d;
+    for (let i = 0; i < 40 && rest > 0; i++) {
+      const m = straights.find((s) => s.len <= rest + 12 && free(s)) ?? (rest > (straights.at(-1)?.len ?? 0) / 2 ? [...straights].reverse().find(free) : undefined);
+      if (!m) break;
+      out.push(take(m)); rest -= m.len;
+    }
+    return out;
+  };
+  // curves of the radius in use: the largest angle first (30° for most systems)
+  const family = CURVE_FAMILY[familyOf(curve)].map((a) => movesFor([a]));
+  const radius = arcOf(familyOf(curve)).radius;
+  const turnWay = side >= 0 ? 0 : 1; // via a turns left, via b turns right
+  /** Curves that together turn `deg` degrees towards the cursor's side. */
+  const turn = (deg: number): Move[] => {
+    const out: Move[] = [];
+    let rest = deg;
+    for (let i = 0; i < 48 && rest > 0.5; i++) {
+      const f = family.find((x) => { const a = Math.min(x[0].dh, 360 - x[0].dh); return a <= rest + 0.5 && free(x[turnWay]); });
+      if (!f) break;
+      out.push(take(f[turnWay])); rest -= Math.min(f[0].dh, 360 - f[0].dh);
+    }
+    return out;
+  };
+  if (shape === 'straight') return run(Math.max(0, ahead));
+  if (shape === 'corner') return [...run(ahead - radius), ...turn(90), ...run(Math.abs(side) - radius)];
+  if (shape === 'uturn') return [...run(ahead - radius), ...turn(180)];
+  // curves only: as many as bring the end closest to the cursor, up to a full circle
+  const all = turn(360);
+  let pose = start, best = 0, bd = Math.hypot(dx, dy);
+  all.forEach((m, i) => {
+    pose = step(pose, m);
+    const d = Math.hypot(target.x - pose.x, target.y - pose.y);
+    if (d < bd - 1) { bd = d; best = i + 1; }
+  });
+  return all.slice(0, Math.max(1, best));
+}
+
+/** Track of a fixed shape from the open end `from` towards the cursor (see shapedPath). */
+export function drawShaped(
+  pieces: Placed[], from: WorldConn, cursor: Pt, shape: DrawShape,
+  table: Pt[], holes: Hole[], curve: string, id0: number, left: Left = null, clearance?: number,
+): Drawn {
+  const extra = build(from, shapedPath(from, cursor, shape, curve, left), id0);
+  const a = analyse([...pieces, ...extra], table, holes, clearance);
+  return { pieces: extra, connected: false, clean: !extra.some((p) => a.collisions.has(p.id) || a.outside.has(p.id)) };
+}
