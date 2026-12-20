@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Landscape in 3D**: in the Table tab, forests, villages, lakes, rivers and roads can now be drawn
+  point by point straight onto the ground in the 3D view, and houses, trees and areas can be
+  selected, moved, rotated (Q/E) and deleted (Del) there, as on the plan.
+- **Box select**: the Select all button on the track wheel is now a box tool. Drag a box over part of
+  the track, on the plan or in 3D, to select just that part, then move, rotate or delete it.
+  Shift+drag adds to the selection; Ctrl/Cmd+A still selects everything.
+- **Keys while drawing track**: hold Shift for straight track only, Alt/Option for a 90° corner,
+  Shift+Alt for a U-turn and Ctrl/Cmd for curves only. The keys also work when pressed mid-drag.
+
 - **Painted ground follows the table**: when the table grows or changes shape, the new part gets the
   table's main ground (meadow stays meadow) instead of staying bare, and painting afterwards no
   longer leaves a bare band (or a band of hill colours) where the table was enlarged.
