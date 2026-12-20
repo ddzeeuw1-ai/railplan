@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **New look, with a dark mode**: a calmer, cleaner interface. One bar along the top holds the
+  project name, the four tabs, undo and redo, 2D/3D, Fit, help and Share; the side panels sit
+  against the window edges; the round tool wheels are now a toolbar under the plan. Pick light,
+  dark or automatic (follows your computer) with the half-moon button at the top or under
+  *Appearance* in the Project tab.
+- **Fewer places to look**: save, open and print are in the menu under the project name; the
+  Generator sits above its proposals (Track tab, *Proposals*); the help for each tab is behind the
+  **?** at the top right; and in Drive the list of signals is one line (how many, and whether all
+  are clear), with the full list folded underneath and in the signal box.
 - **Dutch interface**: the whole app can now be used in Dutch (Nederlands) as well as English. Pick
   the language under *Language* in the Project tab or at the bottom of the start page; it switches
   at once and is remembered in this browser. The first time, the app follows the browser's
@@ -9,7 +18,7 @@
 - **Landscape in 3D**: in the Table tab, forests, villages, lakes, rivers and roads can now be drawn
   point by point straight onto the ground in the 3D view, and houses, trees and areas can be
   selected, moved, rotated (Q/E) and deleted (Del) there, as on the plan.
-- **Box select**: the Select all button on the track wheel is now a box tool. Drag a box over part of
+- **Box select**: the Select all button on the track toolbar is now a box tool. Drag a box over part of
   the track, on the plan or in 3D, to select just that part, then move, rotate or delete it.
   Shift+drag adds to the selection; Ctrl/Cmd+A still selects everything.
 - **Keys while drawing track**: hold Shift for straight track only, Alt/Option for a 90° corner,

@@ -10,12 +10,12 @@ const STEPS: Step[] = [
   { title: 'Welcome to Railplan', text: 'A quick look round the screen. Everything is saved in this browser as you go; nothing is uploaded.' },
   { title: 'Four tabs', target: '.tabbar', text: '<b>Project</b>: save, share and print. <b>Table</b>: the table and the landscape. <b>Track</b>: lay the track. <b>Drive</b>: run the trains.' },
   { title: 'Your table', target: '#sec-shape', mode: 'table', text: 'Type the size of your table here, or drag its corners on the plan. Click a small circle to add a corner, for an L or U shape, and add holes where you need to reach in.' },
-  { title: 'Landscape', target: '#twheel', mode: 'table', text: 'The tool wheel holds the landscape tools: raise, lower and smooth hills, paint the ground, and move or delete trees and buildings. Drag those from the list on the right.' },
+  { title: 'Landscape', target: '#twheel', mode: 'table', text: 'The toolbar under the plan holds the landscape tools: raise, lower and smooth hills, paint the ground, and move or delete trees and buildings. Drag those from the list on the right.' },
   { title: 'Laying track', target: '#right', mode: 'track', text: 'Drag a piece from this list onto the table; near an open end it snaps on. Or drag from a red dot on the plan and the track follows the cursor. Click a piece to select it, then Delete removes it.' },
-  { title: 'Let the app help', target: '#sec-gen', mode: 'track', text: '<b>Generate proposals</b> makes whole layouts that fit your table and the track you own. <b>Motifs</b> (top right) are ready-made stations, loops and yards to drop on an open end.' },
-  { title: '2D and 3D', target: '.viewbar', mode: 'track', text: 'Switch between the plan and the 3D view. In 3D, drag to turn the view, scroll to zoom; you can also lay track and shape the hills there.' },
+  { title: 'Let the app help', target: '#right .seg', mode: 'track', text: '<b>Proposals</b> (top right) makes whole layouts that fit your table and the track you own. <b>Motifs</b> are ready-made stations, loops and yards to drop on an open end.' },
+  { title: '2D and 3D', target: '.views', mode: 'track', text: 'Switch between the plan and the 3D view. In 3D, drag to turn the view, scroll to zoom; you can also lay track and shape the hills there.' },
   { title: 'Drive', target: '#left', mode: 'drive', text: 'Start the trains, or set one to <b>Automatic</b> and the dispatcher runs it from block to block, with signals. Build each train on the right.' },
-  { title: 'Keep your work', target: '#sec-files', mode: 'project', text: '<b>Save as file</b> (or Ctrl/Cmd+S) makes a backup you can open on any computer; you can also drop a file on the window. A <b>share link</b> carries the whole layout inside the link.' },
+  { title: 'Keep your work', target: '#proj-btn', mode: 'project', text: 'The menu under the project name has <b>Save as file</b> (or Ctrl/Cmd+S), which makes a backup you can open on any computer; you can also drop a file on the window. <b>Share</b>, at the top right, copies a link that carries the whole layout.' },
 ];
 
 const box = $<HTMLElement>('#tour');
@@ -24,7 +24,6 @@ let at = 0, before: Mode = 'track';
 function show() {
   const s = STEPS[at];
   if (s.mode && state.mode !== s.mode) { setMode(s.mode); render(); }
-  if (s.target === '#sec-files') ($<HTMLDetailsElement>('#sec-files').open = true);
   const el = s.target ? document.querySelector<HTMLElement>(s.target) : null;
   const r = el?.getBoundingClientRect();
   const seen = !!r && r.width > 0 && r.height > 0 && getComputedStyle(el!).visibility !== 'hidden';
