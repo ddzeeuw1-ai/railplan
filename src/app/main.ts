@@ -32,6 +32,7 @@ import { init as initTour } from './tour.ts';
 import { init as initDrawKeys } from './draw-keys.ts';
 import { init as initSelectBox } from './select-box.ts';
 import { initControl } from './control.ts';
+import { init as initLanguage } from './i18n.ts';
 import { startLoop } from './drive.ts';
 
 // Entry point: wires up every part of the interface, then draws the saved layout.
@@ -58,6 +59,9 @@ initTour();
 initDrawKeys();
 initSelectBox();
 initControl(() => { render(); if (state.mode === 'drive') renderTrains(); }, startLoop);
+// The language comes after the other parts have set up their text (some copy labels into
+// tooltips), and before the first drawing: from here on it translates whatever changes.
+initLanguage();
 document.body.dataset.view = '2d';
 
 renderStock();

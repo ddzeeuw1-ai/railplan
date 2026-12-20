@@ -1,4 +1,5 @@
 // Project tab: printing to scale, and saving and opening designs.
+import { translateNow } from './i18n.ts';
 import { C_TRACK, SYSTEMS } from '../c-track.ts';
 import { LAYOUT_VERSION, migrateLayout } from '../migrate.ts';
 import { type Placed } from '../layout.ts';
@@ -30,6 +31,7 @@ function printSheet() {
     <h2>Parts list${inv.enabled ? ' and shopping list' : ''}</h2>
     <table><tr><th>Article</th><th>Description</th><th>Needed</th>${inv.enabled ? '<th>Owned</th><th>To buy</th>' : ''}</tr>${rows}</table>
     <p>Track length ${(app.ana.length / 1000).toFixed(2)} m · ${state.pieces.length} track pieces · table ${Math.round(b.w)} × ${Math.round(b.h)} mm</p>`;
+  translateNow();
   window.print();
 }
 // Designs: kept under a name in this browser, and saved to or opened from a file

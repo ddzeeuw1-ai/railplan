@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Dutch interface**: the whole app can now be used in Dutch (Nederlands) as well as English. Pick
+  the language under *Language* in the Project tab or at the bottom of the start page; it switches
+  at once and is remembered in this browser. The first time, the app follows the browser's
+  language. Other languages can be added as one file each (see *Interface language* in the README).
 - **Landscape in 3D**: in the Table tab, forests, villages, lakes, rivers and roads can now be drawn
   point by point straight onto the ground in the 3D view, and houses, trees and areas can be
   selected, moved, rotated (Q/E) and deleted (Del) there, as on the plan.
