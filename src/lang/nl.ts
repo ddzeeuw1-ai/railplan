@@ -293,6 +293,7 @@ export const nl: Language = {
     'Rotate selected object 15° · E': 'Geselecteerd object 15° draaien · E',
     'Clear terrain and painted ground': 'Terrein en geschilderde grond wissen',
     'Undo · Ctrl/Cmd+Z': 'Ongedaan maken · Ctrl/Cmd+Z',
+    'Redo · Ctrl/Cmd+Shift+Z': 'Opnieuw · Ctrl/Cmd+Shift+Z',
     'Brush settings': 'Penseelinstellingen',
     Brush: 'Penseel',
     Strength: 'Sterkte',

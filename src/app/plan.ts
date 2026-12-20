@@ -11,7 +11,7 @@ import { heightAt } from '../terrain.ts';
 import { poseAt } from '../sim.ts';
 import { BANKS, supportsOf } from '../supports.ts';
 import { area, bbox, type Hole, holeArea, isSimple, perimeter, type Pt, signedArea } from '../table.ts';
-import { app, one, sel } from './context.ts';
+import { app, future, history, one, sel } from './context.ts';
 import { drawTrain, switchMarks } from './drive.ts';
 import { selChain } from './editing.ts';
 import { drawGhost } from './ghost.ts';
@@ -179,6 +179,8 @@ export function render() {
   // the project's track system decides the parts, the drawing and the trains on offer
   if (RENDER.system !== state.system.track) { useSystem(state.system.track); app.net = null; app.blocks = null; app.disp = null; app.paletteKey = ''; app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance); }
   syncHeightForm();
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#undo,#tw-undo')) b.disabled = !history.length;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#redo,#tw-redo')) b.disabled = !future.length;
   if (state.signals.some((sg) => !signalPose(sg))) state.signals = state.signals.filter((sg) => signalPose(sg));
   const { W, H } = size(), v = state.view, u = 1 / v.s; // u = millimeters per pixel
   const t = state.table, n = t.length, editTable = state.mode === 'table';
