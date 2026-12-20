@@ -4,7 +4,7 @@ import { presets } from '../table.ts';
 import { app, changed, runningIds, sel, snapshot } from './context.ts';
 import { tellSpeed } from './digital-panel.ts';
 import { renderTrains } from './drive.ts';
-import { flip, loadOval, mirrorSel, removeSelected, rotateSel, selectAll, undo } from './editing.ts';
+import { flip, loadOval, mirrorSel, removeSelected, rotateSel, undo } from './editing.ts';
 import { cancelDrag, commitEdit } from './input.ts';
 import { BRUSH_NOTE, setBrush } from './landscape.ts';
 import { fit, render } from './plan.ts';
@@ -151,7 +151,6 @@ export function init() {
     save(); render();
   });
   $('#flip').addEventListener('click', flip);
-  $('#selall').addEventListener('click', selectAll);
   $('#rotl').addEventListener('click', () => rotateSel(15));
   $('#rotr').addEventListener('click', () => rotateSel(-15));
   $('#mirror').addEventListener('click', mirrorSel);

@@ -67,7 +67,8 @@ svg text[data-edge]{fill:var(--accent);text-decoration:underline}
 
 .piece.dim{opacity:.38}
 .choice{margin-top:10px;padding:7px 9px;border:1.5px solid var(--accent);font-size:12px;line-height:1.4}
-#marquee{position:absolute;display:none;border:1.5px dashed var(--accent);background:#c2553a14;pointer-events:none}
+body.box-select[data-mode="track"] svg#plan{cursor:crosshair}
+#marquee{position:fixed;z-index:5;display:none;border:1.5px dashed var(--accent);background:#c2553a14;pointer-events:none}
 
 .piece{user-select:none;-webkit-user-select:none;touch-action:none}
 body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!important;-webkit-user-select:none!important}
@@ -136,7 +137,7 @@ h1 .version{font:11px var(--mono);font-weight:normal;opacity:.55;vertical-align:
 section[class^="t-"]{display:none}
 body[data-mode=project] .t-project,body[data-mode=table] .t-table,body[data-mode=track] .t-track,body[data-mode=drive] .t-drive{display:block}
 body:not([data-mode=track]) #wheel,body:not([data-mode=table]) #twheel{display:none}
-#twheel button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+#twheel button.on,#wheel button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
 /* brush settings, next to the table wheel while a brush is in hand */
 #brush-panel{display:none;position:absolute;left:calc(var(--lw) + 22px);bottom:238px;width:252px;z-index:4;background:#fbfaf5;border:1.5px solid var(--ink);padding:8px 10px 8px;font-size:12px;transition:left .22s ease}
 body[data-mode=table][data-brush]:not([data-brush=""]) #brush-panel{display:block}
@@ -262,6 +263,7 @@ body.brushing[data-view="3d"] .brush-hint{display:inline-block}
 body.brushing[data-view="3d"] .orbit-hint{display:none}
 .viewhint{position:absolute;top:56px;left:50%;transform:translateX(-50%);pointer-events:none;white-space:nowrap}
 .viewhint span{font:11px var(--mono);color:#4a5560;background:rgba(251,250,245,.82);padding:2px 8px}
+.viewhint .draw-hint{display:none}body.drawing-track .viewhint .draw-hint{display:inline-block}body.drawing-track .viewhint .only-3d{display:none}
 @media print{.viewhint{display:none!important}}
 
 /* motifs pane */

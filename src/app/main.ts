@@ -29,6 +29,8 @@ import { init as initSharePanel, openFromAddress } from './share-panel.ts';
 import { init as initDecals } from './decals-panel.ts';
 import { init as initMotifs } from './motifs-panel.ts';
 import { init as initTour } from './tour.ts';
+import { init as initDrawKeys } from './draw-keys.ts';
+import { init as initSelectBox } from './select-box.ts';
 import { initControl } from './control.ts';
 import { startLoop } from './drive.ts';
 
@@ -53,6 +55,8 @@ initSharePanel();
 initDecals();
 initMotifs();
 initTour();
+initDrawKeys();
+initSelectBox();
 initControl(() => { render(); if (state.mode === 'drive') renderTrains(); }, startLoop);
 document.body.dataset.view = '2d';
 

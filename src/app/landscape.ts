@@ -223,13 +223,12 @@ export function init() {
   $('#assets').addEventListener('click', (e) => {
     const row = (e.target as Element).closest('[data-area-tool]');
     if (!row || app.skipAreaClick) return;
-    // drawing an area point by point happens on the plan (in 3D, an area is dragged onto the ground)
-    if (app.is3d) show3d(false);
+    // an area is drawn point by point, on the plan or on the ground in 3D (or dragged onto the table whole)
     setBrush(null);
     const kind = row.getAttribute('data-area-tool') as AreaKind;
     app.areaTool = { kind, pts: [] };
-    sel.clear(); app.selConn = null;
-    app.note = `Drawing a ${AREAS[kind].name.toLowerCase()}: click the ${AREAS[kind].line ? 'points of the line' : 'corners'} on the table. Click the last point again${AREAS[kind].line ? '' : ' or the first one'}, or press Enter, to finish. Esc cancels.`;
+    sel.clear(); app.selConn = null; app.selArea = null; app.selScenery = null;
+    app.note = `Drawing a ${AREAS[kind].name.toLowerCase()}: click the ${AREAS[kind].line ? 'points of the line' : 'corners'} on the ${app.is3d ? 'ground' : 'table'}. Click the last point again${AREAS[kind].line ? '' : ' or the first one'}, or press Enter, to finish. Esc cancels.`;
     render();
   });
   // ground surfaces: pick one and paint; Erase paints the bare table back
