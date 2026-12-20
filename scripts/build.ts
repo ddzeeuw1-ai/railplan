@@ -31,6 +31,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
       <div class="hint" style="margin:0 0 6px">Your layout is saved in this browser as you work. Save it under a name to keep several; saved designs also stay in this browser, so save a file now and then as a backup.</div>
       <div id="designs"></div>
       <div class="row wrap" style="margin-top:6px"><button id="design-new">New project…</button><button id="start-open">Start page</button><button id="tour-again">Take the tour</button></div>
+      <div class="row" style="margin-top:6px"><label for="language">Language</label><select id="language" data-language style="width:auto"></select></div>
     </details>
     <details class="sec" id="sec-decals"><summary>Logos on the trains</summary>
       <div class="hint" style="margin:0 0 6px">The app paints liveries but no operator logos. If you have an image of the logo you want (a PNG or SVG, ideally on a transparent background), choose it here: it is painted where the logo goes on the NS 1600 and the ICR coaches. It stays in this browser and is not shared.</div>
@@ -259,7 +260,7 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
     <div class="row"><input id="start-link" type="text" placeholder="Paste a layout link" aria-label="Shared layout link" style="flex:1;min-width:0"><button id="start-link-open">Open</button></div>
    </section>
   </div>
-  <footer><div class="row wrap" style="justify-content:space-between"><label class="check" style="font-weight:400"><input type="checkbox" id="start-show"> Show this page when the app opens</label><button id="tour-start">Take the tour</button></div><p class="about">Railplan is source-available for non-commercial use (PolyForm Noncommercial 1.0.0); its track and rolling-stock data are CC BY 4.0. Not affiliated with or endorsed by Märklin, Trix, Roco, PIKO, the LEGO Group or any railway.</p></footer>
+  <footer><div class="row wrap" style="justify-content:space-between"><label class="check" style="font-weight:400"><input type="checkbox" id="start-show"> Show this page when the app opens</label><span class="row" style="gap:8px"><select id="start-language" data-language aria-label="Language" style="width:auto"></select><button id="tour-start">Take the tour</button></span></div><p class="about">Railplan is source-available for non-commercial use (PolyForm Noncommercial 1.0.0); its track and rolling-stock data are CC BY 4.0. Not affiliated with or endorsed by Märklin, Trix, Roco, PIKO, the LEGO Group or any railway.</p></footer>
  </div>
 </div>
 

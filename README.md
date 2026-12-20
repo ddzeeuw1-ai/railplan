@@ -161,6 +161,22 @@ buffer). A train that cannot get on for a while turns back. With *Automatic bloc
 signals turn red by themselves when the block beyond is taken, also for trains driven by hand.
 Turnout and signal changes go to the Central Station as for manual driving.
 
+## Interface language
+
+The interface is in English or Dutch: pick it under *Language* in the Project tab or at the bottom
+of the start page. The first time, the app follows the browser's language; after that it keeps your
+choice in this browser. Switching takes effect at once, without a reload.
+
+The app is written in English. `src/app/i18n.ts` translates the page as it is drawn, using a list
+per language in `src/lang/` that maps the English text on screen to that language. `{name}` in a
+text stands for a number or a name, so one line covers "running 42 mm/s" and every other speed.
+To add a language, copy `src/lang/nl.ts`, translate the right-hand sides and add it to
+`src/lang/index.ts`; `npm test` checks that no translation drops or invents a placeholder. Open the
+app with `#i18n` at the end of the address and run `railplanMissing()` in the browser console to
+list the text you have seen that the list does not have yet (names of locomotives, sets and track
+systems stay as they are). Text you add to the app needs a line in each language list, or it shows
+in English.
+
 ## Layout of the code
 
 | Path | What it holds |
@@ -198,6 +214,7 @@ Turnout and signal changes go to the Central Station as for manual driving.
 | `src/sky.ts` | Time of day: sun and moon, sky colours, when lamps come on |
 | `src/weather.ts` | Weather: cloud, rain, snow and fog, and what they do to the light |
 | `src/share.ts` | Share links: layout → compressed code and back |
+| `src/i18n.ts`, `src/lang/` | Interface languages: the translator, and the list of text for each language (Dutch in `nl.ts`) |
 | `src/migrate.ts` | Brings layouts saved by older versions up to date |
 | `src/app/` | The editor, one module per part of the interface (see below) |
 | `src/showroom/` | The rolling-stock showroom page |
@@ -208,7 +225,7 @@ undo, simulation). Each other module covers one part of the interface — `plan.
 plan), `input.ts` (mouse and keyboard), `editing.ts`, `palette.ts`, `ghost.ts`, `closing.ts`, `panels.ts`,
 `table-panel.ts`, `height-panel.ts`, `stock-panel.ts`, `landscape.ts`, `signals.ts`,
 `generator-panel.ts`, `motifs-panel.ts`, `drive.ts`, `control.ts` (turnouts, signals, routes), `signal-box.ts`, `digital-panel.ts`, `view3d-panel.ts`, `edit3d.ts` (editing the track in 3D), `designs.ts`,
-`start.ts`, `share-panel.ts`, `decals-panel.ts` — and does its wiring in an `init()` function.
+`start.ts`, `share-panel.ts`, `decals-panel.ts`, `i18n.ts` (the interface language) — and does its wiring in an `init()` function.
 
 Still to check against the real thing: the roadbed width (estimated at 40 mm) and the derived
 dimensions marked with `note` in `systems/marklin-c.json`.
