@@ -44,6 +44,24 @@ test('forest and village fill their area, keep clear of the track and are repeat
   assert.equal(populate({ id: 3, kind: 'lake', pts: forest.pts }, track).length, 0);
 });
 
+test('forest and village keep off roads, rivers and lakes', () => {
+  const forest: Area = { id: 1, kind: 'forest', pts: [{ x: 200, y: 300 }, { x: 1400, y: 300 }, { x: 1400, y: 900 }, { x: 200, y: 900 }] };
+  const road: Area = { id: 2, kind: 'road', pts: [{ x: 100, y: 450 }, { x: 1500, y: 450 }] };
+  const river: Area = { id: 3, kind: 'river', pts: [{ x: 800, y: 200 }, { x: 800, y: 1000 }] };
+  const lake: Area = { id: 4, kind: 'lake', pts: [{ x: 1000, y: 650 }, { x: 1300, y: 650 }, { x: 1300, y: 850 }, { x: 1000, y: 850 }] };
+  const all = populate(forest, []), trees = populate(forest, [], [], [road, river, lake]);
+  assert.ok(trees.length > 40 && trees.length < all.length);
+  for (const t of trees) for (const p of [...outline(t), t]) {
+    assert.ok(Math.abs(p.y - 450) > 45 / 2, 'a tree stands on the road');
+    assert.ok(Math.abs(p.x - 800) > 70 / 2, 'a tree stands in the river');
+    assert.ok(!pointInPolygon(p, lake.pts), 'a tree stands in the lake');
+  }
+  // trees by a road do grow when the road is somewhere else
+  assert.ok(all.some((t) => Math.abs(t.y - 450) < 20));
+  const houses = populate({ ...forest, kind: 'village' }, [], [], [road]);
+  assert.ok(houses.every((h) => outline(h).every((p) => Math.abs(p.y - 450) > 45 / 2)));
+});
+
 test('track over a river gives a bridge, over a road a level crossing', () => {
   const track = line(6);
   const river: Area = { id: 1, kind: 'river', pts: [{ x: 700, y: 200 }, { x: 700, y: 1000 }] };
