@@ -150,14 +150,21 @@ export const AREAS: Record<AreaKind, { name: string; line: boolean; width: numbe
 };
 const rand = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
-/** The trees or houses that fill a forest or village; they keep clear of the track and are the same every time. */
-export function populate(area: Area, pieces: Placed[], holes: Hole[] = []): SceneryItem[] {
+/**
+ * The trees or houses that fill a forest or village; they keep clear of the track and of roads,
+ * rivers and lakes (`others`, the table's other areas), and are the same every time.
+ */
+export function populate(area: Area, pieces: Placed[], holes: Hole[] = [], others: Area[] = []): SceneryItem[] {
   if (area.kind !== 'forest' && area.kind !== 'village') return [];
   if (area.pts.length < 3) return [];
   const shape = outlineOf(area);
   const b = bbox(shape), rnd = rand(area.id * 7919 + 13), out: SceneryItem[] = [];
   const samples = pieces.flatMap(worldSamples).filter((q) => q.x > b.x - 150 && q.x < b.x + b.w + 150 && q.y > b.y - 150 && q.y < b.y + b.h + 150);
   const step = area.kind === 'forest' ? 62 : 170;
+  const near = (a: Area) => { const ab = bbox(a.pts), m = (a.width ?? AREAS[a.kind].width) / 2 + 200; return ab.x < b.x + b.w + m && b.x < ab.x + ab.w + m && ab.y < b.y + b.h + m && b.y < ab.y + ab.h + m; };
+  const lines = groundLines(others.filter((a) => a.id !== area.id && AREAS[a.kind].line && near(a)));
+  const lakes = others.filter((a) => a.id !== area.id && a.kind === 'lake' && a.pts.length > 2 && near(a)).map(outlineOf);
+  const wet = (p: Pt) => onGroundLine(lines, p.x, p.y, 6) || lakes.some((l) => pointInPolygon(p, l));
   for (let y = b.y + step / 2; y < b.y + b.h; y += step) for (let x = b.x + step / 2; x < b.x + b.w; x += step) {
     const r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd();
     const kind = area.kind === 'forest' ? (r3 < 0.42 ? 'deciduous' : r3 < 0.52 ? 'birch' : r3 < 0.86 ? 'conifer' : 'shrub') : r3 < 0.7 ? 'house' : 'shed';
@@ -165,6 +172,7 @@ export function populate(area: Area, pieces: Placed[], holes: Hole[] = []): Scen
     const pts = [...outline(item), { x: item.x, y: item.y }];
     if (!pts.every((p) => pointInPolygon(p, shape) && clearOf(p, [{ x: -1e6, y: -1e6 }, { x: 1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: -1e6, y: 1e6 }], holes, 0))) continue;
     if (samples.some((q) => pts.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < TRACK_CLEARANCE + 8))) continue;
+    if (pts.some(wet)) continue;
     // houses keep a garden's width apart: two jittered neighbours could stand inside each other
     if (area.kind === 'village') {
       const bb = bbox(outline(item)), gap = 12;

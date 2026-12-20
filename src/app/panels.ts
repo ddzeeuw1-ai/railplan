@@ -4,7 +4,7 @@ import { presets } from '../table.ts';
 import { app, changed, runningIds, sel, snapshot } from './context.ts';
 import { tellSpeed } from './digital-panel.ts';
 import { renderTrains } from './drive.ts';
-import { flip, loadOval, mirrorSel, removeSelected, rotateSel, selectAll, undo } from './editing.ts';
+import { flip, loadOval, mirrorSel, redo, removeSelected, rotateSel, selectAll, undo } from './editing.ts';
 import { cancelDrag, commitEdit } from './input.ts';
 import { BRUSH_NOTE, setBrush } from './landscape.ts';
 import { fit, render } from './plan.ts';
@@ -128,6 +128,7 @@ export function init() {
   $('#tw-delete').addEventListener('click', () => { if (app.selScenery != null || app.selArea != null) removeSelected(); else { app.note = 'Select an object or area first.'; render(); } });
   $('#tw-rotate').addEventListener('click', () => { if (app.selScenery != null) rotateSel(-15); else { app.note = 'Select a tree, building or platform to rotate it.'; render(); } });
   $('#tw-undo').addEventListener('click', undo);
+  $('#tw-redo').addEventListener('click', redo);
   $('#status-x').addEventListener('click', () => { app.note = ''; render(); });
   $('#status-act').addEventListener('click', applyFix);
   $('#pane-parts').addEventListener('click', () => setPane('parts'));
@@ -157,6 +158,7 @@ export function init() {
   $('#mirror').addEventListener('click', mirrorSel);
   $('#del').addEventListener('click', removeSelected);
   $('#undo').addEventListener('click', undo);
+  $('#redo').addEventListener('click', redo);
   $('#oval').addEventListener('click', loadOval);
   $('#clear').addEventListener('click', () => { app.ghost = null; app.drag = null; app.carry = null; if (!state.pieces.length) return render(); snapshot(); state.pieces = []; app.selConn = null; app.last = null; sel.clear(); changed(); });
 }

@@ -4,7 +4,7 @@ import { LAYOUT_VERSION, migrateLayout } from '../migrate.ts';
 import { type Placed } from '../layout.ts';
 import { kindOf, sceneryCounts, type SceneryItem } from '../scenery.ts';
 import { bbox } from '../table.ts';
-import { app, changed, history, runningIds, sel } from './context.ts';
+import { app, changed, clearHistory, runningIds, sel } from './context.ts';
 import { grownItems } from './landscape.ts';
 import { fit, layers, render } from './plan.ts';
 import { showStart } from './start.ts';
@@ -43,7 +43,7 @@ export function loadDesign(d: any, withStock: boolean) {
   migrateLayout(d);
   if (d?.app !== 'modelspoor' || !Array.isArray(d.table) || d.table.length < 3 || !Array.isArray(d.pieces) || d.pieces.some((q: Placed) => !C_TRACK[q.article]))
     throw new Error('unknown file');
-  history.length = 0; // undo stays within this design
+  clearHistory(); // undo stays within this design
   Object.assign(state, {
     table: d.table, pieces: d.pieces, nextId: d.nextId ?? Math.max(0, ...d.pieces.map((q: Placed) => q.id)) + 1, holes: Array.isArray(d.holes) ? d.holes : [],
     trains: Array.isArray(d.trains) && d.trains.length ? d.trains : state.trains,

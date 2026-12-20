@@ -176,6 +176,7 @@ export function init() {
     if (c.spot && !state.signals.some((sg) => sg.piece === c.spot!.piece && sg.conn === c.spot!.conn)) {
       const id = Math.max(0, ...state.signals.map((sg) => sg.id)) + 1;
       const kind = (c.kind.split(':')[1] ?? 'block') as SignalKind;
+      snapshot();
       state.signals.push({ id, ...c.spot, red: kind !== 'distant', kind });
       app.selSignal = id; sel.clear();
       save();
