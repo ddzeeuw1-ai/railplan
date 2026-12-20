@@ -1,4 +1,4 @@
-// The tabs, side panels, tool wheels and the properties of the selected object.
+// The tabs, side panels, toolbars and the properties of the selected object.
 import { AREAS, kindOf } from '../scenery.ts';
 import { presets } from '../table.ts';
 import { app, changed, runningIds, sel, snapshot } from './context.ts';
@@ -25,7 +25,7 @@ export function setMode(m: Mode) {
   save(); render();
   if (m === 'drive') renderTrains();
 }
-// each wheel names the button under the cursor in its caption
+// each toolbar button names what it does in its tooltip
 // in 3D there is nothing to select: the arrow puts the brush away and the view turns with the mouse again
 const capText = (b: HTMLButtonElement) => (b.id === 'tw-select' && app.is3d ? 'No brush: look around · Esc' : b.dataset.label!);
 export function setPane(p: 'parts' | 'proposals' | 'motifs') {
@@ -54,7 +54,7 @@ export function renderObjSel() {
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   if (it) {
-    box.innerHTML = `<b>${kindOf(it.kind)!.name}</b> selected. Drag it to move it; rotate it with the wheel or Q and E.<div class="row wrap"><button data-o="del">Delete</button></div>`;
+    box.innerHTML = `<b>${kindOf(it.kind)!.name}</b> selected. Drag it to move it; rotate it with the toolbar or Q and E.<div class="row wrap"><button data-o="del">Delete</button></div>`;
     return;
   }
   const def = AREAS[ar!.kind], w = ar!.width ?? def.width;
@@ -65,23 +65,7 @@ export function renderObjSel() {
 }
 
 /** Wires up this part of the interface; called once at start-up. */
-/**
- * The left panel is only as tall as its content. When there is room below it, the tool wheel
- * (and the brush settings, if they fit too) sit there instead of beside the panel.
- */
-function fitTools() {
-  const left = $<HTMLElement>('#left'), brush = $<HTMLElement>('#brush-panel');
-  const free = window.innerHeight - left.getBoundingClientRect().bottom;
-  const wheel = free >= 48 + 178 + 14;
-  document.body.classList.toggle('tools-under', wheel);
-  document.body.classList.toggle('brush-under', wheel && free >= 238 + (brush.offsetHeight || 190) + 14);
-}
-
 export function init() {
-  const ro = new ResizeObserver(fitTools);
-  ro.observe($('#left')); ro.observe($('#left .side-body')); ro.observe($('#brush-panel'));
-  window.addEventListener('resize', fitTools);
-
   for (const key of ['rect', 'l', 'u'] as const)
     $(`#shape-${key}`).addEventListener('click', () => {
       state.table = presets[key](num('#table-w'), num('#table-d'));
@@ -111,24 +95,17 @@ export function init() {
     if (d.id in ui.open) d.open = ui.open[d.id];
     d.addEventListener('toggle', () => { ui.open[d.id] = d.open; saveUi(); });
   }
-  for (const wheel of document.querySelectorAll<HTMLElement>('.wheel')) {
-    const cap = wheel.querySelector<HTMLElement>('.cap')!;
-    for (const b of wheel.querySelectorAll<HTMLButtonElement>('button')) {
-      b.setAttribute('aria-label', b.dataset.label!);
-      b.title = b.dataset.label!;
-      const show = () => { cap.textContent = capText(b); };
-      b.addEventListener('pointerenter', show); b.addEventListener('focus', show);
-      b.addEventListener('pointerleave', () => { cap.textContent = cap.dataset.default!; });
-      b.addEventListener('blur', () => { cap.textContent = cap.dataset.default!; });
-    }
+  // the toolbars: each button says what it does when pointed at
+  for (const b of document.querySelectorAll<HTMLButtonElement>('.toolbar button')) {
+    b.setAttribute('aria-label', b.dataset.label!);
+    b.title = b.dataset.label!;
+    b.addEventListener('pointerenter', () => { b.title = capText(b); });
   }
   $('#tw-select').addEventListener('click', () => { setBrush(null); app.areaTool = null; app.note = ''; render(); });
   for (const [id, k] of [['tw-raise', 'raise'], ['tw-lower', 'lower'], ['tw-smooth', 'smooth'], ['tw-paint', 'paint']] as const)
-    $(`#${id}`).addEventListener('click', () => { setBrush(app.brush === k ? null : k); app.note = app.brush === 'paint' ? 'Pick a surface next to the wheel and drag over the ground. Esc stops.' : app.brush ? BRUSH_NOTE : ''; render(); });
+    $(`#${id}`).addEventListener('click', () => { setBrush(app.brush === k ? null : k); app.note = app.brush === 'paint' ? 'Pick a surface above the toolbar and drag over the ground. Esc stops.' : app.brush ? BRUSH_NOTE : ''; render(); });
   $('#tw-delete').addEventListener('click', () => { if (app.selScenery != null || app.selArea != null) removeSelected(); else { app.note = 'Select an object or area first.'; render(); } });
   $('#tw-rotate').addEventListener('click', () => { if (app.selScenery != null) rotateSel(-15); else { app.note = 'Select a tree, building or platform to rotate it.'; render(); } });
-  $('#tw-undo').addEventListener('click', undo);
-  $('#tw-redo').addEventListener('click', redo);
   $('#status-x').addEventListener('click', () => { app.note = ''; render(); });
   $('#status-act').addEventListener('click', applyFix);
   $('#pane-parts').addEventListener('click', () => setPane('parts'));

@@ -44,6 +44,42 @@ export const nl: Language = {
     Untitled: 'Naamloos',
 
     // ── Window and view bar ────────────────────────────────────────────────
+    // Top bar, project menu, help and appearance
+    'Project menu': 'Projectmenu',
+    'Railplan v{v}': 'Railplan v{v}',
+    'Ctrl/Cmd+S': 'Ctrl/Cmd+S',
+    Undo: 'Ongedaan maken',
+    Redo: 'Opnieuw',
+    View: 'Weergave',
+    Share: 'Delen',
+    'Copy a link that carries the whole layout': 'Kopieer een link die de hele baan bevat',
+    Appearance: 'Weergave (licht/donker)',
+    'Appearance: automatic': 'Weergave: automatisch',
+    'Appearance: light': 'Weergave: licht',
+    'Appearance: dark': 'Weergave: donker',
+    Light: 'Licht',
+    Dark: 'Donker',
+    'Tabs:': 'Tabbladen:',
+    'holds your saved designs, the parts list and what you own;': 'bevat je opgeslagen ontwerpen, de onderdelenlijst en wat je hebt;',
+    'the table and the landscape;': 'de tafel en het landschap;',
+    'laying track;': 'spoor leggen;',
+    'running the trains.': 'de treinen laten rijden.',
+    'Files:': 'Bestanden:',
+    'the menu under the project name, at the top left, saves the design as a file (Ctrl/Cmd+S) and opens one; you can also drop a file on the window.':
+      'het menu onder de projectnaam, linksboven, slaat het ontwerp op als bestand (Ctrl/Cmd+S) en opent er een; je kunt een bestand ook op het venster laten vallen.',
+    'copies a link that carries the whole layout (not your stock).': 'kopieert een link die de hele baan bevat (niet je voorraad).',
+    'Undo and redo are at the top right (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z).': 'Ongedaan maken en opnieuw staan rechtsboven (Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z).',
+    // Signals in Drive, in one line
+    'All signals and turnouts': 'Alle seinen en wissels',
+    'All signals clear': 'Alle seinen veilig',
+    '{n} signals': '{n} seinen',
+    '1 signal': '1 sein',
+    '{n} turnouts': '{n} wissels',
+    '1 turnout': '1 wissel',
+    '{n} signals at stop': '{n} seinen op stop',
+    '1 signal at stop': '1 sein op stop',
+    '{n} turnouts diverging': '{n} wissels afbuigend',
+    '1 turnout diverging': '1 wissel afbuigend',
     'Railplan – model railway layout designer': 'Railplan – ontwerp je modelspoorbaan',
     'Keep a copy': 'Kopie bewaren',
     'Back to my layout': 'Terug naar mijn baan',
@@ -277,15 +313,15 @@ export const nl: Language = {
     'Shape:': 'Vorm:',
     'type a dimension here, or click a red dimension on the drawing. Drag a corner to change the shape; click a small circle to add a corner, double-click a corner to remove it. Drag a hole to move it; its red square resizes it.':
       'typ hier een maat, of klik op een rode maat in de tekening. Sleep een hoek om de vorm te veranderen; klik op een rondje om een hoek toe te voegen, dubbelklik op een hoek om hem te verwijderen. Sleep een gat om het te verplaatsen; met het rode vierkantje verander je de grootte.',
-    'Tool wheel:': 'Gereedschapswiel:',
-    'the wheel at the bottom left holds all the landscape tools: select and move, the terrain brushes (raise, lower, smooth), ground paint, delete, rotate, clear terrain and, in the middle, undo. The brushes open the 3D view; next to the wheel you then set the brush size and strength, or pick the surface to paint. [ and ] make the brush smaller and bigger.':
-      'het wiel linksonder bevat al het landschapsgereedschap: selecteren en verplaatsen, de terreinpenselen (ophogen, verlagen, egaliseren), grond schilderen, verwijderen, draaien, terrein wissen en, in het midden, ongedaan maken. De penselen openen de 3D-weergave; naast het wiel stel je dan de grootte en sterkte van het penseel in, of kies je de ondergrond om te schilderen. [ en ] maken het penseel kleiner en groter.',
+    'Toolbar:': 'Gereedschapsbalk:',
+    'the bar under the plan holds all the landscape tools: select and move, the terrain brushes (raise, lower, smooth), ground paint, rotate, delete and clear terrain. The brushes open the 3D view; above the bar you then set the brush size and strength, or pick the surface to paint. [ and ] make the brush smaller and bigger.':
+      'de balk onder de tekening bevat al het landschapsgereedschap: selecteren en verplaatsen, de terreinpenselen (ophogen, verlagen, egaliseren), grond schilderen, draaien, verwijderen en terrein wissen. De penselen openen de 3D-weergave; boven de balk stel je dan de grootte en sterkte van het penseel in, of kies je de ondergrond om te schilderen. [ en ] maken het penseel kleiner en groter.',
     'Terrain:': 'Terrein:',
     'pick a brush (Raise, Lower, Smooth) and drag over the ground in the 3D view to sculpt hills and mountains. Strength sets how fast a brush raises, lowers or smooths. Where terrain rises well above the track, a tunnel with portals appears; lower terrain is cut away beside the track.':
       'kies een penseel (Ophogen, Verlagen, Egaliseren) en sleep in de 3D-weergave over de grond om heuvels en bergen te vormen. Sterkte bepaalt hoe snel een penseel ophoogt, verlaagt of egaliseert. Waar het terrein ruim boven het spoor uitkomt, verschijnt een tunnel met portalen; lager terrein wordt naast het spoor weggegraven.',
     'Ground:': 'Grond:',
-    'pick Paint ground on the wheel, choose a surface next to it and drag over the ground or the hills; Erase brings back the bare table.':
-      'kies Grond schilderen op het wiel, kies ernaast een ondergrond en sleep over de grond of de heuvels; Gum brengt de kale tafel terug.',
+    'pick Paint ground on the toolbar, choose a surface above it and drag over the ground or the hills; Erase brings back the bare table.':
+      'kies Grond schilderen op de gereedschapsbalk, kies erboven een ondergrond en sleep over de grond of de heuvels; Gum brengt de kale tafel terug.',
     'Moving around:': 'Rondkijken:',
     'W A S D or the arrow keys move the view, in 2D and in 3D.': 'W A S D of de pijltjestoetsen verplaatsen het beeld, in 2D en in 3D.',
     'Objects:': 'Objecten:',
@@ -321,7 +357,7 @@ export const nl: Language = {
     'Terrain and painted ground cleared. Undo brings them back.': 'Terrein en geschilderde grond gewist. Ongedaan maken haalt ze terug.',
     'The whole table is now {surface}. Paint other ground on top, or Undo.': 'De hele tafel is nu {surface}. Schilder er andere grond overheen, of maak het ongedaan.',
     'Painted ground cleared. Undo brings it back.': 'Geschilderde grond gewist. Ongedaan maken haalt hem terug.',
-    'Pick a surface next to the wheel and drag over the ground. Esc stops.': 'Kies naast het wiel een ondergrond en sleep over de grond. Esc stopt.',
+    'Pick a surface above the toolbar and drag over the ground. Esc stops.': 'Kies boven de gereedschapsbalk een ondergrond en sleep over de grond. Esc stopt.',
     'Select an object or area first.': 'Selecteer eerst een object of gebied.',
     'Select a tree, building or platform to rotate it.': 'Selecteer een boom, gebouw of perron om het te draaien.',
 
@@ -370,14 +406,14 @@ export const nl: Language = {
     'Drawing a {kind}: click the corners on the {where}. Click the last point again or the first one, or press Enter, to finish. Esc cancels.': 'Een {kind} tekenen: klik de hoeken op de {where}. Klik nog eens op het laatste of het eerste punt, of druk op Enter, om af te ronden. Esc annuleert.',
     '~ table': 'tafel',
     '~ ground': 'grond',
-    'Shape the terrain and paint the ground here in 3D with the tool wheel. Click a forest, village, lake, river or road on the right and click its points on the ground, or drag it, a tree or a building onto the ground. Drag what is there to move it, Q/E rotates and Del deletes. The table shape and holes are done in 2D.':
-      'Vorm hier in 3D het terrein en schilder de grond met het gereedschapswiel. Klik rechts op een bos, dorp, meer, rivier of weg en klik de punten op de grond, of sleep het, een boom of een gebouw op de grond. Sleep wat er staat om het te verplaatsen, Q/E draait en Del verwijdert. De vorm van de tafel en de gaten doe je in 2D.',
+    'Shape the terrain and paint the ground here in 3D with the toolbar under the view. Click a forest, village, lake, river or road on the right and click its points on the ground, or drag it, a tree or a building onto the ground. Drag what is there to move it, Q/E rotates and Del deletes. The table shape and holes are done in 2D.':
+      'Vorm hier in 3D het terrein en schilder de grond met de gereedschapsbalk onder het beeld. Klik rechts op een bos, dorp, meer, rivier of weg en klik de punten op de grond, of sleep het, een boom of een gebouw op de grond. Sleep wat er staat om het te verplaatsen, Q/E draait en Del verwijdert. De vorm van de tafel en de gaten doe je in 2D.',
     'click the ground: add a point · click the last point or press Enter: finish · Esc: cancel · drag: rotate': 'klik op de grond: punt toevoegen · klik op het laatste punt of druk op Enter: afronden · Esc: annuleren · slepen: draaien',
     'click the ground: add a point · click the first or last point or press Enter: finish · Esc: cancel · drag: rotate': 'klik op de grond: punt toevoegen · klik op het eerste of laatste punt of druk op Enter: afronden · Esc: annuleren · slepen: draaien',
     'drag a house, tree or area: move · Q/E: rotate · Del: delete · drag the ground: rotate · right-drag: pan · scroll: zoom': 'huis, boom of gebied slepen: verplaatsen · Q/E: draaien · Del: verwijderen · grond slepen: draaien · rechts slepen: verschuiven · scrollen: zoomen',
     'Drag the object onto the table. You can then move, rotate and delete it.': 'Sleep het object op de tafel. Daarna kun je het verplaatsen, draaien en verwijderen.',
     'selected. Drag it along the track (it snaps beside straight pieces); turn it with Q and E.': 'geselecteerd. Sleep het langs het spoor (het klikt vast naast rechte stukken); draai het met Q en E.',
-    'selected. Drag it to move it; rotate it with the wheel or Q and E.': 'geselecteerd. Sleep om het te verplaatsen; draai het met het wiel of met Q en E.',
+    'selected. Drag it to move it; rotate it with the toolbar or Q and E.': 'geselecteerd. Sleep om het te verplaatsen; draai het met de gereedschapsbalk of met Q en E.',
     'selected. Drag a point to reshape; click a small circle to add a point; double-click a point to remove it.': 'geselecteerd. Sleep een punt om de vorm te veranderen; klik op een rondje om een punt toe te voegen; dubbelklik op een punt om het te verwijderen.',
     Delete: 'Verwijderen',
     'Round corners': 'Ronde hoeken',
@@ -465,8 +501,8 @@ export const nl: Language = {
     'Replace:': 'Vervangen:',
     'click a piece in the layout and pick another on the right.': 'klik op een stuk in de baan en kies rechts een ander.',
     'Select:': 'Selecteren:',
-    'Shift+click, Shift+drag for a box, Ctrl/Cmd+A for all; drag the selection to move it. The wheel at the bottom left holds undo, rotate, mirror and delete.':
-      'Shift+klik, Shift+slepen voor een kader, Ctrl/Cmd+A voor alles; sleep de selectie om haar te verplaatsen. Het wiel linksonder bevat ongedaan maken, draaien, spiegelen en verwijderen.',
+    'Shift+click, Shift+drag for a box, Ctrl/Cmd+A for all; drag the selection to move it. The toolbar under the plan holds rotate, mirror and delete; undo and redo are at the top right.':
+      'Shift+klik, Shift+slepen voor een kader, Ctrl/Cmd+A voor alles; sleep de selectie om haar te verplaatsen. De gereedschapsbalk onder de tekening bevat draaien, spiegelen en verwijderen; ongedaan maken en opnieuw staan rechtsboven.',
     'Height:': 'Hoogte:',
     'select a continuous run; an': 'selecteer een doorlopend stuk spoor; er verschijnen een',
     'appear at its ends and can be dragged along the track.': 'aan de uiteinden, die je langs het spoor kunt slepen.',
@@ -516,7 +552,7 @@ export const nl: Language = {
     Parts: 'Stukken',
     Motifs: 'Motieven',
     Proposals: 'Voorstellen',
-    'No proposals yet. Click "Generate proposals" on the left.': 'Nog geen voorstellen. Klik links op "Voorstellen maken".',
+    'No proposals yet. Choose what matters to you above and click "Generate proposals".': 'Nog geen voorstellen. Kies hierboven wat je belangrijk vindt en klik op "Voorstellen maken".',
     Straight: 'Recht',
     Curves: 'Bochten',
     Turnouts: 'Wissels',
@@ -527,7 +563,7 @@ export const nl: Language = {
     'Add to favourites': 'Aan favorieten toevoegen',
     'selected. Click a piece to replace it; any piece fits an open end.': 'geselecteerd. Klik op een stuk om het te vervangen; elk stuk past aan een open eind.',
     'selected. Click a piece to replace it.': 'geselecteerd. Klik op een stuk om het te vervangen.',
-    'selected. Drag to move, or use the tool wheel.': 'geselecteerd. Sleep om te verplaatsen, of gebruik het gereedschapswiel.',
+    'selected. Drag to move, or use the toolbar.': 'geselecteerd. Sleep om te verplaatsen, of gebruik de gereedschapsbalk.',
     '{n} pieces': '{n} stukken',
     'Fits this spot': 'Past op deze plek',
     'No other piece has exactly this shape.': 'Geen ander stuk heeft precies deze vorm.',
@@ -1057,22 +1093,22 @@ export const nl: Language = {
     'Your table': 'Je tafel',
     'Type the size of your table here, or drag its corners on the plan. Click a small circle to add a corner, for an L or U shape, and add holes where you need to reach in.':
       'Typ hier de afmetingen van je tafel, of sleep de hoeken op het plan. Klik op een rondje om een hoek toe te voegen, voor een L- of U-vorm, en maak gaten waar je erbij moet kunnen.',
-    'The tool wheel holds the landscape tools: raise, lower and smooth hills, paint the ground, and move or delete trees and buildings. Drag those from the list on the right.':
-      'Het gereedschapswiel bevat het landschapsgereedschap: heuvels ophogen, verlagen en egaliseren, de grond schilderen, en bomen en gebouwen verplaatsen of verwijderen. Die sleep je uit de lijst rechts.',
+    'The toolbar under the plan holds the landscape tools: raise, lower and smooth hills, paint the ground, and move or delete trees and buildings. Drag those from the list on the right.':
+      'De gereedschapsbalk onder de tekening bevat het landschapsgereedschap: heuvels ophogen, verlagen en egaliseren, de grond schilderen, en bomen en gebouwen verplaatsen of verwijderen. Die sleep je uit de lijst rechts.',
     'Laying track': 'Spoor leggen',
     'Drag a piece from this list onto the table; near an open end it snaps on. Or drag from a red dot on the plan and the track follows the cursor. Click a piece to select it, then Delete removes it.':
       'Sleep een stuk uit deze lijst op de tafel; bij een open eind klikt het vast. Of sleep vanaf een rode stip op het plan en het spoor volgt de cursor. Klik op een stuk om het te selecteren, dan verwijdert Delete het.',
     'Let the app help': 'Laat de app helpen',
-    'makes whole layouts that fit your table and the track you own.': 'maakt hele banen die passen op je tafel en bij het spoor dat je hebt.',
-    '(top right) are ready-made stations, loops and yards to drop on an open end.': '(rechtsboven) zijn kant-en-klare stations, lussen en rangeerterreinen om op een open eind te zetten.',
+    '(top right) makes whole layouts that fit your table and the track you own.': '(rechtsboven) maakt hele banen die passen op je tafel en bij het spoor dat je hebt.',
+    'are ready-made stations, loops and yards to drop on an open end.': 'zijn kant-en-klare stations, lussen en rangeerterreinen om op een open eind te zetten.',
     '2D and 3D': '2D en 3D',
     'Switch between the plan and the 3D view. In 3D, drag to turn the view, scroll to zoom; you can also lay track and shape the hills there.': 'Wissel tussen het plan en de 3D-weergave. Sleep in 3D om het beeld te draaien en scroll om te zoomen; je kunt er ook spoor leggen en de heuvels vormen.',
     'Start the trains, or set one to': 'Start de treinen, of zet er een op',
     'and the dispatcher runs it from block to block, with signals. Build each train on the right.': 'en de treindienstleider laat hem van blok naar blok rijden, met seinen. Stel rechts elke trein samen.',
     'Keep your work': 'Bewaar je werk',
-    '(or Ctrl/Cmd+S) makes a backup you can open on any computer; you can also drop a file on the window. A': '(of Ctrl/Cmd+S) maakt een reservekopie die je op elke computer kunt openen; je kunt een bestand ook op het venster laten vallen. Een',
-    'share link': 'deellink',
-    'carries the whole layout inside the link.': 'bevat de hele baan in de link zelf.',
+    'The menu under the project name has': 'Het menu onder de projectnaam heeft',
+    '(or Ctrl/Cmd+S), which makes a backup you can open on any computer; you can also drop a file on the window.': '(of Ctrl/Cmd+S), waarmee je een reservekopie maakt die je op elke computer kunt openen; je kunt een bestand ook op het venster laten vallen.',
+    ', at the top right, copies a link that carries the whole layout.': ', rechtsboven, kopieert een link die de hele baan bevat.',
 
     // ── Track pieces, track systems and sets ──────────────────────────────
     'Straight {l} mm': 'Recht {l} mm',
