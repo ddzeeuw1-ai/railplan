@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Dutch interface**: the whole app can now be used in Dutch (Nederlands) as well as English. Pick
+  the language under *Language* in the Project tab or at the bottom of the start page; it switches
+  at once and is remembered in this browser. The first time, the app follows the browser's
+  language. Other languages can be added as one file each (see *Interface language* in the README).
 - **Painted ground follows the table**: when the table grows or changes shape, the new part gets the
   table's main ground (meadow stays meadow) instead of staying bare, and painting afterwards no
   longer leaves a bare band (or a band of hill colours) where the table was enlarged.
