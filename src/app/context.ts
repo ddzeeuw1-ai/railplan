@@ -72,7 +72,13 @@ export const app = {
 export const sel = new Set<number>(); // selected track pieces
 export const one = () => (sel.size === 1 ? [...sel][0] : null);
 export const history: string[] = [];
-export const snapshot = (whole = false) => { history.push(JSON.stringify({ pieces: state.pieces, nextId: state.nextId, signals: state.signals, scenery: state.scenery, areas: state.areas, ...(whole ? { table: state.table, holes: state.holes, trains: state.trains, terrain: state.terrain, surface: state.surface } : {}) })); if (history.length > 200) history.shift(); };
+/** Steps taken back with Undo, for Redo; any new change clears it. */
+export const future: string[] = [];
+/** The editable design as one undo step; `whole` adds the table, trains and landscape. */
+export const capture = (whole = false) => JSON.stringify({ pieces: state.pieces, nextId: state.nextId, signals: state.signals, scenery: state.scenery, areas: state.areas, ...(whole ? { table: state.table, holes: state.holes, trains: state.trains, terrain: state.terrain, surface: state.surface } : {}) });
+export const snapshot = (whole = false) => { history.push(capture(whole)); if (history.length > 200) history.shift(); future.length = 0; };
+/** Forgets undo and redo, for another design or project. */
+export const clearHistory = () => { history.length = 0; future.length = 0; };
 /** Keeps hills on the table: off the table and in holes there is no terrain, and it slopes down to the edges. */
 export const keepTerrainOnTable = () => {
   if (state.terrain) { state.terrain = fitTerrain(state.terrain, state.table); clampTerrain(state.terrain, edgeLimit(state.table, state.holes)); }

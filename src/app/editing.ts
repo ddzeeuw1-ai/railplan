@@ -4,7 +4,7 @@ import { chainOf, type Link } from '../elevation.ts';
 import { analyse, attach, exitOf, inheritLevel, fitPlacements, matedConnectors, mates, mirrorPieces, replacements, rotatePieces, type WorldConn, worldConnectors, worldSamples, zOf } from '../layout.ts';
 import { bbox } from '../table.ts';
 import { kindOf, platformsBeside } from '../scenery.ts';
-import { app, changed, history, one, sel, snapshot } from './context.ts';
+import { app, capture, changed, future, history, one, sel, snapshot } from './context.ts';
 import { fit, render } from './plan.ts';
 import { save, state } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
@@ -77,7 +77,7 @@ export function removeSelected() {
   app.note = '';
   if (app.selArea != null) { snapshot(); state.areas = state.areas.filter((x) => x.id !== app.selArea); app.selArea = null; save(); return render(); }
   if (app.selScenery != null) { snapshot(); state.scenery = state.scenery.filter((x) => x.id !== app.selScenery); app.selScenery = null; save(); return render(); }
-  if (app.selSignal != null) { state.signals = state.signals.filter((sg) => sg.id !== app.selSignal); app.selSignal = null; save(); return render(); }
+  if (app.selSignal != null) { snapshot(); state.signals = state.signals.filter((sg) => sg.id !== app.selSignal); app.selSignal = null; save(); return render(); }
   const ids = sel.size ? new Set(sel) : new Set(app.last ? [app.last.id] : []);
   if (!state.pieces.some((p) => ids.has(p.id))) return;
   snapshot();
@@ -87,11 +87,14 @@ export function removeSelected() {
   if (app.ana.open[0]) app.selConn = { piece: app.ana.open[0].piece, conn: app.ana.open[0].conn };
   changed();
 }
-export function undo() {
+/** Puts back a saved step, after keeping where we are now on the other stack (undo ↔ redo). */
+function restore(from: string[], to: string[]) {
   app.note = '';
-  const prev = history.pop();
+  const prev = from.pop();
   if (!prev) return;
   const old = JSON.parse(prev);
+  to.push(capture(!!old.table));
+  if (to.length > 200) to.shift();
   const tableMoved = old.table && JSON.stringify(old.table) !== JSON.stringify(state.table);
   Object.assign(state, old);
   sel.clear(); app.last = null; app.selConn = null; app.selScenery = null; app.selSignal = null; app.selArea = null;
@@ -99,11 +102,13 @@ export function undo() {
   if (tableMoved) fit();
   changed();
 }
+export const undo = () => restore(history, future);
+export const redo = () => restore(future, history);
 /** The selection, or the whole track if nothing is selected. */
 const selection = () => (sel.size ? new Set(sel) : new Set(state.pieces.map((p) => p.id)));
 export function rotateSel(deg: number) {
   const sc = state.scenery.find((x) => x.id === app.selScenery);
-  if (sc) { sc.rot = (((sc.rot + deg) % 360) + 360) % 360; save(); return render(); }
+  if (sc) { snapshot(); sc.rot = (((sc.rot + deg) % 360) + 360) % 360; save(); return render(); }
   const ids = selection();
   if (!ids.size) return;
   snapshot();

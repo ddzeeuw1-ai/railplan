@@ -39,11 +39,15 @@ export function sceneryLayer(u: number): string {
 const grown = new Map<number, { key: string; items: SceneryItem[] }>();
 /** The trees and houses that fill the forests and villages. */
 export function grownItems(): SceneryItem[] {
+  // regrown when the track moves, or a road, river or lake is drawn, moved or reshaped
+  const lines = state.areas.filter((a) => a.kind !== 'forest' && a.kind !== 'village');
+  const world = JSON.stringify([state.pieces.map((p) => [p.article, Math.round(p.x), Math.round(p.y), Math.round(p.rot)]), state.holes, lines]);
   return state.areas.flatMap((a) => {
-    const key = JSON.stringify(a) + '|' + state.pieces.length + '|' + app.ana.length.toFixed(0) + '|' + state.holes.length;
+    if (a.kind !== 'forest' && a.kind !== 'village') return [];
+    const key = JSON.stringify(a) + '|' + world;
     const hit = grown.get(a.id);
     if (hit?.key === key) return hit.items;
-    const items = populate(a, state.pieces, state.holes);
+    const items = populate(a, state.pieces, state.holes, lines);
     grown.set(a.id, { key, items });
     return items;
   });
