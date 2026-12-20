@@ -8,7 +8,15 @@ import { fitSurface, fitTerrain } from '../terrain.ts';
 import { app, changed, sel, snapshot, station, switches } from './context.ts';
 import { signalAddress, turnoutAddress } from './digital-panel.ts';
 import { startLoop } from './drive.ts';
-import { dragEnd, flip, removeSelected, rotateSel, selChain, selectAll, undo } from './editing.ts';
+import { dragEnd, flip, redo, removeSelected, rotateSel, selChain, selectAll, undo } from './editing.ts';
+/** Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z and Ctrl+Y redo. */
+function undoKey(e: KeyboardEvent): boolean {
+  if (!(e.metaKey || e.ctrlKey)) return false;
+  const k = e.key.toLowerCase();
+  if (k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return true; }
+  if (k === 'y' && e.ctrlKey) { e.preventDefault(); redo(); return true; }
+  return false;
+}
 import { commitGhost, drawGhost, moveCarry, turnoutInto } from './ghost.ts';
 import { drawTowards, releaseDraw } from './closing.ts';
 import { finishArea, resizeBrush, setBrush, startStroke, stroke } from './landscape.ts';
@@ -363,10 +371,10 @@ export function init() {
     if (app.is3d) {
       // in 3D: Esc leaves the cab or puts the brush away; undo works; in the Track tab the track keys work as on the plan
       if (e.key === 'Escape' && (app.cabId != null || app.brush)) { if (app.cabId != null) leaveCab(); if (app.brush) { setBrush(null); app.note = ''; render(); } return; }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
+      if (undoKey(e)) return;
       if (state.mode !== 'track' || app.cabId != null || dragging3d()) return;
     }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return undo(); }
+    if (undoKey(e)) return;
     const key = e.key.toLowerCase();
     if (state.mode === 'table') {
       if (key === 'q' && app.selScenery != null) rotateSel(15);

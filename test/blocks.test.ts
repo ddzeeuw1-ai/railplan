@@ -89,3 +89,23 @@ test('automatic running: several trains for ten minutes without collision or dea
     assert.ok(longest < 30, `${p.name}: all trains stood still for ${longest.toFixed(1)} s`);
   }
 });
+
+test('only the track along a platform is a station stop, not a track near it', async () => {
+  const { snapPlatform } = await import('../src/scenery.ts');
+  const a = chain([['24188'], ['24188'], ['24188']], { x: 0, y: 0, heading: 0 }, 1);
+  // a second line 128 mm away on the platform side, and one 77.5 mm away on the other side
+  const b = chain([['24188'], ['24188'], ['24188']], { x: 0, y: 128, heading: 0 }, 11);
+  const c = chain([['24188'], ['24188'], ['24188']], { x: 0, y: -77.5, heading: 0 }, 21);
+  const pieces = [...a, ...b, ...c];
+  const plat = snapPlatform('platform', { x: 280, y: 60 }, [a[1]])!;
+  assert.ok(plat);
+  const net = buildNetwork(pieces), bl = buildBlocks(pieces, net, { scenery: [{ id: 1, kind: 'platform', ...plat }] });
+  const stopOf = (id: number) => bl.sections[bl.of.get(id)!].stop; // (loose ends make the other lines sidings)
+  assert.equal(stopOf(2), 'station');
+  assert.notEqual(stopOf(12), 'station');
+  assert.notEqual(stopOf(22), 'station');
+  // an island platform serves the tracks on both its faces
+  const d = chain([['24188'], ['24188'], ['24188']], { x: 0, y: 108, heading: 0 }, 31);
+  const both = [...a, ...d], bn = buildBlocks(both, buildNetwork(both), { scenery: [{ id: 1, kind: 'platform', ...plat }] });
+  assert.equal(bn.sections[bn.of.get(32)!].stop, 'station');
+});
