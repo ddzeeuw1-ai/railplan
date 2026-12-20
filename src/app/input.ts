@@ -26,6 +26,8 @@ import { $, edit, save, state, svg, ui } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
 import { leaveCab } from './view3d-panel.ts';
 import { dragging3d } from './edit3d.ts';
+import { drawShape, freeNote, noteKeys, shapedGhost, whileDrawing } from './draw-keys.ts';
+import { boxOn, hideBox, selectInBox, setBox, showBox } from './select-box.ts';
 
 // Mouse and keys
 export type Drag =
@@ -34,7 +36,7 @@ export type Drag =
   | { kind: 'layout'; x: number; y: number; moved: boolean }
   | { kind: 'hole'; id: number; dx: number; dy: number }
   | { kind: 'holeSize'; id: number }
-  | { kind: 'marquee'; x0: number; y0: number }
+  | { kind: 'marquee'; x0: number; y0: number; add: boolean }
   | { kind: 'end'; which: 'A' | 'B'; fixed: { id: number; conn: string } }
   | { kind: 'scenery'; id: number; dx: number; dy: number; moved: boolean }
   | { kind: 'area'; id: number; x: number; y: number; moved: boolean }
@@ -50,9 +52,10 @@ const local = (e: PointerEvent | WheelEvent) => {
 /** Cancels any drag in progress and removes the preview. */
 export function cancelDrag() {
   app.drag = null; app.ghost = null; app.carry = null; app.aim = null; app.landing = null;
+  whileDrawing(null);
   document.body.classList.remove('dragging');
   svg.classList.remove('pan');
-  $<HTMLElement>('#marquee').style.display = 'none';
+  hideBox();
   render();
 }
 
@@ -109,6 +112,30 @@ function moveKey(e: KeyboardEvent, down: boolean): boolean {
     if (!moveFrame) moveFrame = requestAnimationFrame(moveStep);
   } else held.delete(k);
   return true;
+}
+
+/** The preview while drawing from an open end with the cursor at `p` (screen pixels on the plan). */
+let drawLast: { x: number; y: number } | null = null;
+function drawAt(p: { x: number; y: number }) {
+  if (app.drag?.kind !== 'draw') return;
+  const w = toWorld(p.x, p.y), from = app.drag.from, reach = 28 / state.view.s;
+  // if the cursor hovers over another open end, join it exactly
+  const to = app.ana.open.filter((c) => c !== from && Math.hypot(c.x - w.x, c.y - w.y) <= reach)
+    .sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y))[0] ?? null;
+  // a key held: a fixed shape (straight only, a 90° corner, …) instead of following the cursor
+  const shape = to ? null : drawShape();
+  if (shape) { app.drag.key = `shape:${shape}`; shapedGhost(from, w, shape); return drawGhost(); }
+  freeNote();
+  if (app.drag.key.startsWith('shape:')) app.drag.key = '';
+  // if the cursor hovers over existing track, put a turnout in there and join its branch
+  const over = to ? undefined : state.pieces.find((q) => q.id !== from.piece && worldSamples(q).some((m) => Math.hypot(m.x - w.x, m.y - w.y) < 24));
+  const turnoutKey = over ? `turnout:${over.id}` : '';
+  if (over && turnoutKey !== app.drag.key) app.ghost = turnoutInto(over, from, w);
+  if (over && app.ghost?.swap) { app.drag.key = turnoutKey; app.aim = null; return drawGhost(); }
+  // onto an open end, onto a landing arrow, or freely
+  const key = drawTowards(from, w, to, reach, app.drag.key);
+  app.drag.key = over ? turnoutKey : key;
+  return drawGhost();
 }
 
 export function init() {
@@ -200,7 +227,10 @@ export function init() {
       app.selConn = { piece: Number(piece), conn }; sel.clear(); app.last = null;
       const from = app.ana.open.find((c) => c.piece === Number(piece) && c.conn === conn);
       render();
-      if (from) { app.drag = { kind: 'draw', from, x: p.x, y: p.y, moved: false, key: '' }; svg.setPointerCapture(e.pointerId); }
+      if (from) {
+        app.drag = { kind: 'draw', from, x: p.x, y: p.y, moved: false, key: '' }; svg.setPointerCapture(e.pointerId);
+        drawLast = null; whileDrawing(() => { if (drawLast && app.drag?.kind === 'draw' && app.drag.moved) drawAt(drawLast); });
+      }
       return;
     }
     if (el.hasAttribute('data-hole-size')) app.drag = { kind: 'holeSize', id: Number(el.getAttribute('data-hole-size')) };
@@ -233,7 +263,7 @@ export function init() {
       app.drag = { kind: 'layout', x: p.x, y: p.y, moved: false };
       render();
     } else {
-      if (state.mode === 'track' && e.shiftKey) app.drag = { kind: 'marquee', x0: p.x, y0: p.y };
+      if (state.mode === 'track' && (e.shiftKey || boxOn())) app.drag = { kind: 'marquee', x0: p.x, y0: p.y, add: e.shiftKey };
       else {
         if (sel.size || app.selScenery != null || app.selArea != null) { sel.clear(); render(); }
         app.drag = { kind: 'pan', x: p.x, y: p.y }; svg.classList.add('pan');
@@ -278,19 +308,9 @@ export function init() {
     if (app.drag.kind === 'draw') {
       if (!app.drag.moved && Math.hypot(p.x - app.drag.x, p.y - app.drag.y) < 5) return;
       app.drag.moved = true;
-      const w = toWorld(p.x, p.y), from = app.drag.from, reach = 28 / state.view.s;
-      // if the cursor hovers over another open end, join it exactly
-      const to = app.ana.open.filter((c) => c !== from && Math.hypot(c.x - w.x, c.y - w.y) <= reach)
-        .sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y))[0] ?? null;
-      // if the cursor hovers over existing track, put a turnout in there and join its branch
-      const over = to ? undefined : state.pieces.find((q) => q.id !== from.piece && worldSamples(q).some((m) => Math.hypot(m.x - w.x, m.y - w.y) < 24));
-      const turnoutKey = over ? `turnout:${over.id}` : '';
-      if (over && turnoutKey !== app.drag.key) app.ghost = turnoutInto(over, from, w);
-      if (over && app.ghost?.swap) { app.drag.key = turnoutKey; app.aim = null; return drawGhost(); }
-      // onto an open end, onto a landing arrow, or freely
-      const key = drawTowards(from, w, to, reach, app.drag.key);
-      app.drag.key = over ? turnoutKey : key;
-      return drawGhost();
+      noteKeys(e);
+      drawLast = p;
+      return drawAt(p);
     }
     if (app.drag.kind === 'pan') {
       state.view.cx -= (p.x - app.drag.x) / state.view.s;
@@ -311,8 +331,7 @@ export function init() {
       app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance);
       render();
     } else if (app.drag.kind === 'marquee') {
-      const k = $<HTMLElement>('#marquee');
-      Object.assign(k.style, { display: 'block', left: `${Math.min(p.x, app.drag.x0)}px`, top: `${Math.min(p.y, app.drag.y0)}px`, width: `${Math.abs(p.x - app.drag.x0)}px`, height: `${Math.abs(p.y - app.drag.y0)}px` });
+      showBox(app.drag.x0, app.drag.y0, p.x, p.y);
     } else {
       if (!app.drag.moved && Math.hypot(p.x - app.drag.x, p.y - app.drag.y) < 4) return;
       if (!app.drag.moved) { snapshot(); app.drag.moved = true; app.last = null; }
@@ -328,6 +347,7 @@ export function init() {
   window.addEventListener('blur', () => { if (app.drag || app.carry || app.ghost) cancelDrag(); });
   svg.addEventListener('pointerup', (e) => {
     if (app.drag?.kind === 'draw') {
+      whileDrawing(null); freeNote();
       const done = app.drag.moved ? app.ghost : null, from = app.drag.from;
       app.drag = null;
       // a red end: nothing is laid, a fix is offered instead
@@ -341,10 +361,10 @@ export function init() {
     if (app.drag?.kind === 'scenery' || app.drag?.kind === 'area' || app.drag?.kind === 'brush' || app.drag?.kind === 'apt') { app.drag = null; save(); return render(); }
     if (app.drag?.kind === 'marquee') {
       const p = local(e), a = toWorld(Math.min(p.x, app.drag.x0), Math.max(p.y, app.drag.y0)), b = toWorld(Math.max(p.x, app.drag.x0), Math.min(p.y, app.drag.y0));
-      for (const q of state.pieces) if (worldSamples(q).some((w) => w.x >= a.x && w.x <= b.x && w.y >= a.y && w.y <= b.y)) sel.add(q.id);
-      $<HTMLElement>('#marquee').style.display = 'none';
-      app.drag = null; app.selConn = null;
-      return render();
+      const add = app.drag.add;
+      app.drag = null;
+      if (ui.pane !== 'parts') setPane('parts');
+      return selectInBox(state.pieces.filter((q) => worldSamples(q).some((w) => w.x >= a.x && w.x <= b.x && w.y >= a.y && w.y <= b.y)).map((q) => q.id), add);
     }
     if (app.drag?.kind === 'layout' && app.drag.moved) {
       // a moved group snaps onto an open end nearby
@@ -372,7 +392,7 @@ export function init() {
       // in 3D: Esc leaves the cab or puts the brush away; undo works; in the Track tab the track keys work as on the plan
       if (e.key === 'Escape' && (app.cabId != null || app.brush)) { if (app.cabId != null) leaveCab(); if (app.brush) { setBrush(null); app.note = ''; render(); } return; }
       if (undoKey(e)) return;
-      if (state.mode !== 'track' || app.cabId != null || dragging3d()) return;
+      if ((state.mode !== 'track' && state.mode !== 'table') || app.cabId != null || dragging3d()) return;
     }
     if (undoKey(e)) return;
     const key = e.key.toLowerCase();
@@ -390,7 +410,7 @@ export function init() {
     if (key === 'q') rotateSel(15);
     if (key === 'e') rotateSel(-15);
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelected(); }
-    if (e.key === 'Escape') { sel.clear(); app.selScenery = null; app.selSignal = null; cancelDrag(); app.note = ''; render(); }
+    if (e.key === 'Escape') { sel.clear(); app.selScenery = null; app.selSignal = null; cancelDrag(); app.note = ''; if (boxOn()) setBox(false); render(); }
   });
   edit.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') commitEdit();
