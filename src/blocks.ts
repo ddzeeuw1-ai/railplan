@@ -5,7 +5,7 @@
 // siding that ends at a buffer) and whether it is long enough for a train to wait in.
 import { C_TRACK } from './c-track.ts';
 import { type Placed } from './layout.ts';
-import { kindOf, type SceneryItem } from './scenery.ts';
+import { kindOf, PLATFORM_EDGE, type SceneryItem } from './scenery.ts';
 import { type Head, type Network, poseAt, type Train } from './sim.ts';
 
 export interface Section {
@@ -94,14 +94,25 @@ export function buildBlocks(pieces: Placed[], net: Network, opts: BlockOptions =
 
   // stops: beside a platform, or a run of track that ends without a way on
   const platforms = (opts.scenery ?? []).filter((s) => kindOf(s.kind)?.group === 'platform');
+  // A track serves a platform when it runs along one of the platform's long edges, at the distance
+  // a snapped platform keeps (either face, for an island platform), and parallel to it. A
+  // neighbouring track one spacing further on, or a curve coming in near the platform's end, does not.
   const besidePlatform = (p: Placed) => {
     const r = net.routes.find((x) => x.piece === p.id);
     if (!r) return false;
-    const m = poseAt(r, r.length / 2);
+    const steps = Math.max(2, Math.ceil(r.length / 10));
+    const poses = Array.from({ length: steps + 1 }, (_, i) => poseAt(r, (r.length * i) / steps));
     return platforms.some((s) => {
-      const a = (s.rot * Math.PI) / 180, dx = m.x - s.x, dy = m.y - s.y;
-      const along = dx * Math.cos(a) + dy * Math.sin(a), side = -dx * Math.sin(a) + dy * Math.cos(a);
-      return Math.abs(along) < (s.w ?? kindOf(s.kind)!.w) / 2 + 20 && Math.abs(side) < 110;
+      const k = kindOf(s.kind)!, a = (s.rot * Math.PI) / 180, half = (s.w ?? k.w) / 2, off = PLATFORM_EDGE + k.d / 2;
+      let run = 0;
+      for (let i = 0; i < poses.length; i++) {
+        const m = poses[i], dx = m.x - s.x, dy = m.y - s.y;
+        const along = dx * Math.cos(a) + dy * Math.sin(a), side = -dx * Math.sin(a) + dy * Math.cos(a);
+        const turn = Math.abs(((((m.heading - s.rot) % 180) + 270) % 180) - 90);
+        if (Math.abs(along) <= half && Math.abs(Math.abs(side) - off) < 15 && turn < 10) { if (i > 0) run += r.length / steps; }
+      }
+      // most of the platform, or most of the piece if it is shorter than the platform
+      return run >= Math.min(half, r.length / 2);
     });
   };
   const deadEnd = (p: Placed) => C_TRACK[p.article].routes.some((r) => !r.to) || conns(p).some((c) => !net.mate.has(`${p.id}:${c}`));
