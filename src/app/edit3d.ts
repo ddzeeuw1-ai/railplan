@@ -10,6 +10,9 @@ import { app, changed, sel, snapshot } from './context.ts';
 import { dragEnd, remaining, selChain } from './editing.ts';
 import { addTracksBeside, commitGhost, drawCurve, turnoutInto } from './ghost.ts';
 import { setPane } from './panels.ts';
+import { drawShape, freeNote, noteKeys, shapedGhost, whileDrawing } from './draw-keys.ts';
+import { draggingLand3d, landHint3d, landMarks3d, onLandPointer, stopLand3d } from './edit3d-land.ts';
+import { boxOn, hideBox, selectInBox, showBox } from './select-box.ts';
 import { render, toWorld } from './plan.ts';
 import { $, save, state, svg, ui } from './state.ts';
 
@@ -21,6 +24,7 @@ type Drag3 =
   | { kind: 'move'; z: number; from: Pt; to: Pt; moved: boolean; x: number; y: number }
   | { kind: 'draw'; from: WorldConn; moved: boolean; key: string; x: number; y: number }
   | { kind: 'end'; which: 'A' | 'B'; fixed: { id: number; conn: string } }
+  | { kind: 'box'; x: number; y: number; add: boolean }
   | { kind: 'platform'; id: number; dx: number; dy: number; at: { x: number; y: number; rot: number; w?: number } | null; x: number; y: number };
 let drag: Drag3 | null = null;
 /** A preview while something is dragged from the list onto the 3D view (a platform, a signal, an area). */
@@ -66,6 +70,10 @@ function abSpots(): { name: 'A' | 'B'; id: number; conn: string; x: number; y: n
 
 /** Everything drawn over the 3D layout while editing the track. */
 export function marks3d(): Marks3D {
+  if (app.is3d && state.mode === 'table' && app.cabId == null) {
+    const m = landMarks3d();
+    return { bands: [...(carry.bands ?? []), ...(m.bands ?? [])], dots: [...(carry.dots ?? []), ...(m.dots ?? [])] };
+  }
   if (!app.is3d || state.mode !== 'track' || app.cabId != null) return carry;
   const bands: NonNullable<Marks3D['bands']> = [...(carry.bands ?? [])], dots: NonNullable<Marks3D['dots']> = [...(carry.dots ?? [])];
   const wide = state.system.track === 'lego' ? 70 : 46;
@@ -124,6 +132,31 @@ function platformAt(w: Pt) {
   });
 }
 
+/** The preview while drawing from an open end in 3D, with the pointer at (cx, cy). */
+let drawLast: { x: number; y: number } | null = null;
+function drawAt3d(d: Extract<Drag3, { kind: 'draw' }>, cx: number, cy: number) {
+  const w = app.v3?.planAt(cx, cy);
+  if (!w) return;
+  const from = d.from, reach = snapReach(28, 40);
+  const to = app.ana.open.filter((c) => c !== from && Math.hypot(c.x - w.x, c.y - w.y) <= reach)
+    .sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y))[0] ?? null;
+  // a key held: a fixed shape (straight only, a 90° corner, …) instead of following the cursor
+  const shape = to ? null : drawShape();
+  if (shape) { d.key = `shape:${shape}`; shapedGhost(from, w, shape); refresh3d(); return; }
+  freeNote();
+  if (d.key.startsWith('shape:')) d.key = '';
+  const over = to ? undefined : state.pieces.find((q) => q.id !== from.piece && routeSamples(q).some((r) => r.some((m) => Math.hypot(m.x - w.x, m.y - w.y) < 24)));
+  const key = to ? `${to.piece}:${to.conn}` : over ? `turnout:${over.id}` : '';
+  if (over && key !== d.key) app.ghost = turnoutInto(over, from, w);
+  if (!(over && app.ghost?.swap) && (!to || key !== d.key)) {
+    const left = remaining();
+    app.ghost = drawPath(state.pieces, from, w, to, state.table, state.holes, drawCurve(from, left), 900000, left, (ui.tracks ?? 1) > 1);
+    if (!to) addTracksBeside(from);
+  }
+  d.key = key;
+  refresh3d();
+}
+
 /** Pointer events from the 3D view while the Track tab is open. */
 function onPointer(phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent): boolean {
   const v = app.v3;
@@ -142,12 +175,15 @@ function onPointer(phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent): bo
     const end = app.ana.open.map((c) => ({ c, d: near(c.x, c.y, zAtConn(c)) })).filter((q) => q.d < GRAB_PX).sort((a, b) => a.d - b.d)[0];
     if (end) {
       app.selConn = { piece: end.c.piece, conn: end.c.conn }; sel.clear(); app.last = null; app.selScenery = null; app.selSignal = null;
-      drag = { kind: 'draw', from: end.c, moved: false, key: '', x: e.clientX, y: e.clientY };
+      const dr: Drag3 = { kind: 'draw', from: end.c, moved: false, key: '', x: e.clientX, y: e.clientY };
+      drag = dr; drawLast = null;
+      whileDrawing(() => { if (drag === dr && dr.moved && drawLast) drawAt3d(dr, drawLast.x, drawLast.y); });
       render();
       return true;
     }
     const hit = v.planAt(e.clientX, e.clientY);
-    if (!hit) return false;
+    const box = () => { drag = { kind: 'box', x: e.clientX, y: e.clientY, add: e.shiftKey }; return true; };
+    if (!hit) return boxOn() ? box() : false;
     const pl = platformAt(hit);
     if (pl) {
       app.selScenery = pl.id; sel.clear(); app.selConn = null; app.selSignal = null;
@@ -156,7 +192,8 @@ function onPointer(phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent): bo
       return true;
     }
     const p = pieceAt(hit);
-    if (!p) return false; // the ground: the camera turns
+    // the ground: a box with the box tool (or Shift), otherwise the camera turns
+    if (!p) return boxOn() || e.shiftKey ? box() : false;
     if (ui.pane !== 'parts') setPane('parts');
     app.selScenery = null; app.selSignal = null;
     if (e.shiftKey) { if (sel.has(p.id)) sel.delete(p.id); else sel.add(p.id); render(); return true; }
@@ -173,6 +210,7 @@ function onPointer(phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent): bo
   const d = drag;
   if (!d) return false;
   if (phase === 'move') {
+    if (d.kind === 'box') { showBox(d.x, d.y, e.clientX, e.clientY); return true; }
     if (d.kind === 'end') { const w = v.planAt(e.clientX, e.clientY); if (w) dragEnd(d.which, d.fixed, w); return true; }
     if (d.kind === 'platform') {
       const it = state.scenery.find((x) => x.id === d.id), w = v.planAt(e.clientX, e.clientY);
@@ -190,26 +228,15 @@ function onPointer(phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent): bo
       return true;
     }
     // drawing from an open end: the same as on the plan
-    const w = v.planAt(e.clientX, e.clientY);
-    if (!w) return true;
-    const from = d.from, reach = snapReach(28, 40);
-    const to = app.ana.open.filter((c) => c !== from && Math.hypot(c.x - w.x, c.y - w.y) <= reach)
-      .sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y))[0] ?? null;
-    const over = to ? undefined : state.pieces.find((q) => q.id !== from.piece && routeSamples(q).some((r) => r.some((m) => Math.hypot(m.x - w.x, m.y - w.y) < 24)));
-    const key = to ? `${to.piece}:${to.conn}` : over ? `turnout:${over.id}` : '';
-    if (over && key !== d.key) app.ghost = turnoutInto(over, from, w);
-    if (!(over && app.ghost?.swap) && (!to || key !== d.key)) {
-      const left = remaining();
-      app.ghost = drawPath(state.pieces, from, w, to, state.table, state.holes, drawCurve(from, left), 900000, left, (ui.tracks ?? 1) > 1);
-      if (!to) addTracksBeside(from);
-    }
-    d.key = key;
-    refresh3d();
+    noteKeys(e);
+    drawLast = { x: e.clientX, y: e.clientY };
+    drawAt3d(d, e.clientX, e.clientY);
     return true;
   }
   // phase === 'up'
   drag = null;
   if (d.kind === 'draw') {
+    whileDrawing(null); freeNote();
     const done = d.moved ? app.ghost : null;
     app.ghost = null;
     if (done?.pieces.length) commitGhost(done.pieces, null, done.swap); else render();
@@ -222,6 +249,12 @@ function onPointer(phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent): bo
     if (sel.size < state.pieces.length) state.pieces = snapGroup(state.pieces, sel, 30);
     app.last = null;
     changed();
+  } else if (d.kind === 'box') {
+    // every piece with a point inside the box on the screen
+    const x0 = Math.min(d.x, e.clientX), x1 = Math.max(d.x, e.clientX), y0 = Math.min(d.y, e.clientY), y1 = Math.max(d.y, e.clientY);
+    const inside = state.pieces.filter((q) => routeSamples(q).some((r) => r.some((m) => { const s = v.screenOf(m.x, m.y, m.z); return s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1; })));
+    if (ui.pane !== 'parts') setPane('parts');
+    selectInBox(inside.map((q) => q.id), d.add);
   } else if (d.kind === 'platform') {
     const it = state.scenery.find((x) => x.id === d.id);
     if (it && d.at) { snapshot(); Object.assign(it, d.at); save(); }
@@ -234,15 +267,18 @@ function onPointer(phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent): bo
 export function syncEditor3d() {
   if (!app.v3) return;
   const on = app.is3d && state.mode === 'track' && app.cabId == null;
-  app.v3.setEditor(on ? onPointer : null);
-  if (!on) drag = null;
-  document.body.classList.toggle('editing3d', on);
+  // in the Table tab: landscaping (areas drawn point by point, objects and areas moved)
+  const land = app.is3d && state.mode === 'table' && app.cabId == null;
+  app.v3.setEditor(on ? onPointer : land ? onLandPointer : null);
+  if (!land) stopLand3d();
+  if (!on && drag) { if (drag.kind === 'draw') whileDrawing(null); if (drag.kind === 'box') hideBox(); drag = null; }
+  document.body.classList.toggle('editing3d', on || land);
 }
 /** True while a drag in the 3D view is under way (keys then wait). */
-export const dragging3d = () => drag != null;
+export const dragging3d = () => drag != null || draggingLand3d();
 
 /** The hint line in the 3D view while editing, kept in step with what can be done. */
 export function hint3d() {
   const el = $<HTMLElement>('#edit-hint');
-  if (el) el.textContent = state.pieces.length ? 'drag track: move · drag a red dot: lay track · drag the ground: rotate · right-drag: pan · scroll: zoom' : 'pick a piece on the right to start · right-drag: pan · scroll: zoom';
+  if (el) el.textContent = state.mode === 'table' ? landHint3d() : state.pieces.length ? `drag track: move · drag a red dot: lay track · ${boxOn() ? 'drag the ground: box select' : 'drag the ground: rotate · Shift+drag: box select'} · right-drag: pan · scroll: zoom` : 'pick a piece on the right to start · right-drag: pan · scroll: zoom';
 }
