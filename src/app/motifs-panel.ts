@@ -5,12 +5,14 @@ import { inSystem } from '../c-track.ts';
 import { C_TRACK } from '../c-track.ts';
 import { analyse, inheritLevel, type Placed, type WorldConn } from '../layout.ts';
 import { type Motif, motifCounts, motifFrom, motifs, placeMotif } from '../motifs.ts';
-import { kindOf, type SceneryItem } from '../scenery.ts';
+import { kindOf, type SceneryItem, widthOf } from '../scenery.ts';
+import { planPoint, setCarry3d, snapReach } from './edit3d.ts';
+import { holds } from './in-hand.ts';
 import { app, changed, sel, snapshot } from './context.ts';
 import { drawGhost } from './ghost.ts';
 import { sceneryShape } from './landscape.ts';
-import { drawLine, render, toWorld } from './plan.ts';
-import { $, state, svg } from './state.ts';
+import { drawLine, render } from './plan.ts';
+import { $, state } from './state.ts';
 
 const KEY = 'modelspoor.motifs.v1';
 const CATEGORIES: [string, string][] = [['stations', 'Stations'], ['loops', 'Passing loops'], ['sidings', 'Sidings and yards'], ['junctions', 'Junctions, crossovers and crossings'], ['eights', 'Figure eights and viaducts'], ['mine', 'My motifs']];
@@ -73,11 +75,11 @@ function layAt(m: Motif, end: number, target: { x: number; y: number; heading: n
 }
 function follow() {
   if (!carry?.active) return;
-  const r = svg.getBoundingClientRect(), over = document.elementFromPoint(carry.cx, carry.cy);
-  if (!over || !svg.contains(over)) { carry.result = null; app.ghost = null; return paint(); }
-  const w = toWorld(carry.cx - r.left, carry.cy - r.top);
+  // over the plan or over the 3D view
+  const w = planPoint(carry.cx, carry.cy);
+  if (!w) { carry.result = null; app.ghost = null; return paint(); }
   // the nearest open end of the layout within reach takes the motif
-  let best: WorldConn | null = null, bd = SNAP_PX / state.view.s;
+  let best: WorldConn | null = null, bd = snapReach(SNAP_PX);
   if (!carry.m.closed) for (const o of app.ana.open) { const d = Math.hypot(o.x - w.x, o.y - w.y); if (d < bd) { bd = d; best = o; } }
   const laid = best ? layAt(carry.m, carry.end, best) : layAt(carry.m, carry.end, { x: w.x, y: w.y, heading: carry.turn }, 0);
   carry.result = { ...laid, joined: !!best };
@@ -86,9 +88,24 @@ function follow() {
 function paint() {
   const res = carry?.result;
   app.ghost = res ? { pieces: res.pieces, connected: res.joined, clean: res.clean } : null;
+  if (app.is3d) {
+    // the platforms and buildings that come with it, as outlines on the ground
+    setCarry3d({ bands: (res?.scenery ?? []).map((q) => ({ pts: footprint(q), colour: '#2f6b4a', width: 8, opacity: 0.8, closed: true })) });
+    return;
+  }
   drawGhost();
   const g = document.getElementById('ghost');
   if (g && res?.scenery.length) g.insertAdjacentHTML('afterbegin', res.scenery.map((q) => `<g transform="translate(${q.x} ${-q.y}) rotate(${-q.rot})" opacity=".6">${sceneryShape(q.kind, 1 / state.view.s, '', q.w)}</g>`).join(''));
+}
+function footprint(q: SceneryItem) {
+  const k = kindOf(q.kind)!, r = (q.rot * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r), w = widthOf(q) / 2, d = k.d / 2;
+  return [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => ({ x: q.x + c * u - s * v, y: q.y + s * u + c * v, z: 4 }));
+}
+/** Puts the motif in hand away without laying it. */
+function drop() {
+  carry = null; app.ghost = null;
+  document.body.classList.remove('dragging');
+  setCarry3d({}); drawGhost();
 }
 /** Lays the motif's pieces and scenery on the layout for real. */
 function commit(pieces: Placed[], scenery: SceneryItem[], name: string) {
@@ -110,6 +127,7 @@ function commit(pieces: Placed[], scenery: SceneryItem[], name: string) {
 
 /** Wires up this part of the interface; called once at start-up. */
 export function init() {
+  holds({ undo: () => { if (!carry?.active) return false; drop(); return true; } });
   const box = $<HTMLElement>('#motifs');
   box.addEventListener('pointerdown', (ev) => {
     const e = ev as PointerEvent, el = e.target as Element;
@@ -121,7 +139,7 @@ export function init() {
   });
   window.addEventListener('pointermove', (e) => {
     if (!carry) return;
-    if (e.buttons === 0) { carry = null; app.ghost = null; return drawGhost(); }
+    if (e.buttons === 0) return drop();
     if (!carry.active && Math.hypot(e.clientX - carry.x, e.clientY - carry.y) < 6) return;
     carry.active = true; carry.cx = e.clientX; carry.cy = e.clientY;
     document.body.classList.add('dragging'); window.getSelection()?.removeAllRanges();
@@ -129,9 +147,8 @@ export function init() {
   });
   window.addEventListener('pointerup', () => {
     if (!carry) return;
-    const c = carry; carry = null;
-    document.body.classList.remove('dragging');
-    app.ghost = null; drawGhost();
+    const c = carry;
+    drop();
     if (!c.active) {
       // a click: attach at the selected open end, if there is one
       const at = app.selConn && app.ana.open.find((o) => o.piece === app.selConn!.piece && o.conn === app.selConn!.conn);
@@ -146,7 +163,7 @@ export function init() {
     if (!carry?.active) return;
     if (e.key === 'Tab') { e.preventDefault(); carry.end = (carry.end + 1) % Math.max(1, carry.m.ends.length); follow(); }
     if (e.key === 'r' || e.key === 'R') { e.preventDefault(); e.stopImmediatePropagation(); carry.turn = (carry.turn + 30) % 360; follow(); }
-    if (e.key === 'Escape') { carry = null; app.ghost = null; drawGhost(); document.body.classList.remove('dragging'); }
+    if (e.key === 'Escape') { e.stopImmediatePropagation(); drop(); }
   }, true);
   box.addEventListener('click', (e) => {
     const el = e.target as HTMLElement;

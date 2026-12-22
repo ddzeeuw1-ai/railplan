@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Undo while you are still busy**: Undo (or Ctrl/Cmd+Z) in the middle of dragging a river, road,
+  table corner, piece of track or motif lets go of it and puts it back. While drawing an area point by
+  point it takes back the last point, and Redo returns it. Table corners, sides and holes, and the
+  width, density and corners of an area can now be undone too.
+- **Road tunnels**: a road that meets a hill goes through it in a tunnel with portals, as track does.
+  Switch off *Tunnel through hills* on a selected road to send it over the top.
+- **Road junctions**: let go of the end of a road on another road and it joins it: rounded corners,
+  no line across the mouth, a give-way line. The side road moves along when the main road moves.
+- **Signals and crossing signs off the track**: a signal looks for a free place beside its own track,
+  clear of other track, roads and the table edge; level crossing signs stand beside the road, outside
+  all the tracks it crosses, facing the traffic.
+- **Forest and village density**, and trees and houses no longer grow past the edge of the table.
+- **More in 3D**: add points to a river, road or area (small dots between the points), double-click a
+  point to remove it, set width and density, drag motifs onto the table, load a saved table, and in
+  Drive switch turnouts and signals with the buttons above them (*Controls* shows or hides them).
+- **Signal box**: names are readable and keep clear of the track, and nothing flickers under the
+  pointer any more. The bar above the 3D view stays put while the clock runs.
 - **New look, with a dark mode**: a calmer, cleaner interface. One bar along the top holds the
   project name, the four tabs, undo and redo, 2D/3D, Fit, help and Share; the side panels sit
   against the window edges; the round tool wheels are now a toolbar under the plan. Pick light,
