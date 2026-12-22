@@ -42,7 +42,7 @@ export const app = {
   selScenery: null as number | null,
   selArea: null as number | null,
   /** An area or line being drawn, and the terrain brush. */
-  areaTool: null as { kind: AreaKind; pts: Pt[] } | null,
+  areaTool: null as { kind: AreaKind; pts: Pt[]; /** points taken back with Undo, for Redo */ undone?: Pt[] } | null,
   brush: null as Brush | 'paint' | null,
   glass: false,
   paintCode: 1,

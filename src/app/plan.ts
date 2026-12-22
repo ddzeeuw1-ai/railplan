@@ -6,8 +6,7 @@ import { C_TRACK } from '../c-track.ts';
 import { gradeStats, pierSpots } from '../elevation.ts';
 import { type Placed, worldConnectors, zOf } from '../layout.ts';
 import { centrelines, renderPiece } from '../render.ts';
-import { groundLines, kindOf, onGroundLine, sceneryCounts } from '../scenery.ts';
-import { heightAt } from '../terrain.ts';
+import { kindOf, onGroundLine, sceneryCounts } from '../scenery.ts';
 import { poseAt } from '../sim.ts';
 import { BANKS, supportsOf } from '../supports.ts';
 import { area, bbox, type Hole, holeArea, isSimple, perimeter, type Pt, signedArea } from '../table.ts';
@@ -16,7 +15,7 @@ import { drawTrain, switchMarks } from './drive.ts';
 import { selChain } from './editing.ts';
 import { drawGhost } from './ghost.ts';
 import { syncHeightForm } from './height-panel.ts';
-import { grownItems, landLayer, landMarks, sceneryLayer } from './landscape.ts';
+import { grownItems, landLayer, landMarks, roadsNow, sceneryLayer } from './landscape.ts';
 import { renderPalette } from './palette.ts';
 import { renderObjSel } from './panels.ts';
 import { signalPose, signalSvg } from './signals.ts';
@@ -31,7 +30,11 @@ export const toWorld = (px: number, py: number): Pt => {
   const { W, H } = size(), v = state.view;
   return { x: (px - W / 2) / v.s + v.cx, y: v.cy - (py - H / 2) / v.s };
 };
+let fitLater = false;
 export function fit() {
+  // the plan has no size while the 3D view is up: fitted when it comes back
+  if (app.is3d) { fitLater = true; return; }
+  fitLater = false;
   // the table and all track pieces together, so a stray piece also comes into view
   const b = bbox([...state.table, ...state.pieces.flatMap(worldConnectors)]), { W, H } = size();
   const L = ui.left ? 330 : 40, R = ui.right ? 330 : 40; // room for the sidebars
@@ -95,7 +98,7 @@ export function layers(u: number, editTable: boolean) {
 
   let track = landLayer(u), ends = '';
   // embankments and walls: their footprint, under all track
-  const ground = groundLines(state.areas, (x, y) => heightAt(state.terrain ?? null, x, y));
+  const ground = roadsNow().crossed;
   const sup = supportsOf(state.pieces, ground);
   for (const run of sup.banks) {
     const side = (q: (typeof run.pts)[number], lat: number) => `${f(q.x - lat * Math.sin(q.h))} ${f(-(q.y + lat * Math.cos(q.h)))}`;
@@ -178,9 +181,10 @@ export function layers(u: number, editTable: boolean) {
 export function render() {
   // the project's track system decides the parts, the drawing and the trains on offer
   if (RENDER.system !== state.system.track) { useSystem(state.system.track); app.net = null; app.blocks = null; app.disp = null; app.paletteKey = ''; app.ana = analyse(state.pieces, state.table, state.holes, state.rules.clearance); }
+  if (fitLater && !app.is3d) fit();
   syncHeightForm();
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#undo')) b.disabled = !history.length;
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#redo')) b.disabled = !future.length;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#undo')) b.disabled = !history.length && !app.areaTool?.pts.length;
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#redo')) b.disabled = !future.length && !app.areaTool?.undone?.length;
   if (state.signals.some((sg) => !signalPose(sg))) state.signals = state.signals.filter((sg) => signalPose(sg));
   const { W, H } = size(), v = state.view, u = 1 / v.s; // u = millimeters per pixel
   const t = state.table, n = t.length, editTable = state.mode === 'table';

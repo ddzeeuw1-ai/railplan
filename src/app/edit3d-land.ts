@@ -5,6 +5,8 @@ import { type Pt } from '../table.ts';
 import { heightAt } from '../terrain.ts';
 import { type Marks3D } from '../view3d.ts';
 import { app, snapshot } from './context.ts';
+import { followRoad, joinRoadEnds, snapRoadEnd } from '../roads.ts';
+import { holds } from './in-hand.ts';
 import { finishArea } from './landscape.ts';
 import { render } from './plan.ts';
 import { save, state } from './state.ts';
@@ -16,10 +18,22 @@ const GRAB_PX = 14;
 type Drag =
   | { kind: 'object'; id: number; dx: number; dy: number; at: { x: number; y: number; rot: number; w?: number } | null; x: number; y: number }
   | { kind: 'area'; id: number; from: Pt; to: Pt; x: number; y: number; moved: boolean }
-  | { kind: 'point'; id: number; i: number; to: Pt | null };
+  /** a point being dragged; `add`: a new one, going in at place i */
+  | { kind: 'point'; id: number; i: number; to: Pt | null; add?: Pt };
+/** The point pressed last, for a double click. */
+let lastPoint = { id: -1, i: -1, t: 0 };
 let drag: Drag | null = null;
 export const draggingLand3d = () => drag != null;
 export function stopLand3d() { drag = null; }
+holds({
+  undo: () => {
+    const d = drag;
+    if (!d) return false;
+    drag = null;
+    app.v3?.setMarks(landMarks3d());
+    return d.kind === 'point' ? !!d.to || !!d.add : d.kind === 'area' ? d.moved : !!d.at;
+  },
+});
 
 const ground = (x: number, y: number) => heightAt(state.terrain ?? null, x, y) + 2;
 const lift = (pts: Pt[]) => pts.map((q) => ({ x: q.x, y: q.y, z: ground(q.x, q.y) }));
@@ -34,8 +48,15 @@ function ring(it: { kind: string; x: number; y: number; rot: number; w?: number 
 /** The points of an area as they are being dragged. */
 function areaPts(a: Area): Pt[] {
   if (drag?.kind === 'area' && drag.id === a.id && drag.moved) { const dx = drag.to.x - drag.from.x, dy = drag.to.y - drag.from.y; return a.pts.map((q) => ({ x: q.x + dx, y: q.y + dy })); }
+  if (drag?.kind === 'point' && drag.id === a.id && drag.add) return [...a.pts.slice(0, drag.i), drag.to ?? drag.add, ...a.pts.slice(drag.i)];
   if (drag?.kind === 'point' && drag.id === a.id && drag.to) { const { i: at, to } = drag; return a.pts.map((q, i) => (i === at ? to : q)); }
   return a.pts;
+}
+
+/** Halfway between each pair of points, on the shape itself: drag one to add a point there. */
+function middles(a: Area, pts = a.pts): Pt[] {
+  const closed = !AREAS[a.kind].line, n = pts.length, shape = outlineOf({ ...a, pts });
+  return Array.from({ length: closed ? n : n - 1 }, (_, i) => (a.round && shape[i * 8 + 4]) || { x: (pts[i].x + pts[(i + 1) % n].x) / 2, y: (pts[i].y + pts[(i + 1) % n].y) / 2 });
 }
 
 /** Everything drawn over the 3D layout while landscaping. */
@@ -53,6 +74,7 @@ export function landMarks3d(): Marks3D {
   if (a) {
     const def = AREAS[a.kind], pts = areaPts(a), shape = outlineOf({ ...a, pts });
     bands.push({ pts: lift(shape), colour: ACCENT, width: def.line ? (a.width ?? def.width) + 12 : 10, opacity: def.line ? 0.35 : 0.85, closed: !def.line });
+    if (!drag) for (const q of middles(a)) dots.push({ x: q.x, y: q.y, z: ground(q.x, q.y), colour: ACCENT, fill: PAPER, px: 11 });
     for (const q of pts) dots.push({ x: q.x, y: q.y, z: ground(q.x, q.y), colour: PAPER, fill: ACCENT, px: 14 });
   }
   // the selected object, or the object being moved
@@ -107,7 +129,7 @@ export function onLandPointer(phase: 'down' | 'move' | 'up' | 'click', e: Pointe
       if (t.pts.length >= min && ((last && near(last) < GRAB_PX) || (!AREAS[t.kind].line && near(t.pts[0]) < GRAB_PX))) { finishArea(); return true; }
       const w = v.planAt(e.clientX, e.clientY);
       if (!w || (last && near(last) < GRAB_PX)) return true;
-      t.pts.push({ x: Math.round(w.x), y: Math.round(w.y) });
+      t.pts.push({ x: Math.round(w.x), y: Math.round(w.y) }); t.undone = [];
       render();
       return true;
     }
@@ -120,7 +142,17 @@ export function onLandPointer(phase: 'down' | 'move' | 'up' | 'click', e: Pointe
     // a point of the selected area: drag it to reshape the area
     const a = state.areas.find((x) => x.id === app.selArea);
     const i = a ? a.pts.map((q, k) => ({ k, d: near(q) })).filter((q) => q.d < GRAB_PX).sort((p, q) => p.d - q.d)[0]?.k : undefined;
-    if (a && i != null) { drag = { kind: 'point', id: a.id, i, to: null }; return true; }
+    if (a && i != null) {
+      // a double click on a point removes it
+      const now = performance.now(), again = lastPoint.id === a.id && lastPoint.i === i && now - lastPoint.t < 400;
+      lastPoint = again ? { id: -1, i: -1, t: 0 } : { id: a.id, i, t: now };
+      if (again && a.pts.length > (AREAS[a.kind].line ? 2 : 3)) { snapshot(); a.pts.splice(i, 1); save(); render(); return true; }
+      drag = { kind: 'point', id: a.id, i, to: null };
+      return true;
+    }
+    // a small dot between two points: a new point there
+    const mids = a ? middles(a) : [], m = mids.map((q, k) => ({ k, d: near(q) })).filter((q) => q.d < 11).sort((p, q) => p.d - q.d)[0]?.k;
+    if (a && m != null) { drag = { kind: 'point', id: a.id, i: m + 1, to: null, add: { x: Math.round(mids[m].x), y: Math.round(mids[m].y) } }; app.v3?.setMarks(landMarks3d()); return true; }
     const hit = v.planAt(e.clientX, e.clientY);
     if (!hit) return false;
     const it = objectAt(hit);
@@ -144,7 +176,12 @@ export function onLandPointer(phase: 'down' | 'move' | 'up' | 'click', e: Pointe
   if (phase === 'move') {
     const w = v.planAt(e.clientX, e.clientY);
     if (!w) return true;
-    if (d.kind === 'point') d.to = { x: Math.round(w.x), y: Math.round(w.y) };
+    if (d.kind === 'point') {
+      const a = state.areas.find((x) => x.id === d.id);
+      d.to = { x: Math.round(w.x), y: Math.round(w.y) };
+      // the end of a road takes hold of another road close by
+      if (a?.kind === 'road' && !d.add && (d.i === 0 || d.i === a.pts.length - 1)) d.to = snapRoadEnd(d.to, state.areas, a.id);
+    }
     else if (d.kind === 'object') {
       const it = state.scenery.find((x) => x.id === d.id);
       if (!it || (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4 && !d.at)) return true;
@@ -163,10 +200,22 @@ export function onLandPointer(phase: 'down' | 'move' | 'up' | 'click', e: Pointe
     if (it && d.at) { snapshot(); Object.assign(it, d.at); save(); }
   } else if (d.kind === 'area' && d.moved) {
     const a = state.areas.find((x) => x.id === d.id), dx = d.to.x - d.from.x, dy = d.to.y - d.from.y;
-    if (a) { snapshot(); a.pts = a.pts.map((q) => ({ x: Math.round(q.x + dx), y: Math.round(q.y + dy) })); save(); }
-  } else if (d.kind === 'point' && d.to) {
+    if (a) {
+      snapshot();
+      const before = { ...a, pts: a.pts };
+      a.pts = a.pts.map((q) => ({ x: Math.round(q.x + dx), y: Math.round(q.y + dy) }));
+      if (a.kind === 'road') { a.pts = joinRoadEnds(a.pts, state.areas, a.id); followRoad(before, state.areas); }
+      save();
+    }
+  } else if (d.kind === 'point' && (d.to || d.add)) {
     const a = state.areas.find((x) => x.id === d.id);
-    if (a) { snapshot(); a.pts[d.i] = d.to; save(); }
+    if (a) {
+      snapshot();
+      const before = { ...a, pts: a.pts.slice() };
+      if (d.add) a.pts.splice(d.i, 0, d.to ?? d.add); else a.pts[d.i] = d.to!;
+      followRoad(before, state.areas);
+      save();
+    }
   }
   render();
   return true;
@@ -175,5 +224,6 @@ export function onLandPointer(phase: 'down' | 'move' | 'up' | 'click', e: Pointe
 /** The hint line in the 3D view while landscaping. */
 export function landHint3d(): string {
   if (app.areaTool) return `click the ground: add a point · click the ${AREAS[app.areaTool.kind].line ? 'last' : 'first or last'} point or press Enter: finish · Esc: cancel · drag: rotate`;
+  if (app.selArea != null) return 'drag a dot: reshape · drag a small dot: add a point · double-click a dot: remove it · drag inside: move · Del: delete · Esc: done';
   return 'drag a house, tree or area: move · Q/E: rotate · Del: delete · drag the ground: rotate · right-drag: pan · scroll: zoom';
 }
