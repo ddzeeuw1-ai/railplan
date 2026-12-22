@@ -105,7 +105,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 body[data-view="3d"] #view3d{display:block}
 body[data-view="3d"] #plan,body[data-view="3d"] #scale,body[data-view="3d"] #edit{display:none}
 .viewbar span{font:11px var(--mono);opacity:.65;padding:0 10px 0 6px;white-space:nowrap}
-.only-3d{display:none}body[data-view="3d"] .only-3d{display:inline-block}
+body[data-view="3d"] .only-2d{display:none}.only-3d{display:none}body[data-view="3d"] .only-3d{display:inline-block}
 @media print{#view3d,.viewbar{display:none!important}}
 .end-tag{display:inline-block;width:16px;height:16px;line-height:16px;border-radius:50%;background:var(--accent,#c2553a);color:var(--on-ink);font-weight:700;font-size:10px;text-align:center;margin-right:4px}
 #h-choice input{width:64px}

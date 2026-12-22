@@ -419,8 +419,9 @@ export const nl: Language = {
     'Round corners': 'Ronde hoeken',
     'Density': 'Dichtheid',
     'Tunnel through hills': 'Tunnel door heuvels',
-    'Controls': 'Bediening',
-    'Show or hide the buttons over the turnouts and signals; click one to switch it': 'Knoppen boven de wissels en seinen tonen of verbergen; klik op een knop om te bedienen',
+    'Labels': 'Labels',
+    'Show switch and signal labels': 'Labels van wissels en seinen tonen',
+    'Show or hide the labels over the turnouts and signals; click a label to switch it': 'Labels boven de wissels en seinen tonen of verbergen; klik op een label om te bedienen',
     'drag a dot: reshape · drag a small dot: add a point · double-click a dot: remove it · drag inside: move · Del: delete · Esc: done': 'punt slepen: vervormen · klein punt slepen: punt toevoegen · dubbelklik op een punt: verwijderen · binnenin slepen: verplaatsen · Del: verwijderen · Esc: klaar',
 
     // ── Track tab ──────────────────────────────────────────────────────────
