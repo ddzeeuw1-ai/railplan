@@ -11,7 +11,7 @@ import { signalAddress, turnoutAddress } from './digital-panel.ts';
 import { toWorld } from './plan.ts';
 import { renderSignalBox } from './signal-box.ts';
 import { aspectOf, signalIcon, signalLabel, signalPose } from './signals.ts';
-import { $, save, saveUi, state, ui, type Signal } from './state.ts';
+import { $, labelsOn, save, saveUi, state, ui, type Signal } from './state.ts';
 
 /** A route set from one signal to another: shown on the plan and in the signal box until a train has passed. */
 export interface SetRoute { from: number; to: number; routes: number[] }
@@ -244,7 +244,7 @@ export function turnoutLevers(u: number): string {
     const tip = { x: cx + Math.cos(ang) * L, y: cy + Math.sin(ang) * L }, tail = { x: cx - Math.cos(h) * L, y: cy - Math.sin(h) * L };
     return `<g data-turnout="${p.id}" style="cursor:pointer"><title>${turnoutLabel(p.id)}: ${st.diverging ? 'diverging' : 'straight'} — click to switch</title><circle cx="${f(cx)}" cy="${f(-cy)}" r="${f(13 * k)}" fill="${st.diverging ? '#f2b300' : '#fbfaf5'}" stroke="#1d2a35" stroke-width="${f(1.6 * k)}"/>` +
       `<polyline points="${f(tail.x)},${f(-tail.y)} ${f(cx)},${f(-cy)} ${f(tip.x)},${f(-tip.y)}" fill="none" stroke="#1d2a35" stroke-width="${f(2.4 * k)}" stroke-linecap="round" stroke-linejoin="round"/>` +
-      (u < 2.2 ? `<text x="${f(cx)}" y="${f(-cy + 25 * k)}" font-size="${f(10 * k)}" text-anchor="middle" fill="#4a5560">${turnoutLabel(p.id)}</text>` : '') + '</g>';
+      (u < 2.2 && labelsOn() ? `<text x="${f(cx)}" y="${f(-cy + 25 * k)}" font-size="${f(10 * k)}" text-anchor="middle" fill="#4a5560">${turnoutLabel(p.id)}</text>` : '') + '</g>';
   }).join('');
 }
 /** The list of signals and turnouts in the Drive tab. */

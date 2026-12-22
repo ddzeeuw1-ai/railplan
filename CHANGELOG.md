@@ -16,7 +16,9 @@
 - **Forest and village density**, and trees and houses no longer grow past the edge of the table.
 - **More in 3D**: add points to a river, road or area (small dots between the points), double-click a
   point to remove it, set width and density, drag motifs onto the table, load a saved table, and in
-  Drive switch turnouts and signals with the buttons above them (*Controls* shows or hides them).
+  Drive switch turnouts and signals with the labels above them.
+- **Switch and signal labels on or off**: *Show switch and signal labels* in the Drive tab, or *Labels*
+  above the 3D view, shows or hides the names (P1, B1…) on the plan and in 3D.
 - **Signal box**: names are readable and keep clear of the track, and nothing flickers under the
   pointer any more. The bar above the 3D view stays put while the clock runs.
 - **New look, with a dark mode**: a calmer, cleaner interface. One bar along the top holds the

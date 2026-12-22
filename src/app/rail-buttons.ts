@@ -1,5 +1,6 @@
 // Drive tab in 3D: a round button over every turnout and signal, with its name and how it stands.
-// Click one to switch it. The Controls button above the view shows or hides them all.
+// Click one to switch it. The Labels button above the view, or
+// the checkbox in the panel, shows or hides them all, together with the names on the plan.
 import { poseAt, zAt } from '../sim.ts';
 import { type Marks3D } from '../view3d.ts';
 import { app } from './context.ts';
@@ -7,11 +8,11 @@ import { computeAspects, toggleSignal, toggleTurnout, turnoutLabel, turnouts, tu
 import { startLoop } from './drive.ts';
 import { render } from './plan.ts';
 import { aspectOf, signalLabel, signalPose } from './signals.ts';
-import { $, saveUi, state, ui } from './state.ts';
+import { $, labelsOn, saveUi, state, ui } from './state.ts';
 
 const PX = 30, INK = '#1d2a35', PAPER = '#fbfaf5';
 interface RailButton { x: number; y: number; z: number; fill: string; ink: string; label: string; press: () => boolean }
-const shown = () => app.is3d && state.mode === 'drive' && app.cabId == null && ui.railButtons !== false;
+const shown = () => app.is3d && state.mode === 'drive' && app.cabId == null && labelsOn();
 
 function buttons(): RailButton[] {
   if (!shown()) return [];
@@ -64,7 +65,10 @@ export function onRailPointer(phase: 'down' | 'move' | 'up' | 'click', e: Pointe
 /** Wires up this part of the interface; called once at start-up. */
 export function init() {
   const btn = $<HTMLButtonElement>('#rail-buttons');
-  const show = () => { const on = ui.railButtons !== false; btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on)); };
+  const box = $<HTMLInputElement>('#show-labels');
+  const show = () => { const on = labelsOn(); box.checked = on; btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', String(on)); };
   show();
-  btn.addEventListener('click', () => { ui.railButtons = ui.railButtons === false; saveUi(); show(); render(); });
+  const set = (on: boolean) => { ui.railButtons = on; saveUi(); show(); render(); };
+  btn.addEventListener('click', () => set(!labelsOn()));
+  box.addEventListener('change', () => set(box.checked));
 }
