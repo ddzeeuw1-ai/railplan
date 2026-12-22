@@ -12,7 +12,7 @@ import { holds } from './in-hand.ts';
 import { drawGhost } from './ghost.ts';
 import { pathOf, roadsNow, sceneryShape, setBrush } from './landscape.ts';
 import { render } from './plan.ts';
-import { $, save, state } from './state.ts';
+import { $, labelsOn, save, state } from './state.ts';
 import { planPoint, setCarry3d } from './edit3d.ts';
 
 // Signals
@@ -72,7 +72,7 @@ export function signalSvg(sg: { id?: number; piece: number; conn: string; red: b
   const bar = stopping ? `<line x1="${f(q.cx + nx)}" y1="${f(-(q.cy + ny))}" x2="${f(q.cx - nx)}" y2="${f(-(q.cy - ny))}" stroke="${col}" stroke-width="${f(3 * k)}" stroke-linecap="round" pointer-events="none"/>` : '';
   // the signal head, turned so that it faces the trains it applies to
   const body = `<g transform="translate(${f(q.x)} ${f(-q.y)}) rotate(${f(180 - q.heading)}) scale(${f(k * 0.9)})"><circle r="24" fill="transparent"/>${chosen ? '<circle r="20" fill="none" stroke="#c2553a" stroke-width="3"/>' : ''}${signalIcon(sg.kind, a)}</g>`;
-  const label = sg.id != null && u < 2.2 ? `<text x="${f(q.x + Math.cos(h) * 30)}" y="${f(-(q.y + Math.sin(h) * 30))}" font-size="${f(11 * k)}" text-anchor="middle" dominant-baseline="middle" fill="#4a5560" pointer-events="none">${signalLabel(sg as { id: number; kind?: SignalKind })}</text>` : '';
+  const label = sg.id != null && u < 2.2 && (state.mode !== 'drive' || labelsOn()) ? `<text x="${f(q.x + Math.cos(h) * 30)}" y="${f(-(q.y + Math.sin(h) * 30))}" font-size="${f(11 * k)}" text-anchor="middle" dominant-baseline="middle" fill="#4a5560" pointer-events="none">${signalLabel(sg as { id: number; kind?: SignalKind })}</text>` : '';
   const tip = sg.id != null ? `<title>${KIND_NAMES[sg.kind ?? 'block']} ${signalLabel(sg as { id: number })}: ${ASPECT_NAMES[a]}</title>` : '';
   return `<g class="sig" ${sg.id != null ? `data-signal="${sg.id}" style="cursor:pointer"` : 'pointer-events="none"'}${ghostly ? ' opacity=".7"' : ''}>${tip}${bar}${body}${label}</g>`;
 }
