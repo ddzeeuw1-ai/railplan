@@ -1,9 +1,11 @@
 // Scenery and landscape on the plan: objects, areas and lines, terrain sculpting and painted ground.
 import { groundCanvas } from '../ground.ts';
-import { type AreaKind, AREAS, crossings, kindOf, outlineOf, populate, type SceneryItem, sceneryProblems, widthOf } from '../scenery.ts';
+import { crossedLines, groundWithRoads, joinRoadEnds, type RoadLine, roadPortals, roadProfiles, roadTunnelRuns } from '../roads.ts';
+import { type AreaKind, AREAS, crossings, type GroundLine, kindOf, outlineOf, populate, type SceneryItem, sceneryProblems, widthOf } from '../scenery.ts';
 import { type Hole, type Pt } from '../table.ts';
-import { type Brush, brushAmount, heightAt, edgeLimit, paintReach, fillSurface, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceColour, surfaceSmooth, SURFACES, tunnels } from '../terrain.ts';
+import { type Brush, brushAmount, edgeLimit, paintReach, fillSurface, fitSurface, fitTerrain, isBlank, isFlat, paint, sculpt, type Surface, surfaceColour, surfaceSmooth, SURFACES, tunnels } from '../terrain.ts';
 import { app, sel, snapshot } from './context.ts';
+import { holds } from './in-hand.ts';
 import { render } from './plan.ts';
 import { show3d, update3d } from './view3d-panel.ts';
 import { $, save, saveUi, state, svg, ui } from './state.ts';
@@ -41,16 +43,26 @@ const grown = new Map<number, { key: string; items: SceneryItem[] }>();
 export function grownItems(): SceneryItem[] {
   // regrown when the track moves, or a road, river or lake is drawn, moved or reshaped
   const lines = state.areas.filter((a) => a.kind !== 'forest' && a.kind !== 'village');
-  const world = JSON.stringify([state.pieces.map((p) => [p.article, Math.round(p.x), Math.round(p.y), Math.round(p.rot)]), state.holes, lines]);
+  const world = JSON.stringify([state.pieces.map((p) => [p.article, Math.round(p.x), Math.round(p.y), Math.round(p.rot)]), state.holes, state.table, lines]);
   return state.areas.flatMap((a) => {
     if (a.kind !== 'forest' && a.kind !== 'village') return [];
     const key = JSON.stringify(a) + '|' + world;
     const hit = grown.get(a.id);
     if (hit?.key === key) return hit.items;
-    const items = populate(a, state.pieces, state.holes, lines);
+    const items = populate(a, state.pieces, state.holes, lines, state.table);
     grown.set(a.id, { key, items });
     return items;
   });
+}
+let roadMemo: { key: string; roads: RoadLine[]; crossed: GroundLine[] } | null = null;
+/** The roads with their heights and tunnels, and the lines raised track has to cross; worked out again when something they depend on changes. */
+export function roadsNow(): { roads: RoadLine[]; crossed: GroundLine[] } {
+  const land = state.areas.filter((a) => a.kind !== 'forest' && a.kind !== 'village');
+  const key = JSON.stringify([land, land.length ? [state.terrain, state.pieces] : 0]);
+  if (roadMemo?.key === key) return roadMemo;
+  const roads = roadProfiles(state.areas, state.terrain, state.pieces);
+  roadMemo = { key, roads, crossed: crossedLines(state.areas, roads, state.terrain) };
+  return roadMemo;
 }
 export const pathOf = (pts: Pt[], closed: boolean) => `M${pts.map((q) => `${q.x} ${-q.y}`).join('L')}${closed ? 'Z' : ''}`;
 // painted ground in plan: a textured picture, made in the background after each change
@@ -120,7 +132,11 @@ export function landLayer(u: number): string {
 /** Bridges, level crossings, tunnel mouths and the area being drawn: above the track. */
 export function landMarks(u: number): string {
   let out = '';
-  for (const c of crossings(state.areas, state.pieces, (x, y) => heightAt(state.terrain ?? null, x, y))) {
+  const { roads } = roadsNow();
+  // road tunnels: the covered stretch dashed, with a mouth at each end
+  for (const r of roads) for (const run of roadTunnelRuns(r)) out += `<path d="${pathOf(run, false)}" fill="none" stroke="#8a6f4d" stroke-width="${(r.half * 2).toFixed(1)}" stroke-opacity=".55" stroke-dasharray="14 8" pointer-events="none"/>`;
+  for (const q of roadPortals(roads)) { const w = q.half + 7; out += `<path transform="translate(${q.x.toFixed(1)} ${(-q.y).toFixed(1)}) rotate(${(-q.heading).toFixed(1)})" d="M0 ${-w}V${w}M-9 ${-w}H9M-9 ${w}H9" fill="none" stroke="#1d2a35" stroke-width="${Math.max(4, 2 * u).toFixed(1)}" stroke-linecap="round" pointer-events="none"/>`; }
+  for (const c of crossings(state.areas, state.pieces, groundWithRoads(roads, state.terrain))) {
     const half = c.span / 2;
     out += `<g transform="translate(${c.x.toFixed(1)} ${(-c.y).toFixed(1)}) rotate(${(-c.heading).toFixed(1)})" pointer-events="none" fill="none" stroke="${c.kind === 'bridge' ? '#1d2a35' : '#c2553a'}" stroke-width="${Math.max(3, 1.6 * u).toFixed(1)}" stroke-linecap="round">` +
       (c.kind === 'bridge' ? `<path d="M${-half - 10} -36L${-half} -27H${half}L${half + 10} -36M${-half - 10} 36L${-half} 27H${half}L${half + 10} 36"/>` : `<path d="M-14 -44L14 -30M-14 -30L14 -44M-14 30L14 44M-14 44L14 30"/>`) + `</g>`;
@@ -149,7 +165,7 @@ export function finishArea() {
   if (t && t.pts.length >= (AREAS[t.kind].line ? 2 : 3)) {
     snapshot();
     const id = Math.max(0, ...state.areas.map((a) => a.id)) + 1;
-    state.areas.push({ id, kind: t.kind, pts: t.pts, round: true });
+    state.areas.push({ id, kind: t.kind, pts: t.kind === 'road' ? joinRoadEnds(t.pts, state.areas, id) : t.pts, round: true });
     app.selArea = id;
     app.note = `${AREAS[t.kind].name} placed. Drag to move it, Delete to remove it.`;
     save();
@@ -177,11 +193,12 @@ export function startStroke() {
 /** One brush stroke on the plan (2D). */
 export function stroke(w: Pt) { if (applyStroke(w)) render(); }
 
+let stroking = false;
 /** Strokes coming from the 3D view: shown at once, rebuilt properly when the stroke ends. */
 function stroke3d(phase: 'start' | 'move' | 'end', x: number, y: number) {
   if (state.mode !== 'table' || !app.brush) return;
-  if (phase === 'end') { save(); update3d(); return; }
-  if (phase === 'start') startStroke();
+  if (phase === 'end') { stroking = false; save(); update3d(); return; }
+  if (phase === 'start') { startStroke(); stroking = true; }
   if (!applyStroke({ x, y })) return;
   const r = brushSize();
   app.v3?.previewStroke(app.brush === 'paint' ? 'paint' : 'sculpt', state.terrain, state.surface, x, y, app.brush === 'paint' ? r / 2 : r);
@@ -222,6 +239,25 @@ function keepBrush() { ui.brushR = brushSize(); ui.brushK = brushStrength(); sav
 
 /** Wires up this part of the interface; called once at start-up. */
 export function init() {
+  // undo while drawing an area takes back its last point, redo puts it back; during a brush stroke it ends the stroke
+  holds({
+    undo: () => {
+      const t = app.areaTool;
+      if (t) {
+        const p = t.pts.pop();
+        if (p) (t.undone ??= []).push(p); else { app.areaTool = null; app.note = ''; }
+        render();
+        return true;
+      }
+      if (stroking) { stroking = false; app.v3?.dropStroke(); }
+      return false;
+    },
+    redo: () => {
+      const t = app.areaTool, p = t?.undone?.pop();
+      if (p) { t!.pts.push(p); render(); }
+      return !!t;
+    },
+  });
   if (ui.brushR) $<HTMLInputElement>('#brush-r').value = String(ui.brushR);
   if (ui.brushK) $<HTMLInputElement>('#brush-k').value = String(ui.brushK);
   $('#assets').addEventListener('click', (e) => {

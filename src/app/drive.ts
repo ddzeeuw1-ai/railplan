@@ -1,4 +1,5 @@
 // Drive tab: running one or more trains in the simulation.
+import { followRailButtons } from './rail-buttons.ts';
 import { ACCEL, BRAKE, Dispatcher } from '../auto.ts';
 import { type Blocks, buildBlocks, plainRuns, underTrain } from '../blocks.ts';
 import { worldConnectors } from '../layout.ts';
@@ -213,7 +214,7 @@ function tick(t: number) {
   }
   releasePassed();
   if (turned.length || aspects) { computeAspects(); render(); }
-  else { drawTrain(); renderSignalBox(); }
+  else { drawTrain(); renderSignalBox(); followRailButtons(); }
   requestAnimationFrame(tick);
 }
 export function startLoop() {

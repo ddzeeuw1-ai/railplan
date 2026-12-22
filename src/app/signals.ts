@@ -3,22 +3,42 @@ import { worldConnectors } from '../layout.ts';
 import { type Aspect, ASPECT_NAMES, KIND_NAMES, lamps, type SignalKind } from '../signalling.ts';
 import { type AreaKind, AREAS, defaultArea, kindOf, outlineOf, snapPlatform, widthOf } from '../scenery.ts';
 import { type Train } from '../sim.ts';
+import { joinRoadEnds } from '../roads.ts';
+import { trackSamples } from '../terrain.ts';
+import { type Joint, signalSpot as findSpot, type SignalPose, type Yard } from '../signal-spot.ts';
+import { Buckets } from '../near.ts';
 import { app, sel, snapshot } from './context.ts';
+import { holds } from './in-hand.ts';
 import { drawGhost } from './ghost.ts';
-import { pathOf, sceneryShape, setBrush } from './landscape.ts';
+import { pathOf, roadsNow, sceneryShape, setBrush } from './landscape.ts';
 import { render } from './plan.ts';
 import { $, save, state } from './state.ts';
 import { planPoint, setCarry3d } from './edit3d.ts';
 
 // Signals
-/** Where a signal stands: to the right of the track, seen in the direction it applies to. */
-export function signalPose(sg: { piece: number; conn: string }) {
-  const p = state.pieces.find((q) => q.id === sg.piece);
-  const c = p && worldConnectors(p).find((x) => x.conn === sg.conn);
-  if (!p || !c) return null;
-  const h = ((c.heading - 90) * Math.PI) / 180;
-  const off = state.system.track === 'lego' ? 58 : 38;
-  return { x: c.x + off * Math.cos(h), y: c.y + off * Math.sin(h), heading: c.heading, cx: c.x, cy: c.y, z: p.z?.[sg.conn] ?? 0 };
+let poses: { key: number; at: Map<string, SignalPose | null>; yard: Yard } | null = null;
+/** A number that changes when the track, the roads or the signals do (this is asked many times a second). */
+export function layoutKey(): number {
+  let k = state.pieces.length * 7 + state.signals.length;
+  const mix = (n: number) => { k = (Math.imul(k, 31) + Math.round(n * 8)) | 0; };
+  for (const p of state.pieces) { mix(p.id); mix(p.x); mix(p.y); mix(p.rot); if (p.z) for (const c in p.z) mix(p.z[c]); }
+  for (const s of state.signals) { mix(s.piece); mix(s.conn.charCodeAt(0)); }
+  for (const a of state.areas) if (a.kind === 'road') { mix(a.width ?? 0); for (const q of a.pts) { mix(q.x); mix(q.y); } }
+  for (const q of state.table) { mix(q.x); mix(q.y); }
+  for (const h of state.holes) { mix(h.x); mix(h.y); mix(h.kind === 'rect' ? h.w + h.h * 3 : h.r); }
+  return k;
+}
+/** Where a signal stands (see src/signal-spot.ts); remembered until the layout changes. */
+export function signalPose(sg: Joint): SignalPose | null {
+  const key = layoutKey();
+  if (!poses || poses.key !== key) {
+    const roads = state.areas.some((a) => a.kind === 'road') ? roadsNow().roads : [];
+    poses = { key, at: new Map(), yard: { pieces: state.pieces, table: state.table, holes: state.holes, roads, lego: state.system.track === 'lego', track: new Buckets(trackSamples(state.pieces, null, 10)) } };
+    for (const s of state.signals) poses.at.set(`${s.piece}:${s.conn}`, findSpot(s, poses.yard, [...poses.at.values()]));
+  }
+  const id = `${sg.piece}:${sg.conn}`;
+  if (!poses.at.has(id)) return findSpot(sg, poses.yard, [...poses.at.values()]);
+  return poses.at.get(id)!;
 }
 /** A small drawing of a signal of this kind, for lists (centred on 0,0, about 28 × 44). */
 export function signalIcon(kind: SignalKind | undefined, aspect?: Aspect): string {
@@ -89,6 +109,16 @@ let carrySignal: { x: number; y: number; active: boolean; kind: string; at: { x:
 
 /** Wires up this part of the interface; called once at start-up. */
 export function init() {
+  // undo or Esc while something from the list is on its way to the table: it goes back
+  const drop = () => {
+    if (!carrySignal?.active) return false;
+    carrySignal = null; app.skipAreaClick = true; setTimeout(() => (app.skipAreaClick = false), 400);
+    document.body.classList.remove('dragging'); setCarry3d({}); app.v3?.showSpot(null); drawGhost();
+    const g = document.getElementById('ghost'); if (g) g.innerHTML = '';
+    return true;
+  };
+  holds({ undo: drop });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drop()) e.stopImmediatePropagation(); }, true);
   $('#right-body').addEventListener('pointerdown', (ev) => {
     const e = ev as PointerEvent;
     const row = (e.target as Element).closest('[data-obj],[data-area-tool]');
@@ -160,7 +190,8 @@ export function init() {
       if (c.at) {
         snapshot();
         const kind = c.kind.slice(5) as AreaKind, id = Math.max(0, ...state.areas.map((a) => a.id)) + 1;
-        state.areas.push({ id, kind, pts: defaultArea(kind, c.at), round: true });
+        const pts = defaultArea(kind, c.at);
+        state.areas.push({ id, kind, pts: kind === 'road' ? joinRoadEnds(pts, state.areas, id) : pts, round: true });
         app.selArea = id; app.selScenery = null; setBrush(null); app.areaTool = null;
         app.note = `${AREAS[kind].name} placed. Drag its points to reshape it${AREAS[kind].line ? ', and set its width on the left' : ''}.`;
         save();

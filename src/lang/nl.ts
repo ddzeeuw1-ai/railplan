@@ -294,8 +294,8 @@ export const nl: Language = {
     depth: 'diepte',
     diameter: 'diameter',
     'My tables': 'Mijn tafels',
-    "Save this table's shape and holes under a name, to use again here or to start a new project with (it is listed under Table on the new-project page). Kept in this browser and in every layout file you save.":
-      'Sla de vorm en de gaten van deze tafel op onder een naam, om hier opnieuw te gebruiken of om een nieuw project mee te beginnen (hij staat onder Tafel op de pagina voor een nieuw project). Bewaard in deze browser en in elk baanbestand dat je opslaat.',
+    'Click a saved table to put it under this layout. Saving keeps the shape and holes of the table you have now; it is also listed under Table when you start a new project, and goes along in every layout file you save.':
+      'Klik op een opgeslagen tafel om die onder deze baan te leggen. Opslaan bewaart de vorm en de gaten van de tafel die je nu hebt; hij staat ook onder Tafel als je een nieuw project begint, en gaat mee in elk baanbestand dat je opslaat.',
     'Name, e.g. Attic table': 'Naam, bijv. Zoldertafel',
     'Name of the table': 'Naam van de tafel',
     'Save this table': 'Deze tafel opslaan',
@@ -325,8 +325,8 @@ export const nl: Language = {
     'Moving around:': 'Rondkijken:',
     'W A S D or the arrow keys move the view, in 2D and in 3D.': 'W A S D of de pijltjestoetsen verplaatsen het beeld, in 2D en in 3D.',
     'Objects:': 'Objecten:',
-    'drag trees and buildings from the list on the right onto the table (platforms are in the Track tab). Forest, village, lake, river and road can be dragged onto the table as a ready-made shape, or clicked to draw point by point (Enter finishes). Select one to drag its points, click a small circle between two points to add one, double-click a point to remove it, and set its width and round corners on the left.':
-      'sleep bomen en gebouwen uit de lijst rechts op de tafel (perrons staan bij het tabblad Spoor). Bos, dorp, meer, rivier en weg kun je als kant-en-klare vorm op de tafel slepen, of aanklikken om punt voor punt te tekenen (Enter rondt af). Selecteer er een om de punten te slepen, klik op een rondje tussen twee punten om er een toe te voegen, dubbelklik op een punt om het te verwijderen, en stel links de breedte en ronde hoeken in.',
+    'drag trees and buildings from the list on the right onto the table (platforms are in the Track tab). Forest, village, lake, river and road can be dragged onto the table as a ready-made shape, or clicked to draw point by point (Enter finishes). Select one to drag its points, click a small circle between two points to add one, double-click a point to remove it, and set its width, round corners and, for a forest or village, its density on the left. All of this works in 3D too. Let go of the end of a road on another road to make a junction. A road that meets a hill goes through it in a tunnel; switch off “Tunnel through hills” to send it over the top.':
+      'sleep bomen en gebouwen uit de lijst rechts op de tafel (perrons staan bij het tabblad Spoor). Bos, dorp, meer, rivier en weg kun je als kant-en-klare vorm op de tafel slepen, of aanklikken om punt voor punt te tekenen (Enter rondt af). Selecteer er een om de punten te slepen, klik op een rondje tussen twee punten om er een toe te voegen, dubbelklik op een punt om het te verwijderen, en stel links de breedte, ronde hoeken en, voor een bos of dorp, de dichtheid in. Dit alles werkt ook in 3D. Laat het uiteinde van een weg los op een andere weg om een kruispunt te maken. Een weg die op een heuvel stuit gaat erdoorheen in een tunnel; zet “Tunnel door heuvels” uit om hem eroverheen te leggen.',
 
     // Table tools wheel and brush
     'Table tools': 'Tafelgereedschap',
@@ -406,8 +406,8 @@ export const nl: Language = {
     'Drawing a {kind}: click the corners on the {where}. Click the last point again or the first one, or press Enter, to finish. Esc cancels.': 'Een {kind} tekenen: klik de hoeken op de {where}. Klik nog eens op het laatste of het eerste punt, of druk op Enter, om af te ronden. Esc annuleert.',
     '~ table': 'tafel',
     '~ ground': 'grond',
-    'Shape the terrain and paint the ground here in 3D with the toolbar under the view. Click a forest, village, lake, river or road on the right and click its points on the ground, or drag it, a tree or a building onto the ground. Drag what is there to move it, Q/E rotates and Del deletes. The table shape and holes are done in 2D.':
-      'Vorm hier in 3D het terrein en schilder de grond met de gereedschapsbalk onder het beeld. Klik rechts op een bos, dorp, meer, rivier of weg en klik de punten op de grond, of sleep het, een boom of een gebouw op de grond. Sleep wat er staat om het te verplaatsen, Q/E draait en Del verwijdert. De vorm van de tafel en de gaten doe je in 2D.',
+    'Shape the terrain and paint the ground here in 3D with the toolbar under the view. Click a forest, village, lake, river or road on the right and click its points on the ground, or drag it, a tree or a building onto the ground. Drag what is there to move it, Q/E rotates and Del deletes. Click the small dots on a selected shape to add points. A new table shape and holes are drawn in 2D; saved tables can be loaded below.':
+      'Vorm hier in 3D het terrein en schilder de grond met de gereedschapsbalk onder het beeld. Klik rechts op een bos, dorp, meer, rivier of weg en klik de punten op de grond, of sleep het, een boom of een gebouw op de grond. Sleep wat er staat om het te verplaatsen, Q/E draait en Del verwijdert. Klik op de kleine punten van een geselecteerde vorm om punten toe te voegen. Een nieuwe tafelvorm en gaten teken je in 2D; opgeslagen tafels laad je hieronder.',
     'click the ground: add a point · click the last point or press Enter: finish · Esc: cancel · drag: rotate': 'klik op de grond: punt toevoegen · klik op het laatste punt of druk op Enter: afronden · Esc: annuleren · slepen: draaien',
     'click the ground: add a point · click the first or last point or press Enter: finish · Esc: cancel · drag: rotate': 'klik op de grond: punt toevoegen · klik op het eerste of laatste punt of druk op Enter: afronden · Esc: annuleren · slepen: draaien',
     'drag a house, tree or area: move · Q/E: rotate · Del: delete · drag the ground: rotate · right-drag: pan · scroll: zoom': 'huis, boom of gebied slepen: verplaatsen · Q/E: draaien · Del: verwijderen · grond slepen: draaien · rechts slepen: verschuiven · scrollen: zoomen',
@@ -417,6 +417,11 @@ export const nl: Language = {
     'selected. Drag a point to reshape; click a small circle to add a point; double-click a point to remove it.': 'geselecteerd. Sleep een punt om de vorm te veranderen; klik op een rondje om een punt toe te voegen; dubbelklik op een punt om het te verwijderen.',
     Delete: 'Verwijderen',
     'Round corners': 'Ronde hoeken',
+    'Density': 'Dichtheid',
+    'Tunnel through hills': 'Tunnel door heuvels',
+    'Controls': 'Bediening',
+    'Show or hide the buttons over the turnouts and signals; click one to switch it': 'Knoppen boven de wissels en seinen tonen of verbergen; klik op een knop om te bedienen',
+    'drag a dot: reshape · drag a small dot: add a point · double-click a dot: remove it · drag inside: move · Del: delete · Esc: done': 'punt slepen: vervormen · klein punt slepen: punt toevoegen · dubbelklik op een punt: verwijderen · binnenin slepen: verplaatsen · Del: verwijderen · Esc: klaar',
 
     // ── Track tab ──────────────────────────────────────────────────────────
     'Editing in 3D.': 'Bewerken in 3D.',

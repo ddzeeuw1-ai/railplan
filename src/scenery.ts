@@ -107,7 +107,7 @@ export function platformsBeside(pieces: Placed[], run: { id: number; entry: stri
 
 // ---- Areas and lines: forest, village, lake, river, road ----
 export type AreaKind = 'forest' | 'village' | 'lake' | 'river' | 'road';
-export interface Area { id: number; kind: AreaKind; pts: Pt[]; width?: number; /** smooth curves through the points instead of corners */ round?: boolean }
+export interface Area { id: number; kind: AreaKind; pts: Pt[]; width?: number; /** smooth curves through the points instead of corners */ round?: boolean; /** forest or village: how densely it is filled (1: normal) */ density?: number; /** a road that goes over hills instead of through them */ climb?: boolean }
 
 /** Smooth curve through the points (centripetal Catmull-Rom), as a dense polyline. */
 export function smooth(pts: Pt[], closed: boolean, per = 8): Pt[] {
@@ -150,17 +150,21 @@ export const AREAS: Record<AreaKind, { name: string; line: boolean; width: numbe
 };
 const rand = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
+const EVERYWHERE: Pt[] = [{ x: -1e6, y: -1e6 }, { x: 1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: -1e6, y: 1e6 }];
+/** How densely a forest or village can be filled: 1 is normal, 2 twice as many trees or houses. */
+export const DENSITY = { min: 0.25, max: 2.5 };
+
 /**
  * The trees or houses that fill a forest or village; they keep clear of the track and of roads,
- * rivers and lakes (`others`, the table's other areas), and are the same every time.
+ * rivers and lakes (`others`, the table's other areas) and stay on the table, and are the same every time.
  */
-export function populate(area: Area, pieces: Placed[], holes: Hole[] = [], others: Area[] = []): SceneryItem[] {
+export function populate(area: Area, pieces: Placed[], holes: Hole[] = [], others: Area[] = [], table: Pt[] = EVERYWHERE): SceneryItem[] {
   if (area.kind !== 'forest' && area.kind !== 'village') return [];
   if (area.pts.length < 3) return [];
   const shape = outlineOf(area);
   const b = bbox(shape), rnd = rand(area.id * 7919 + 13), out: SceneryItem[] = [];
   const samples = pieces.flatMap(worldSamples).filter((q) => q.x > b.x - 150 && q.x < b.x + b.w + 150 && q.y > b.y - 150 && q.y < b.y + b.h + 150);
-  const step = area.kind === 'forest' ? 62 : 170;
+  const step = (area.kind === 'forest' ? 62 : 170) / Math.sqrt(Math.max(DENSITY.min, Math.min(DENSITY.max, area.density ?? 1)));
   const near = (a: Area) => { const ab = bbox(a.pts), m = (a.width ?? AREAS[a.kind].width) / 2 + 200; return ab.x < b.x + b.w + m && b.x < ab.x + ab.w + m && ab.y < b.y + b.h + m && b.y < ab.y + ab.h + m; };
   const lines = groundLines(others.filter((a) => a.id !== area.id && AREAS[a.kind].line && near(a)));
   const lakes = others.filter((a) => a.id !== area.id && a.kind === 'lake' && a.pts.length > 2 && near(a)).map(outlineOf);
@@ -170,7 +174,7 @@ export function populate(area: Area, pieces: Placed[], holes: Hole[] = [], other
     const kind = area.kind === 'forest' ? (r3 < 0.42 ? 'deciduous' : r3 < 0.52 ? 'birch' : r3 < 0.86 ? 'conifer' : 'shrub') : r3 < 0.7 ? 'house' : 'shed';
     const item: SceneryItem = { id: -(area.id * 100000 + out.length + 1), kind, x: Math.round(x + (r1 - 0.5) * step * 0.7), y: Math.round(y + (r2 - 0.5) * step * 0.7), rot: area.kind === 'forest' ? 0 : r4 < 0.5 ? 0 : 90 };
     const pts = [...outline(item), { x: item.x, y: item.y }];
-    if (!pts.every((p) => pointInPolygon(p, shape) && clearOf(p, [{ x: -1e6, y: -1e6 }, { x: 1e6, y: -1e6 }, { x: 1e6, y: 1e6 }, { x: -1e6, y: 1e6 }], holes, 0))) continue;
+    if (!pts.every((p) => pointInPolygon(p, shape) && clearOf(p, table, holes, 0))) continue;
     if (samples.some((q) => pts.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < TRACK_CLEARANCE + 8))) continue;
     if (pts.some(wet)) continue;
     // houses keep a garden's width apart: two jittered neighbours could stand inside each other
@@ -225,5 +229,7 @@ export function crossings(areas: Area[], pieces: Placed[], ground: (x: number, y
     flush();
   }
   // one mark per crossing, even when it falls over a joint between two pieces
-  return out.filter((c, i) => !out.some((d, j) => j < i && d.kind === c.kind && Math.hypot(c.x - d.x, c.y - d.y) < 90));
+  // (the track beside it, of a double line, is a crossing of its own)
+  const across = (c: Crossing, d: Crossing) => { const h = (c.heading * Math.PI) / 180; return Math.abs((d.y - c.y) * Math.cos(h) - (d.x - c.x) * Math.sin(h)); };
+  return out.filter((c, i) => !out.some((d, j) => j < i && d.kind === c.kind && Math.hypot(c.x - d.x, c.y - d.y) < 90 && across(c, d) < 25));
 }
