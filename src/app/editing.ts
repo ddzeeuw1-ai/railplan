@@ -1,4 +1,5 @@
 // Editing commands for the track: adding, flipping, rotating, mirroring and replacing pieces, and dragging the ends of a run.
+import { redoInHand, undoInHand } from './in-hand.ts';
 import { activeSystem, C_TRACK, useSystem } from '../c-track.ts';
 import { chainOf, type Link } from '../elevation.ts';
 import { analyse, attach, exitOf, inheritLevel, fitPlacements, matedConnectors, mates, mirrorPieces, replacements, rotatePieces, type WorldConn, worldConnectors, worldSamples, zOf } from '../layout.ts';
@@ -6,7 +7,7 @@ import { bbox } from '../table.ts';
 import { kindOf, platformsBeside } from '../scenery.ts';
 import { app, capture, changed, future, history, one, sel, snapshot } from './context.ts';
 import { fit, render } from './plan.ts';
-import { save, state } from './state.ts';
+import { $, save, state } from './state.ts';
 import { renderTableForm } from './table-panel.ts';
 
 // Editing the track
@@ -97,13 +98,17 @@ function restore(from: string[], to: string[]) {
   if (to.length > 200) to.shift();
   const tableMoved = old.table && JSON.stringify(old.table) !== JSON.stringify(state.table);
   Object.assign(state, old);
-  sel.clear(); app.last = null; app.selConn = null; app.selScenery = null; app.selSignal = null; app.selArea = null;
+  sel.clear(); app.last = null; app.selConn = null; app.selSignal = null;
+  // what is being shaped stays selected, if it is still there
+  if (!state.scenery.some((x) => x.id === app.selScenery)) app.selScenery = null;
+  if (!state.areas.some((x) => x.id === app.selArea)) app.selArea = null;
+  $<HTMLElement>('#obj-sel').dataset.key = '';
   if (old.table) renderTableForm();
   if (tableMoved) fit();
   changed();
 }
-export const undo = () => restore(history, future);
-export const redo = () => restore(future, history);
+export const undo = () => { if (!undoInHand()) restore(history, future); };
+export const redo = () => { if (!redoInHand()) restore(future, history); };
 /** The selection, or the whole track if nothing is selected. */
 const selection = () => (sel.size ? new Set(sel) : new Set(state.pieces.map((p) => p.id)));
 export function rotateSel(deg: number) {

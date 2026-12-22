@@ -33,6 +33,7 @@ import { init as initDrawKeys } from './draw-keys.ts';
 import { init as initSelectBox } from './select-box.ts';
 import { initControl } from './control.ts';
 import { init as initLanguage } from './i18n.ts';
+import { init as initRailButtons } from './rail-buttons.ts';
 import { init as initTopbar } from './topbar.ts';
 import { startLoop } from './drive.ts';
 
@@ -59,6 +60,7 @@ initMotifs();
 initTour();
 initDrawKeys();
 initSelectBox();
+initRailButtons();
 initTopbar();
 initControl(() => { render(); if (state.mode === 'drive') renderTrains(); }, startLoop);
 // The language comes after the other parts have set up their text (some copy labels into

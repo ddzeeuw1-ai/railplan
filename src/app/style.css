@@ -15,7 +15,8 @@
 html,body{margin:0;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font:13px/1.45 var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 svg#plan{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 svg#plan.pan{cursor:grabbing}
-svg text{font-family:var(--font);fill:var(--plan-ink);user-select:none}
+svg text{font-family:var(--font);user-select:none}
+:where(svg text:not([fill])){fill:var(--plan-ink)}
 [data-v]{cursor:move}[data-mid]{cursor:copy}[data-edge]{cursor:text}
 .row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 .row label{flex:1;font-size:12px}
@@ -182,10 +183,9 @@ body[data-control=analog] #sec-digital,body[data-control=analog] #sec-addr,body[
 .note3d{display:none;margin:8px 0;padding:8px 10px;border:1.5px solid var(--ink);font-size:12px;line-height:1.45}
 body[data-view="3d"] .note3d{display:block}
 /* the track (PR 4) and the landscape (PR 5) are edited in 3D as well: their wheels, panels and lists stay (not in the cab) */
-body[data-view="3d"] #obj-sel,
-body[data-view="3d"] .t-table details.sec,
+body[data-view="3d"] .t-table details.sec:not(#sec-mytables),
 body.in-cab[data-view="3d"] #wheel,body.in-cab[data-view="3d"][data-mode=track] .side.right,
-body[data-view="3d"]:not([data-mode=track]) #status{display:none!important}
+body.in-cab[data-view="3d"]:not([data-mode=track]) #status{display:none!important}
 .edit-hint{display:none!important}body.editing3d[data-view="3d"] .edit-hint{display:inline-block!important}body.editing3d .orbit-hint{display:none!important}
 body[data-mode=track] [data-scenery][data-platform]{pointer-events:auto;cursor:move}
 #plat-sel{margin:8px 0}#plat-sel .row{margin:6px 0 0}#plat-sel[hidden]{display:none}
@@ -204,8 +204,8 @@ body[data-view="3d"] .viewbar .glass{display:flex}
 .viewbar .daytime{display:inline-flex;align-items:center;gap:6px;margin-left:6px}
 body:not([data-view="3d"]) .viewbar .daytime{display:none}
 .viewbar .daytime input{width:130px;accent-color:var(--accent)}
-.viewbar .daytime output{font:12px var(--mono, monospace);min-width:38px}
-.viewbar .daytime button{width:26px;padding:3px 0;text-align:center}
+.viewbar .daytime output{font:12px var(--mono, monospace);font-variant-numeric:tabular-nums;display:inline-block;width:42px;flex:none;text-align:right}
+.viewbar .daytime button{width:26px;flex:none;box-sizing:border-box;overflow:hidden;padding:3px 0;text-align:center}
 .viewbar .daytime button.on{background:var(--ink);color:var(--on-ink)}
 
 .decal-preview img{height:22px;max-width:80px;object-fit:contain;background:#f0b400;padding:2px 4px;border-radius:3px;vertical-align:middle}
@@ -240,7 +240,8 @@ body.brushing[data-view="3d"] .orbit-hint{display:none}
 
 /* signal box: a dark panel like a signaller's display */
 .track-drive{display:none}body[data-mode=track] .track-drive,body[data-mode=drive] .track-drive{display:inline-block}
-#signal-box-toggle.on{background:var(--ink);color:var(--on-ink)}
+.only-3d-drive{display:none}body[data-view="3d"][data-mode=drive]:not(.in-cab) .only-3d-drive{display:inline-block}
+#signal-box-toggle.on,#rail-buttons.on{background:var(--ink);color:var(--on-ink)}
 #signal-box{position:fixed;left:310px;top:70px;width:600px;height:400px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);min-width:280px;min-height:200px;resize:both;overflow:hidden;z-index:30;display:flex;flex-direction:column;background:#15191c;color:#c9d1d6;border:1px solid #0b0d0e;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:12px}
 #signal-box[hidden]{display:none}
 #signal-box header{display:flex;align-items:center;gap:10px;padding:6px 10px;background:#0f1214;cursor:move;user-select:none}
@@ -258,7 +259,7 @@ body.brushing[data-view="3d"] .orbit-hint{display:none}
 #control-list h3{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:8px 0 2px}
 #control-list svg{flex:none}
 .sig:hover > g{filter:drop-shadow(0 0 3px #c2553a)}
-[data-turnout]:hover circle{stroke:#c2553a}
+#plan [data-turnout]:hover circle{stroke:#c2553a}
 
 #signal-box .sb-tabs{display:flex;gap:2px;flex:none}
 #signal-box .sb-tabs button{font-size:11px;padding:2px 7px;color:#c9d1d6;background:#23292d;border:1px solid #2f373c;border-radius:3px}

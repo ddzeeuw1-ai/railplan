@@ -40,7 +40,7 @@ test('the portal block sits in the hill: ground down in front, up to the block t
 test('rivers and lakes carve their bed; roads are levelled and keep their height', () => {
   const t = hill(1200, 600, 10);
   const river: Area = { id: 1, kind: 'river', pts: [{ x: 1200, y: 200 }, { x: 1200, y: 1000 }], width: 70 };
-  const road: Area = { id: 2, kind: 'road', pts: [{ x: 700, y: 650 }, { x: 1700, y: 650 }], width: 40 };
+  const road: Area = { id: 2, kind: 'road', pts: [{ x: 700, y: 650 }, { x: 1700, y: 650 }], width: 40, climb: true };
   const lake: Area = { id: 3, kind: 'lake', pts: [{ x: 1300, y: 450 }, { x: 1400, y: 450 }, { x: 1400, y: 520 }, { x: 1300, y: 520 }] };
   const g = buildGround({ terrain: t, pieces: [], areas: [river, road, lake], table, holes: [] });
   assert.ok(heightAt(t, 1200, 560) > 100);

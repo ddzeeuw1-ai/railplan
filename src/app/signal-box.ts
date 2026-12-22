@@ -11,7 +11,8 @@ import { poseAt } from '../sim.ts';
 import { app, sims, switches } from './context.ts';
 import { routesFrom, turnoutLabel, turnoutLock, turnouts, turnoutState } from './control.ts';
 import { colorOf } from './drive.ts';
-import { aspectOf, signalLabel, signalPose } from './signals.ts';
+import type { Pt } from '../table.ts';
+import { aspectOf, layoutKey, signalLabel, signalPose } from './signals.ts';
 import { $, saveUi, state, ui } from './state.ts';
 
 let lastDraw = 0, lastHtml = '';
@@ -20,8 +21,55 @@ let lastDraw = 0, lastHtml = '';
  *  different copies of the lever, so the turnout never switched). */
 function paint(html: string) {
   if (html === lastHtml && $('#signal-box-svg').innerHTML) return;
-  lastHtml = html;
+  lastHtml = html; drawn = {};
   $('#signal-box-svg').innerHTML = html;
+}
+/** The display: each layer (track, turnouts, signals, trains) is replaced only when that layer itself changes, so what is under the pointer stays put while trains run. */
+function paintLayers(viewBox: string, layers: Record<string, string>) {
+  const box = $('#signal-box-svg');
+  let pic = box.querySelector<SVGSVGElement>('svg.panel');
+  if (!pic) {
+    box.innerHTML = `<svg class="panel" preserveAspectRatio="xMidYMid meet" width="100%" height="100%">${Object.keys(layers).map((k) => `<g data-layer="${k}"></g>`).join('')}</svg>`;
+    pic = box.querySelector<SVGSVGElement>('svg.panel')!;
+    lastHtml = ''; drawn = {};
+  }
+  if (pic.getAttribute('viewBox') !== viewBox) pic.setAttribute('viewBox', viewBox);
+  for (const [k, html] of Object.entries(layers)) if (drawn[k] !== html) { drawn[k] = html; pic.querySelector(`[data-layer="${k}"]`)!.innerHTML = html; }
+}
+let drawn: Record<string, string> = {};
+
+/** Where the names go: beside their turnout or signal, clear of the track and of each other as far as it can. */
+let named: { key: string; at: Map<string, Pt> } | null = null;
+function namePlaces(U: number, things: { key: string; label: string; x: number; y: number; near: number; h: number; lamps?: number }[]): Map<string, Pt> {
+  const key = `${layoutKey()}|${U.toFixed(2)}|${things.map((t) => t.key + t.label).join()}`;
+  if (named?.key === key) return named.at;
+  const at = new Map<string, Pt>(), track: Pt[] = [], boxes: { x: number; y: number; w: number; h: number }[] = [];
+  for (const p of state.pieces) for (const r of C_TRACK[p.article].routes) {
+    const cons = worldConnectors(p), a = cons.find((c) => c.conn === r.from), b = r.to ? cons.find((c) => c.conn === r.to) : null;
+    if (!a || !b) continue;
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / U));
+    for (let i = 0; i <= n; i++) track.push({ x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n });
+  }
+  // the lamps of the signals are in the way too
+  for (const t of things) for (let i = 0; i < (t.lamps ?? 0); i++) {
+    const d = (i - (t.lamps! - 1) / 2) * 1.8 * U; // side by side along the track
+    boxes.push({ x: t.x - Math.sin(t.h) * d, y: t.y + Math.cos(t.h) * d, w: 2 * U, h: 2 * U });
+  }
+  for (const t of things) {
+    const w = t.label.length * 1.7 * U, h = 2.6 * U;
+    let best: Pt = { x: t.x, y: t.y + t.near * U }, least = Infinity;
+    for (const far of [0, 1.6, 3.4, 5.5]) for (let i = 0; i < 12; i++) {
+      const g = t.h + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 6), d = (t.near + far) * U;
+      const x = t.x + Math.cos(g) * d, y = t.y + Math.sin(g) * d;
+      let cost = far * 1.2 + i * 0.15;
+      for (const q of track) if (Math.abs(q.x - x) < w / 2 + 0.5 * U && Math.abs(q.y - y) < h / 2 + 0.4 * U) cost += 3;
+      for (const b of boxes) if (Math.abs(b.x - x) < (w + b.w) / 2 && Math.abs(b.y - y) < (h + b.h) / 2) cost += 20;
+      if (cost < least) { least = cost; best = { x, y }; }
+    }
+    at.set(t.key, best); boxes.push({ ...best, w, h });
+  }
+  named = { key, at };
+  return at;
 }
 /** Shows or hides the window. */
 export function toggleSignalBox(on = !ui.signalBox) {
@@ -75,7 +123,8 @@ export function renderSignalBox(force = false) {
   const routeSet = new Set<number>();
   if (net) for (const r of app.routes) for (const ri of r.routes) routeSet.add(net.routes[ri].piece);
   // track: every route drawn straight from end to end; turnouts show the leg that is set, the other cut short
-  let track = '';
+  let track = '', points = '';
+  const things: { key: string; label: string; x: number; y: number; near: number; h: number; lamps?: number }[] = [], spots: { id: number; x: number; y: number }[] = [];
   for (const p of state.pieces) {
     const def = C_TRACK[p.article], cons = worldConnectors(p), at = (c: string) => cons.find((x) => x.conn === c);
     const many = def.routes.length > 1 && def.category !== 'crossing';
@@ -103,23 +152,30 @@ export function renderSignalBox(force = false) {
       } else track += `<line x1="${f(a.x)}" y1="${f(-a.y)}" x2="${f(end.x)}" y2="${f(-end.y)}" stroke="${colour}" stroke-width="${f(0.65 * U)}" stroke-linecap="round"/>`;
     });
     if (many) {
-      const a = cons[0], mid = poseAt({ piece: p.id, from: def.routes[0].from, to: def.routes[0].to, length: def.routes[0].length, placed: p, route: def.routes[0] }, Math.min(80, def.routes[0].length / 2));
-      track += `<g data-turnout="${p.id}" style="cursor:pointer"><circle cx="${f(mid.x)}" cy="${f(-mid.y)}" r="${f(2.2 * U)}" fill="transparent"/><text x="${f(mid.x)}" y="${f(-mid.y - 1.6 * U)}" font-size="${f(2.6 * U)}" fill="#c9d1d6" text-anchor="middle">${turnoutLabel(p.id)}</text></g>`;
-      void a;
+      const mid = poseAt({ piece: p.id, from: def.routes[0].from, to: def.routes[0].to, length: def.routes[0].length, placed: p, route: def.routes[0] }, Math.min(80, def.routes[0].length / 2));
+      spots.push({ id: p.id, x: mid.x, y: mid.y });
+      things.push({ key: `t${p.id}`, label: turnoutLabel(p.id), x: mid.x, y: mid.y, near: 2.4, h: Math.PI / 2 });
     }
   }
-  // signals: a stem from the track with the aspect's lamps, and the signal's name
-  let sigs = '';
-  for (const sg of state.signals) {
+  // signals: a stem to the right of the track it guards, with the aspect's lamps
+  const heads = state.signals.flatMap((sg) => {
     const q = signalPose(sg);
-    if (!q) continue;
-    const a = aspectOf(sg), ls = lamps(sg.kind, a), h = (q.heading * Math.PI) / 180;
-    const L = Math.hypot(q.x - q.cx, q.y - q.cy) || 1, ox = q.cx + ((q.x - q.cx) / L) * 2.6 * U, oy = q.cy + ((q.y - q.cy) / L) * 2.6 * U;
-    const chosen = app.nxFrom === sg.id;
+    if (!q) return [];
+    const h = (q.heading * Math.PI) / 180, rx = Math.sin(h), ry = -Math.cos(h);
+    const ox = q.cx + rx * 2.6 * U, oy = q.cy + ry * 2.6 * U;
+    things.push({ key: `s${sg.id}`, label: signalLabel(sg), x: ox, y: oy, near: 2.9, h: h - Math.PI / 2, lamps: lamps(sg.kind, aspectOf(sg)).length });
+    return [{ sg, q, h, ox, oy }];
+  });
+  const names = namePlaces(U, things);
+  const name = (key: string, label: string) => { const n = names.get(key)!; return `<text x="${f(n.x)}" y="${f(-n.y)}" font-size="${f(2.6 * U)}" fill="#e6ebee" text-anchor="middle" dominant-baseline="central">${label}</text>`; };
+  for (const t of spots) points += `<g data-turnout="${t.id}" style="cursor:pointer"><circle cx="${f(t.x)}" cy="${f(-t.y)}" r="${f(2.2 * U)}" fill="transparent"/>${name(`t${t.id}`, turnoutLabel(t.id))}</g>`;
+  let sigs = '';
+  for (const { sg, q, h, ox, oy } of heads) {
+    const ls = lamps(sg.kind, aspectOf(sg)), chosen = app.nxFrom === sg.id;
     sigs += `<g data-signal="${sg.id}" style="cursor:pointer"><circle cx="${f(ox)}" cy="${f(-oy)}" r="${f(2.4 * U)}" fill="transparent"/>` +
       `<line x1="${f(q.cx)}" y1="${f(-q.cy)}" x2="${f(ox)}" y2="${f(-oy)}" stroke="#c9d1d6" stroke-width="${f(0.25 * U)}"/>` +
       ls.map((c, i) => `<circle cx="${f(ox + Math.cos(h) * (i - (ls.length - 1) / 2) * 1.8 * U)}" cy="${f(-(oy + Math.sin(h) * (i - (ls.length - 1) / 2) * 1.8 * U))}" r="${f(0.9 * U)}" fill="${c}" stroke="${chosen ? '#ffd24a' : '#0f1214'}" stroke-width="${f((chosen ? 0.4 : 0.2) * U)}"/>`).join('') +
-      `<text x="${f(q.cx + ((q.x - q.cx) / L) * 6 * U)}" y="${f(-(q.cy + ((q.y - q.cy) / L) * 6 * U))}" font-size="${f(2.6 * U)}" fill="#c9d1d6" text-anchor="middle" dominant-baseline="middle">${signalLabel(sg)}</text></g>`;
+      `${name(`s${sg.id}`, signalLabel(sg))}</g>`;
   }
   // train describer: each train's number in a box at its head
   let trains = '';
@@ -128,9 +184,9 @@ export function renderSignalBox(force = false) {
     if (!s) continue;
     const t = s.train.trail[s.train.trail.length - 1];
     const n = state.trains.indexOf(spec) + 1;
-    trains += `<g><rect x="${f(t.x - 2.2 * U)}" y="${f(-t.y - 1.4 * U)}" width="${f(4.4 * U)}" height="${f(2.8 * U)}" rx="${f(0.4 * U)}" fill="#0f1214" stroke="${colorOf(spec)}" stroke-width="${f(0.3 * U)}"/><text x="${f(t.x)}" y="${f(-t.y)}" font-size="${f(2 * U)}" font-weight="600" fill="#f4f1e8" text-anchor="middle" dominant-baseline="middle">${spec.auto ? 'A' : ''}${n}</text></g>`;
+    trains += `<g pointer-events="none"><rect x="${f(t.x - 2.2 * U)}" y="${f(-t.y - 1.4 * U)}" width="${f(4.4 * U)}" height="${f(2.8 * U)}" rx="${f(0.4 * U)}" fill="#0f1214" stroke="${colorOf(spec)}" stroke-width="${f(0.3 * U)}"/><text x="${f(t.x)}" y="${f(-t.y)}" font-size="${f(2 * U)}" font-weight="600" fill="#f4f1e8" text-anchor="middle" dominant-baseline="middle">${spec.auto ? 'A' : ''}${n}</text></g>`;
   }
-  paint(`<svg viewBox="${f(x0 - pad)} ${f(-y1 - pad)} ${f(x1 - x0 + 2 * pad)} ${f(y1 - y0 + 2 * pad)}" preserveAspectRatio="xMidYMid meet" width="100%" height="100%">${track}${sigs}${trains}</svg>`);
+  paintLayers(`${f(x0 - pad)} ${f(-y1 - pad)} ${f(x1 - x0 + 2 * pad)} ${f(y1 - y0 + 2 * pad)}`, { track, points, signals: sigs, trains });
 }
 
 /** A mechanical signal box: a row of levers, turnouts first, then the signals. */

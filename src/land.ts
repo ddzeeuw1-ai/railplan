@@ -3,6 +3,8 @@
 // Pure geometry (no three.js), so it can be tested.
 import { edgeDistance, heightAt, isFlat, trackSamples, tunnels, type Portal, type Terrain, type TrackSample } from './terrain.ts';
 import { AREAS, type Crossing, crossings, outlineOf, type Area } from './scenery.ts';
+import { Buckets, densify, inside } from './near.ts';
+import { BANK, groundWithRoads, junctions, type Junction, levelJunctions, ROAD_TUNNEL, roadArchWidth, type RoadLine, roadPortals, roadProfiles } from './roads.ts';
 import type { Placed } from './layout.ts';
 import { type Hole, nearestEdge, type Pt } from './table.ts';
 
@@ -11,7 +13,7 @@ export const PORTAL = { side: 74, archW: 58, archH: 72, depth: 48, passage: 20, 
 /** Behind this depth (inside the block) the hill may rise to the top of the block; in front of it the ground stays down. */
 const LOW_UNTIL = PORTAL.passage + 4, HIGH_FROM = LOW_UNTIL + 12;
 /** Side slope of cuttings and banks (rise per mm). */
-const CUT = 2.2, BANK = 1.6;
+const CUT = 2.2;
 /** Height of a road's base at a level crossing: its surface (drawn 0.9 higher) just under the rail heads. */
 export const CROSSING_TOP = 7.5;
 
@@ -25,55 +27,24 @@ export interface Gate {
   lo: number; hi: number; tracks: { lat: number; z: number }[];
   /** Height of the block above z. */
   top: number;
+  /** The opening: its width and height, and how much of that height the curved top takes. */
+  arch: { w: number; h: number; rise: number };
+  /** Half the width that stays open in front of each arch. */
+  clear: number;
+  /** A road runs through it, not track. */
+  road?: boolean;
 }
-export interface RoadLine { pts: { x: number; y: number; z: number }[]; half: number }
+export type { RoadLine } from './roads.ts';
 export interface Ground {
   x0: number; y0: number; step: number; cols: number; rows: number; h: Float32Array;
   /** Shown ground height at a point (bilinear in the grid). */
   at(x: number, y: number): number;
   gates: Gate[];
   roads: RoadLine[];
+  /** Where roads meet, and where they cross the rails on the level. */
+  junctions: Junction[];
+  level: Crossing[];
 }
-
-/** Points in buckets of 100 mm, for quick "what is near here" questions. */
-class Buckets<T extends { x: number; y: number }> {
-  private m = new Map<number, T[]>();
-  private c: number;
-  constructor(items: T[], c = 100) { this.c = c; for (const it of items) this.cell(it.x, it.y, true)!.push(it); }
-  private cell(x: number, y: number, make = false) {
-    const k = Math.floor(x / this.c) * 100003 + Math.floor(y / this.c);
-    let a = this.m.get(k);
-    if (!a && make) this.m.set(k, (a = []));
-    return a;
-  }
-  near(x: number, y: number, r: number, f: (it: T) => void) {
-    const c = this.c;
-    for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++)
-      for (let j = Math.floor((y - r) / c); j <= Math.floor((y + r) / c); j++) {
-        const a = this.m.get(i * 100003 + j);
-        if (a) for (const it of a) f(it);
-      }
-  }
-}
-
-/** A polyline with points about `step` apart. */
-function densify(pts: Pt[], step: number): Pt[] {
-  const out: Pt[] = [];
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
-    for (let k = 0; k < n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
-  }
-  if (pts.length) out.push(pts[pts.length - 1]);
-  return out;
-}
-const inside = (p: Pt, poly: Pt[]) => {
-  let c = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = poly[i], b = poly[j];
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c;
-  }
-  return c;
-};
 
 /** Portals next to each other (parallel tracks entering together) share one block. */
 export function gatesOf(portals: Portal[], t: Terrain): Gate[] {
@@ -93,8 +64,16 @@ export function gatesOf(portals: Portal[], t: Terrain): Gate[] {
     return {
       x: fx, y: fy, z, ix, iy, nx, ny, tracks,
       lo: Math.min(...tracks.map((tr) => tr.lat)) - PORTAL.side, hi: Math.max(...tracks.map((tr) => tr.lat)) + PORTAL.side,
-      top: Math.min(PORTAL.maxTop, top),
+      top: Math.min(PORTAL.maxTop, top), arch: { w: PORTAL.archW, h: PORTAL.archH, rise: PORTAL.archW / 2 }, clear: 34,
     };
+  });
+}
+/** The stone portals of road tunnels: like those of the track, as wide as the road needs. */
+export function roadGatesOf(roads: RoadLine[], t: Terrain): Gate[] {
+  return roadPortals(roads).map((q) => {
+    const a = (q.inward * Math.PI) / 180, ix = Math.cos(a), iy = Math.sin(a), w = roadArchWidth(q.half), side = w / 2 + 28;
+    const top = Math.max(ROAD_TUNNEL.archH + 12, heightAt(t, q.x + ix * 55, q.y + iy * 55) - q.z + 6);
+    return { x: q.x, y: q.y, z: q.z, ix, iy, nx: -iy, ny: ix, tracks: [{ lat: 0, z: q.z }], lo: -side, hi: side, top: Math.min(PORTAL.maxTop, top), arch: { w, h: ROAD_TUNNEL.archH, rise: Math.min(w / 2, 30) }, clear: w / 2 + 4, road: true };
   });
 }
 
@@ -125,29 +104,15 @@ export function buildGround(inp: GroundInput): Ground {
   const xs = inp.table.map((p) => p.x), ys = inp.table.map((p) => p.y);
   const x0 = Math.min(...xs), y0 = Math.min(...ys), W = Math.max(...xs) - x0, H = Math.max(...ys) - y0;
   const flat = !t || isFlat(t);
-  // roads follow the raw hill, smoothed along their length, so they climb evenly
-  const roads: RoadLine[] = [];
-  for (const a of inp.areas) {
-    if (a.kind !== 'road') continue;
-    const line = outlineOf(a);
-    if (line.length < 2) continue;
-    const pts = densify(line, 8).map((p) => ({ ...p, z: flat ? 0 : heightAt(t, p.x, p.y) }));
-    for (let pass = 0; pass < 3; pass++) {
-      const z = pts.map((p) => p.z);
-      pts.forEach((p, i) => {
-        let s = 0, n = 0;
-        for (let k = Math.max(0, i - 8); k <= Math.min(pts.length - 1, i + 8); k++) { s += z[k]; n++; }
-        p.z = s / n;
-      });
-    }
-    roads.push({ pts, half: (a.width ?? AREAS.road.width) / 2 });
-  }
+  // roads: over or through the hills, level with each other where they meet
+  const roads = roadProfiles(inp.areas, t, inp.pieces), meet = junctions(roads);
   // at a level crossing the road rises to the rails, with an even ramp along the road on either side
-  const level = crossings(inp.areas, inp.pieces, (x, y) => (flat ? 0 : heightAt(t, x, y))).filter((c) => c.kind === 'level');
+  const level = crossings(inp.areas, inp.pieces, groundWithRoads(roads, t)).filter((c) => c.kind === 'level');
   for (const r of roads) raiseToCrossings(r, level);
+  levelJunctions(roads, meet);
   if (flat) {
     const roadZ = (x: number, y: number) => { void x; void y; return 0; };
-    return { x0, y0, step: W, cols: 2, rows: 2, h: new Float32Array(4), at: roadZ, gates: [], roads };
+    return { x0, y0, step: W, cols: 2, rows: 2, h: new Float32Array(4), at: roadZ, gates: [], roads, junctions: meet, level };
   }
   const step = inp.step ?? Math.max(10, Math.sqrt((W * H) / 90000));
   const cols = Math.ceil(W / step) + 1, rows = Math.ceil(H / step) + 1;
@@ -159,7 +124,8 @@ export function buildGround(inp: GroundInput): Ground {
     const poly = outlineOf(a), b = { x0: Math.min(...poly.map((p) => p.x)), x1: Math.max(...poly.map((p) => p.x)), y0: Math.min(...poly.map((p) => p.y)), y1: Math.max(...poly.map((p) => p.y)) };
     return { poly, b, edge: new Buckets(densify([...poly, poly[0]], 8)) };
   });
-  const gates = gatesOf(tunnels(inp.pieces, t).portals, t);
+  const gates = [...gatesOf(tunnels(inp.pieces, t).portals, t), ...roadGatesOf(roads, t)];
+  const reach = Math.max(160, ...roads.map((r) => r.half + 130));
   const dist = edgeDistance(inp.table, inp.holes);
   const REACH = 62, MOUTH = 32;
 
@@ -167,16 +133,23 @@ export function buildGround(inp: GroundInput): Ground {
     if (dist(x, y) < 0) return 0;
     let h = heightAt(t, x, y);
     // portals: the hill is raised to meet the top of each block (cut down in front of it at the end)
+    let inBlock = false;
     for (const g of gates) {
       const dx = x - g.x, dy = y - g.y, al = dx * g.ix + dy * g.iy, lat = dx * g.nx + dy * g.ny;
       const e = Math.max(0, g.lo - lat, lat - g.hi);
       if (e > 220 || al < -90 || al > PORTAL.depth + 220) continue;
-      if (al >= (e > 0 ? 1 : HIGH_FROM)) h = Math.max(h, g.z + g.top - 2 - e * 1.05 - Math.max(0, al - PORTAL.depth) * 1.05);
+      const behind = al >= (e > 0 ? 1 : HIGH_FROM);
+      if (behind && g.road && al < PORTAL.depth + 10) inBlock = true;
+      if (behind) h = Math.max(h, g.z + g.top - 2 - e * 1.05 - Math.max(0, al - PORTAL.depth) * 1.05);
     }
-    // roads: level under the road, cut or filled banks beside it
-    let rd = Infinity, rz = 0;
-    roadPts.near(x, y, 160, (p) => { const d = Math.hypot(p.x - x, p.y - y) - p.half; if (d < rd) { rd = d; rz = p.z; } });
-    if (rd < 4) h = rz;
+    // roads: level under the road, cut or filled banks beside it; a road inside the hill leaves the hill alone
+    let rd = Infinity, rz = 0, covered = Infinity;
+    roadPts.near(x, y, reach, (p) => {
+      const d = Math.hypot(p.x - x, p.y - y) - p.half;
+      if (p.tunnel) covered = Math.min(covered, d); else if (d < rd) { rd = d; rz = p.z; }
+    });
+    if (inBlock || rd >= covered + MOUTH) { /* above a road tunnel */ }
+    else if (rd < 4) h = rz;
     else if (rd < Infinity) { const m = (rd - 4) * BANK; h = Math.max(rz - m, Math.min(rz + m, h)); }
     if (h < 0.5) return 0;
     // rivers and lakes carve their bed down to the table
@@ -200,7 +173,7 @@ export function buildGround(inp: GroundInput): Ground {
     // in front of a portal the ground stays down, as a flat apron that narrows towards the track cutting
     for (const g of gates) {
       const dx = x - g.x, dy = y - g.y, al = dx * g.ix + dy * g.iy, lat = dx * g.nx + dy * g.ny;
-      const taper = Math.min(PORTAL.side - 34, Math.max(0, -al) * 0.7);
+      const taper = Math.min(g.hi - Math.max(...g.tracks.map((tr) => tr.lat)) - g.clear, Math.max(0, -al) * 0.7);
       const e = Math.max(0, g.lo + taper - lat, lat - g.hi + taper);
       if (e > 220 || al < -90) continue;
       const until = Math.max(0, g.lo - lat, lat - g.hi) > 0 ? 0 : LOW_UNTIL;
@@ -227,9 +200,10 @@ export function buildGround(inp: GroundInput): Ground {
   };
   // a road keeps its level where the ground was cut away under it, and climbs where a portal raised the hill
   for (const r of roads) {
-    for (const p of r.pts) p.z = Math.max(p.z, at(p.x, p.y));
+    // (not in a tunnel or its mouth, where the ground is the hill above the road)
+    r.pts.forEach((p, i) => { if (!r.pts.slice(Math.max(0, i - 7), i + 8).some((q) => q.tunnel)) p.z = Math.max(p.z, at(p.x, p.y)); });
     const z = r.pts.map((p) => p.z);
     r.pts.forEach((p, i) => { p.z = (z[Math.max(0, i - 1)] + 2 * z[i] + z[Math.min(z.length - 1, i + 1)]) / 4; });
   }
-  return { x0, y0, step, cols, rows, h, at, gates, roads };
+  return { x0, y0, step, cols, rows, h, at, gates, roads, junctions: meet, level };
 }

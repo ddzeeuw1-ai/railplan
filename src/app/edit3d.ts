@@ -7,6 +7,8 @@ import { type Pt } from '../table.ts';
 import { type Marks3D } from '../view3d.ts';
 import { routeSamples } from '../supports.ts';
 import { app, changed, sel, snapshot } from './context.ts';
+import { holds } from './in-hand.ts';
+import { onRailPointer, railButtons3d } from './rail-buttons.ts';
 import { dragEnd, remaining, selChain } from './editing.ts';
 import { addTracksBeside, commitGhost, drawCurve, turnoutInto } from './ghost.ts';
 import { setPane } from './panels.ts';
@@ -74,6 +76,7 @@ export function marks3d(): Marks3D {
     const m = landMarks3d();
     return { bands: [...(carry.bands ?? []), ...(m.bands ?? [])], dots: [...(carry.dots ?? []), ...(m.dots ?? [])] };
   }
+  if (app.is3d && state.mode === 'drive') return railButtons3d();
   if (!app.is3d || state.mode !== 'track' || app.cabId != null) return carry;
   const bands: NonNullable<Marks3D['bands']> = [...(carry.bands ?? [])], dots: NonNullable<Marks3D['dots']> = [...(carry.dots ?? [])];
   const wide = state.system.track === 'lego' ? 70 : 46;
@@ -263,13 +266,26 @@ function onPointer(phase: 'down' | 'move' | 'up' | 'click', e: PointerEvent): bo
   return true;
 }
 
+// undo during a drag in 3D: nothing has been changed yet, so letting go of it is enough
+holds({
+  undo: () => {
+    const d = drag;
+    if (!d) return false;
+    drag = null;
+    if (d.kind === 'draw') { whileDrawing(null); freeNote(); app.ghost = null; }
+    if (d.kind === 'box') hideBox();
+    render();
+    return d.kind === 'platform' ? !!d.at : d.kind === 'move' || d.kind === 'draw' ? d.moved : true;
+  },
+});
+
 /** Turns editing in the 3D view on or off, as the tab and the cab allow. */
 export function syncEditor3d() {
   if (!app.v3) return;
   const on = app.is3d && state.mode === 'track' && app.cabId == null;
   // in the Table tab: landscaping (areas drawn point by point, objects and areas moved)
   const land = app.is3d && state.mode === 'table' && app.cabId == null;
-  app.v3.setEditor(on ? onPointer : land ? onLandPointer : null);
+  app.v3.setEditor(on ? onPointer : land ? onLandPointer : app.is3d && state.mode === 'drive' ? onRailPointer : null);
   if (!land) stopLand3d();
   if (!on && drag) { if (drag.kind === 'draw') whileDrawing(null); if (drag.kind === 'box') hideBox(); drag = null; }
   document.body.classList.toggle('editing3d', on || land);

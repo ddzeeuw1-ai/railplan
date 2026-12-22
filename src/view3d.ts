@@ -8,7 +8,8 @@ import type { Pose } from './geometry.ts';
 import { pierSpots } from './elevation.ts';
 import { routeSamples, supportsOf, type Sample } from './supports.ts';
 import { buildBanks, buildBridges } from './supports3d.ts';
-import { AREAS, crossings, type GroundLine, groundLines, onGroundLine, outlineOf, type Area, type Crossing, type SceneryItem } from './scenery.ts';
+import { AREAS, crossings, type GroundLine, onGroundLine, outlineOf, type Area, type SceneryItem } from './scenery.ts';
+import { along, crossedLines, crossingPosts, type CrossingPost, groundWithRoads, lengthOf, onRoad, roadArchWidth, ROAD_TUNNEL, roadTunnelRuns } from './roads.ts';
 import { buildScenery } from './scenery3d.ts';
 import { lookOf } from './trains.ts';
 import { systemOf } from './c-track.ts';
@@ -45,7 +46,7 @@ export interface TrainView {
 export interface Signal3D { x: number; y: number; z: number; red: boolean; /** size: 1 for H0, larger for LEGO trains */ scale?: number; /** direction the trains it guards run in (degrees) */ heading?: number; kind?: string; /** lamp colours top to bottom ('#rrggbb'; dark grey = off) */ lamps?: string[] }
 /** Editing marks drawn over the layout: dots (open ends, A and B) a fixed size on screen, and bands along the track (selection, previews). */
 export interface Marks3D {
-  dots?: { x: number; y: number; z: number; colour: string; fill: string; px: number; label?: string }[];
+  dots?: { x: number; y: number; z: number; colour: string; fill: string; px: number; label?: string; /** colour of the label (white unless set) */ ink?: string }[];
   bands?: { pts: { x: number; y: number; z: number }[]; colour: string; width: number; opacity: number; closed?: boolean }[];
 }
 export interface Layout3D { table: Pt[]; holes: Hole[]; pieces: Placed[]; signals?: Signal3D[]; scenery?: SceneryItem[]; areas?: Area[]; terrain?: Terrain | null; surface?: Surface | null; glass?: boolean }
@@ -339,7 +340,6 @@ function ribbon(pts: { x: number; y: number; z: number }[], half: number, lift: 
   return geo;
 }
 type P3 = { x: number; y: number; z: number };
-const lineLength = (pts: P3[]) => pts.reduce((s, q, i) => s + (i ? Math.hypot(q.x - pts[i - 1].x, q.y - pts[i - 1].y) : 0), 0);
 /** The part of a line between two distances along it. */
 function subLine(pts: P3[], s0: number, s1: number): P3[] {
   const out: P3[] = [];
@@ -353,12 +353,6 @@ function subLine(pts: P3[], s0: number, s1: number): P3[] {
     }
     run += len;
   }
-  return out;
-}
-/** Runs of about `len` mm, overlapping by a point so they join up. */
-function chunks(pts: P3[], len: number): P3[][] {
-  const total = lineLength(pts), out: P3[][] = [];
-  for (let s = 0; s < total; s += len) out.push(subLine(pts, s, Math.min(total, s + len)));
   return out;
 }
 /** A line moved sideways by `d` (positive to the left). */
@@ -430,53 +424,102 @@ const stripeTex = () => {
   return stripes;
 };
 /**
- * A level crossing: St Andrew's crosses and half barriers on diagonally opposite corners,
- * each barrier closing the lane that comes towards it. The road itself rises to the rails (land.ts).
+ * The signs of the level crossings: at each post (roads.ts works out where they stand, clear of the
+ * road and the track) a St Andrew's cross facing the traffic that comes towards the crossing, and a
+ * half barrier over its lane. The road itself rises to the rails (land.ts).
  */
-function levelCrossing(c: Crossing, gr: Ground): { group: THREE.Group; barriers: Barrier[] } {
+function levelCrossings(posts: CrossingPost[], gr: Ground): { group: THREE.Group; barriers: Barrier[] } {
   const g = new THREE.Group(), out: Barrier[] = [];
-  const h = (c.heading * Math.PI) / 180, tx = Math.cos(h), ty = Math.sin(h), nx = -ty, ny = tx;
   const white = new THREE.MeshStandardMaterial({ color: 0xf2f0ea, roughness: 0.6 });
   const red = new THREE.MeshStandardMaterial({ color: 0xc7261f, roughness: 0.6 });
   const grey = new THREE.MeshStandardMaterial({ color: 0x8b9095, roughness: 0.5, metalness: 0.4 });
   const boomMat = new THREE.MeshStandardMaterial({ map: stripeTex(), roughness: 0.6 });
-  const reach = c.span / 2;
-  for (const side of [-1, 1]) {
-    // corner: beside the road (along the track) and back from the rails (across)
-    const al = side * (reach + 7), lat = side * 44;
-    const x = c.x + tx * al + nx * lat, y = c.y + ty * al + ny * lat, z = gr.at(x, y);
-    const corner = new THREE.Group();
-    corner.position.set(x, z, -y);
-    corner.rotation.y = h + (side < 0 ? Math.PI : 0);
-    // St Andrew's cross on a pole, just outside the road, facing the traffic that comes towards it
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 34, 8), grey);
-    pole.position.set(5, 17, 0); pole.castShadow = true;
+  for (const p of posts) {
+    // seen from above: local +x points over the road, local -z towards the traffic; heights from the road surface
+    const corner = new THREE.Group(), foot = Math.min(0, gr.at(p.x, p.y) - p.z);
+    corner.position.set(p.x, p.z, -p.y);
+    corner.rotation.y = Math.atan2(-p.ox, p.oy);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 34 - foot, 8), grey);
+    pole.position.set(-4, (34 + foot) / 2, -4); pole.castShadow = true;
     corner.add(pole);
     for (const a of [Math.PI / 4, -Math.PI / 4]) {
       const back = new THREE.Mesh(new THREE.BoxGeometry(20, 3.4, 0.5), red);
-      back.position.set(5, 30, -0.9); back.rotation.z = a;
+      back.position.set(-4, 30, -4.9); back.rotation.z = a;
       const front = new THREE.Mesh(new THREE.BoxGeometry(18.5, 1.8, 0.4), white);
-      front.position.set(5, 30, -1.3); front.rotation.z = a;
+      front.position.set(-4, 30, -5.3); front.rotation.z = a;
       corner.add(back, front);
     }
-    // barrier post with a striped boom over the half of the road nearest it
-    const post = new THREE.Mesh(new THREE.BoxGeometry(4, 13, 4), grey);
-    post.position.set(0, 6.5, 0); post.castShadow = true;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(4, 13 - foot, 4), grey);
+    post.position.set(0, (13 + foot) / 2, 0); post.castShadow = true;
     corner.add(post);
-    const pivot = new THREE.Group();
+    // the boom reaches from the post to the middle of the road
+    const pivot = new THREE.Group(), len = p.half + 7;
     pivot.position.set(0, 10, 0);
-    const len = Math.max(20, reach + 4);
-    const boom = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, len), boomMat);
-    boom.position.set(0, 0, len / 2 + 1); boom.castShadow = true;
-    // the boom points along the track towards the other side of the road (local -x of the corner is the track direction)
-    const arm = new THREE.Group();
-    arm.rotation.y = -Math.PI / 2; arm.add(boom); pivot.add(arm);
-    pivot.rotation.z = -UP;
+    const boom = new THREE.Mesh(new THREE.BoxGeometry(len, 1.6, 1.6), boomMat);
+    boom.position.set(len / 2 + 1, 0, 0); boom.castShadow = true;
+    pivot.add(boom);
+    pivot.rotation.z = UP;
     corner.add(pivot);
     g.add(corner);
-    out.push({ pivot, x: c.x, y: c.y, angle: NaN });
+    out.push({ pivot, x: p.cx, y: p.cy, angle: NaN });
   }
   return { group: g, barriers: out };
+}
+
+/** A rounded corner where two roads meet: the asphalt that fills it, its edge line, and how far from (x, y), where the edges would meet, those edges stop. */
+interface RoadCorner { x: number; y: number; z: number; cut: number; fill: THREE.Shape; line: P3[] }
+/** The roads leaving a junction, as directions with half widths. */
+function armsOf(gr: Ground, j: Ground['junctions'][number]) {
+  return [j.a, j.b].flatMap((leg) => ([1, -1] as const).filter((d) => leg.end !== d).map((d) => {
+    const r = gr.roads[leg.road], len = lengthOf(r.pts), at = (s: number) => along(r.pts, Math.max(0, Math.min(len, s)));
+    const p = at(leg.s + d * 12), q = at(leg.s + d * 60), n = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+    return { x: (q.x - p.x) / n, y: (q.y - p.y) / n, half: r.half, road: leg.road, room: d > 0 ? len - leg.s : leg.s };
+  }).filter((a) => a.room > 30));
+}
+function roadCorners(gr: Ground): RoadCorner[] {
+  const out: RoadCorner[] = [];
+  for (const j of gr.junctions) {
+    const arms = armsOf(gr, j).sort((p, q) => Math.atan2(p.y, p.x) - Math.atan2(q.y, q.x)), z = along(gr.roads[j.a.road].pts, j.a.s).z;
+    arms.forEach((u, i) => {
+      const v = arms[(i + 1) % arms.length];
+      const angle = (Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y) + Math.PI * 2) % (Math.PI * 2);
+      if (arms.length < 2 || angle < 0.45 || angle > 2.7) return;
+      // where the left edge of one road meets the right edge of the next, for lines `inset` inside the edges
+      const meet = (inset: number) => {
+        const hu = u.half - inset, hv = v.half - inset, sin = Math.sin(angle), a = (hv + hu * Math.cos(angle)) / sin;
+        return { x: j.x - u.y * hu + u.x * a, y: j.y + u.x * hu + u.y * a };
+      };
+      const P = meet(0), r = 18, t = r / Math.tan(angle / 2), bx = u.x + v.x, by = u.y + v.y, bn = Math.hypot(bx, by) || 1;
+      const C = { x: P.x + (bx / bn) * (r / Math.sin(angle / 2)), y: P.y + (by / bn) * (r / Math.sin(angle / 2)) };
+      const arc = (rad: number) => {
+        const a0 = Math.atan2(u.x, -u.y) , a1 = Math.atan2(-v.x, v.y);
+        // from the point beside u to the point beside v, on the side of the corner
+        const s0 = a0 + Math.PI, s1 = a1 + Math.PI;
+        let da = ((s1 - s0 + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        if (da < -Math.PI) da += Math.PI * 2;
+        return Array.from({ length: 9 }, (_, k) => ({ x: C.x + Math.cos(s0 + (da * k) / 8) * rad, y: C.y + Math.sin(s0 + (da * k) / 8) * rad }));
+      };
+      const rim = arc(r), Q = meet(2.2);
+      // the fill reaches a little under both roads, so no seam shows
+      const inner = { x: P.x - (bx / bn) * 4, y: P.y - (by / bn) * 4 };
+      const fill = new THREE.Shape([inner, ...rim].map((p) => new THREE.Vector2(p.x, p.y)));
+      out.push({ x: Q.x, y: Q.y, z, cut: (r + 2.2) / Math.tan(angle / 2), fill, line: arc(r + 2.2).map((p) => ({ ...p, z })) });
+    });
+  }
+  return out;
+}
+/** Broken lines across the lane of a road that ends on another: give way. */
+function giveWays(gr: Ground): P3[][] {
+  const out: P3[][] = [];
+  for (const j of gr.junctions) for (const [leg, other] of [[j.a, j.b], [j.b, j.a]] as const) {
+    const r = gr.roads[leg.road];
+    if (!leg.end || other.end || r.half < 12) continue;
+    const u = along(r.pts, leg.s - leg.end * 30), o = along(gr.roads[other.road].pts, other.s), sin = Math.max(0.45, Math.abs(u.dx * o.dy - u.dy * o.dx));
+    const p = along(r.pts, leg.s - leg.end * (gr.roads[other.road].half / sin + 5)), dx = -p.dx * leg.end, dy = -p.dy * leg.end;
+    // the lane of the traffic coming towards the junction lies on the left, looking away from it
+    for (let q = 2; q + 3 < r.half - 2; q += 5) out.push([q, q + 3].map((k) => ({ x: p.x - dy * k, y: p.y + dx * k, z: p.z })));
+  }
+  return out;
 }
 
 /** Water, roads, bridges, the ground with its materials, the hills and the tunnel portals. */
@@ -520,34 +563,46 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   }
   // ---- roads follow the ground: a gravel verge, asphalt, solid edge lines and a dashed centre line ----
   const verge = onTable(snowy(new THREE.MeshStandardMaterial({ map: texOf(materialCanvas(5, 2), MATERIAL_MM), roughness: 1 })));
-  const groundAt = (x: number, y: number) => heightAt(l.terrain ?? null, x, y);
-  const levels = crossings(l.areas ?? [], l.pieces, groundAt).filter((c) => c.kind === 'level');
+  const levels = gr.level, roads = gr.roads;
   const villages = (l.areas ?? []).filter((a) => a.kind === 'village' && a.pts.length > 2).map(outlineOf);
-  const lamps: THREE.BufferGeometry[] = [], heads: THREE.BufferGeometry[] = [];
+  const lamps: THREE.BufferGeometry[] = [], heads: THREE.BufferGeometry[] = [], painted: THREE.BufferGeometry[] = [];
   const near = villages.length && l.pieces.length ? trackSamples(l.pieces, null, 20) : [];
-  for (const r of gr.roads) {
+  const corners = roadCorners(gr);
+  for (const c of corners) {
+    const m = new THREE.Mesh(flatShape(c.fill, c.z + 0.95), tar); m.receiveShadow = true; g.add(m);
+    painted.push(ribbon(c.line, 0.45, 1.08));
+  }
+  for (const w of giveWays(gr)) painted.push(ribbon(w, 0.8, 1.08));
+  for (const [k, r] of roads.entries()) {
     const m = new THREE.Mesh(ribbon(r.pts, r.half, 0.9), tar); m.receiveShadow = true; g.add(m);
     const v = new THREE.Mesh(ribbon(r.pts, r.half + 5, 0.82), verge); v.receiveShadow = true; g.add(v);
-    for (const q of [r.pts[0], r.pts[r.pts.length - 1]]) { const dot = new THREE.Shape(); dot.absarc(q.x, q.y, r.half, 0, Math.PI * 2, false); const c = new THREE.Mesh(flatShape(dot, q.z + 0.85), tar); c.receiveShadow = true; g.add(c); }
-    // markings stop short of the rails at a level crossing
-    const clear = (p: Pt) => !levels.some((c) => Math.hypot(p.x - c.x, p.y - c.y) < c.span / 2 + r.half + 6);
-    const total = lineLength(r.pts);
-    const marks = (pts: typeof r.pts, on: number, off: number, half: number) => {
-      for (let s = off ? off / 2 : 0; s < total; s += on + off) {
-        const piece = subLine(pts, s, Math.min(total, s + (on || total)));
-        if (piece.length < 2) continue;
-        // a solid line is cut into short runs so it can stop at a crossing
-        const runs = on ? [piece] : chunks(piece, 24);
-        for (const run of runs) if (run.length > 1 && clear(run[Math.floor(run.length / 2)])) g.add(new THREE.Mesh(ribbon(run, half, 1.05), paint));
-        if (!on) break;
-      }
+    // a loose end is rounded off; an end that runs into another road is not
+    [r.pts[0], r.pts[r.pts.length - 1]].forEach((q, e) => {
+      if (r.joined?.[e]) return;
+      const dot = new THREE.Shape(); dot.absarc(q.x, q.y, r.half, 0, Math.PI * 2, false); const c = new THREE.Mesh(flatShape(dot, q.z + 0.85), tar); c.receiveShadow = true; g.add(c);
+    });
+    // markings stop short of the rails at a level crossing, and leave the middle of a junction free
+    const meets = gr.junctions.filter((j) => j.a.road === k || j.b.road === k);
+    const others = [...new Set(meets.map((j) => roads[j.a.road === k ? j.b.road : j.a.road]))];
+    const clear = (p: Pt, pad = 0) => !levels.some((c) => Math.hypot(p.x - c.x, p.y - c.y) < c.span / 2 + r.half + 6) && !others.some((o) => onRoad(o, p.x, p.y, pad));
+    const total = lengthOf(r.pts);
+    // a solid line, drawn in stretches between the places where it has to stop
+    const solid = (pts: P3[]) => {
+      let run: P3[] = [];
+      const flush = () => { if (run.length > 1) painted.push(ribbon(run, 0.45, 1.05)); run = []; };
+      for (const p of subLine(pts, 0, Infinity).flatMap((q, i, all) => (i ? [1, 2, 3, 4].map((n) => { const o = all[i - 1], t = n / 4; return { x: o.x + (q.x - o.x) * t, y: o.y + (q.y - o.y) * t, z: o.z + (q.z - o.z) * t }; }) : [q])))
+        if (clear(p, -1) && !corners.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < c.cut)) run.push(p); else flush();
+      flush();
     };
-    if (r.half > 12) for (const k of [-1, 1]) marks(offsetLine(r.pts, k * (r.half - 2.2)), 0, 0, 0.45);
-    if (r.half > 14) marks(r.pts, 34, 68, 0.5);
+    if (r.half > 12) for (const side of [-1, 1]) solid(offsetLine(r.pts, side * (r.half - 2.2)));
+    if (r.half > 14) for (let s = 34; s < total; s += 102) {
+      const run = subLine(r.pts, s, Math.min(total, s + 34));
+      if (run.length > 1 && run.every((p) => clear(p, 6))) painted.push(ribbon(run, 0.5, 1.05));
+    }
     // street lamps where the road runs through a village
     if (villages.length) for (let s = 60; s < total; s += 170) {
       const [p] = subLine(offsetLine(r.pts, r.half + 4), s, s + 1);
-      if (!p || !clear(p) || !villages.some((vl) => pointInPolygon(p, vl)) || near.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 30)) continue;
+      if (!p || !clear(p, 8) || along(r.pts, s).tunnel || !villages.some((vl) => pointInPolygon(p, vl)) || near.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 30)) continue;
       const z = gr.at(p.x, p.y), [a, b] = subLine(r.pts, s, s + 2), ang = Math.atan2(b.y - a.y, b.x - a.x);
       const nx = Math.sin(ang), ny = -Math.cos(ang);
       lamps.push(new THREE.CylinderGeometry(0.55, 0.8, 52, 6).translate(p.x, z + 26, -p.y));
@@ -556,15 +611,18 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
       heads.push(new THREE.BoxGeometry(5, 1.4, 2.6).rotateY(Math.atan2(ny, nx)).translate(p.x + nx * 8.5, z + 50.8, -(p.y + ny * 8.5)));
     }
   }
+  if (painted.length) g.add(new THREE.Mesh(mergeGeometries(painted)!, paint));
   if (lamps.length) {
     const posts = new THREE.Mesh(mergeGeometries(lamps.map((q) => q.toNonIndexed()))!, new THREE.MeshStandardMaterial({ color: 0x3c4246, roughness: 0.6, metalness: 0.4 }));
     posts.castShadow = true;
     g.add(posts, new THREE.Mesh(mergeGeometries(heads.map((q) => q.toNonIndexed()))!, lampMat()));
   }
   const steel = new THREE.MeshStandardMaterial({ color: 0x4a5258, roughness: 0.6, metalness: 0.3 });
-  const barriers: Barrier[] = [];
-  for (const c of crossings(l.areas ?? [], l.pieces, groundAt)) {
-    if (c.kind === 'level') { const x = levelCrossing(c, gr); g.add(x.group); barriers.push(...x.barriers); continue; }
+  const edge = edgeDistance(l.table, l.holes);
+  const signs = levelCrossings(crossingPosts(roads, l.pieces, (x, y) => edge(x, y) > 4), gr), barriers = signs.barriers;
+  g.add(signs.group);
+  for (const c of crossings(l.areas ?? [], l.pieces, groundWithRoads(roads, l.terrain ?? null))) {
+    if (c.kind === 'level') continue;
     const h = (c.heading * Math.PI) / 180;
     for (const side of [-1, 1]) {
       const beam = new THREE.Mesh(new THREE.BoxGeometry(c.span + 20, 14, 3), steel);
@@ -608,25 +666,21 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
   const inner = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x6a6662, roughness: 1 });
   const dressed = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 1, color: 0xe8e0d2, roughness: 0.9 });
   const dark = new THREE.MeshBasicMaterial({ color: 0x050506, side: THREE.DoubleSide });
-  const arch = (lat: number, base: number) => {
-    const w = PORTAL.archW, h = PORTAL.archH, p = new THREE.Path();
-    p.moveTo(lat - w / 2, base); p.lineTo(lat + w / 2, base); p.lineTo(lat + w / 2, base + h - w / 2);
-    p.absarc(lat, base + h - w / 2, w / 2, 0, Math.PI, false); p.lineTo(lat - w / 2, base);
+  const arch = (lat: number, base: number, { w, h, rise }: { w: number; h: number; rise: number }) => {
+    const p = new THREE.Path();
+    p.moveTo(lat - w / 2, base); p.lineTo(lat + w / 2, base); p.lineTo(lat + w / 2, base + h - rise);
+    p.absellipse(lat, base + h - rise, w / 2, rise, 0, Math.PI, false); p.lineTo(lat - w / 2, base);
     return p;
   };
   // ---- tunnel lining: a dark stone tube along each track inside the hill, the shape of the arch ----
   const lining = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x6e6a66, roughness: 1, side: THREE.DoubleSide, transparent: !!l.glass, opacity: l.glass ? 0.3 : 1, depthWrite: !l.glass });
   const gravel = new THREE.MeshStandardMaterial({ color: 0x45413c, roughness: 1, side: THREE.DoubleSide, transparent: !!l.glass, opacity: l.glass ? 0.3 : 1, depthWrite: !l.glass, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
-  const profile: [number, number][] = [];
-  {
-    const w = PORTAL.archW, h = PORTAL.archH, r = w / 2;
-    profile.push([-r, -6], [-r, h - r]);
-    for (let i = 1; i < 12; i++) { const a = Math.PI - (i * Math.PI) / 12; profile.push([r * Math.cos(a), h - r + r * Math.sin(a)]); }
-    profile.push([r, h - r], [r, -6]);
-  }
-  const plen = [0];
-  for (let i = 1; i < profile.length; i++) plen.push(plen[i - 1] + Math.hypot(profile[i][0] - profile[i - 1][0], profile[i][1] - profile[i - 1][1]));
-  for (const run of tunnelRuns(l.pieces, l.terrain ?? null, 10)) {
+  const tube = (run: { x: number; y: number; z: number; heading: number }[], w: number, h: number, rise: number) => {
+    const r = w / 2, profile: [number, number][] = [[-r, -6], [-r, h - rise]];
+    for (let i = 1; i < 12; i++) { const a = Math.PI - (i * Math.PI) / 12; profile.push([r * Math.cos(a), h - rise + rise * Math.sin(a)]); }
+    profile.push([r, h - rise], [r, -6]);
+    const plen = [0];
+    for (let i = 1; i < profile.length; i++) plen.push(plen[i - 1] + Math.hypot(profile[i][0] - profile[i - 1][0], profile[i][1] - profile[i - 1][1]));
     const pos: number[] = [], uv: number[] = [], idx: number[] = [];
     let along = 0;
     run.forEach((s, i) => {
@@ -646,9 +700,16 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx); geo.computeVertexNormals();
-    const tube = new THREE.Mesh(geo, lining);
-    tube.receiveShadow = true;
-    g.add(tube);
+    const wall = new THREE.Mesh(geo, lining);
+    wall.receiveShadow = true;
+    g.add(wall);
+  };
+  for (const r of roads) for (const run of roadTunnelRuns(r)) {
+    const heads = run.map((q, i) => { const a = run[Math.max(0, i - 1)], b = run[Math.min(run.length - 1, i + 1)]; return { ...q, heading: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI }; });
+    tube(heads, roadArchWidth(r.half), ROAD_TUNNEL.archH, Math.min(roadArchWidth(r.half) / 2, 30));
+  }
+  for (const run of tunnelRuns(l.pieces, l.terrain ?? null, 10)) {
+    tube(run, PORTAL.archW, PORTAL.archH, PORTAL.archW / 2);
     // a gravel floor from wall to wall, so the hillside does not show between the sleepers
     const fp: number[] = [], fi: number[] = [];
     run.forEach((s) => {
@@ -665,7 +726,7 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
     const gate = new THREE.Group();
     const face = new THREE.Shape();
     face.moveTo(gt.lo, -8); face.lineTo(gt.hi, -8); face.lineTo(gt.hi, gt.top); face.lineTo(gt.lo, gt.top); face.lineTo(gt.lo, -8);
-    for (const tr of gt.tracks) face.holes.push(arch(tr.lat, tr.z - gt.z));
+    for (const tr of gt.tracks) face.holes.push(arch(tr.lat, tr.z - gt.z, gt.arch));
     // the shape lies across the track (x = lateral, y = up); turned so it extrudes into the tunnel
     const block = new THREE.Mesh(new THREE.ExtrudeGeometry(face, { depth: PORTAL.depth, bevelEnabled: false, curveSegments: 16 }), [stone, inner]);
     block.rotation.y = Math.PI / 2; block.castShadow = true; block.receiveShadow = true;
@@ -675,13 +736,13 @@ function buildLand(l: Layout3D, gr: Ground): THREE.Group {
     cap.position.set(1, gt.top + 1, -(gt.lo + gt.hi) / 2); cap.castShadow = true;
     gate.add(cap);
     for (const tr of gt.tracks) {
-      const ring = new THREE.Shape(), r0 = PORTAL.archW / 2, base = tr.z - gt.z + PORTAL.archH - r0;
-      ring.absarc(tr.lat, base, r0 + 6, 0, Math.PI, false); ring.lineTo(tr.lat - r0, base); ring.absarc(tr.lat, base, r0, Math.PI, 0, true); ring.lineTo(tr.lat + r0 + 6, base);
+      const ring = new THREE.Shape(), r0 = gt.arch.w / 2, rise = gt.arch.rise, base = tr.z - gt.z + gt.arch.h - rise;
+      ring.absellipse(tr.lat, base, r0 + 6, rise + 6, 0, Math.PI, false); ring.lineTo(tr.lat - r0, base); ring.absellipse(tr.lat, base, r0, rise, Math.PI, 0, true); ring.lineTo(tr.lat + r0 + 6, base);
       const rim = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: 3, bevelEnabled: false, curveSegments: 16 }), dressed);
       rim.rotation.y = Math.PI / 2; rim.position.x = -3;
       gate.add(rim);
       if (!l.glass) {
-        const mouth = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(arch(tr.lat, tr.z - gt.z).getPoints(24))), dark);
+        const mouth = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(arch(tr.lat, tr.z - gt.z, gt.arch).getPoints(24))), dark);
         mouth.rotation.y = Math.PI / 2; mouth.position.x = PORTAL.passage;
         gate.add(mouth);
       }
@@ -1060,6 +1121,8 @@ export interface View3D {
   showSpot(spot: { x: number; y: number; radius: number; colour: string } | null): void;
   /** Moves the camera over the table: `right` and `forward` as a share of the viewing distance. */
   move(right: number, forward: number): void;
+  /** Ends a brush stroke halfway and forgets its preview: the ground is rebuilt with the next layout. */
+  dropStroke(): void;
   /** Shows a stroke at once, before the full rebuild that follows at the end of the stroke. */
   previewStroke(kind: 'sculpt' | 'paint', t: Terrain | null, sf: Surface | null, x: number, y: number, r: number): void;
 }
@@ -1303,15 +1366,15 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
   marks.renderOrder = 10;
   scene.add(marks);
   const dotTex = new Map<string, THREE.Texture>();
-  const dotTexture = (colour: string, fill: string, label = '') => {
-    const k = `${colour}|${fill}|${label}`;
+  const dotTexture = (colour: string, fill: string, label = '', ink = '#fff') => {
+    const k = `${colour}|${fill}|${label}|${ink}`;
     let t = dotTex.get(k);
     if (!t) {
       const cv = document.createElement('canvas'); cv.width = cv.height = 64;
       const c = cv.getContext('2d')!;
       c.beginPath(); c.arc(32, 32, 27, 0, Math.PI * 2); c.fillStyle = fill; c.fill();
       c.lineWidth = 8; c.strokeStyle = colour; c.stroke();
-      if (label) { c.fillStyle = '#fff'; c.font = 'bold 34px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, 32, 34); }
+      if (label) { c.fillStyle = ink; c.font = `bold ${[34, 34, 27, 20][Math.min(3, label.length)]}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, 32, 34); }
       t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
       dotTex.set(k, t);
     }
@@ -1379,7 +1442,8 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
   const view: View3D = {
     setLayout(l) {
       lastLayout = l; lastTerrain = l.terrain ?? null;
-      const lk = JSON.stringify([l.areas ?? [], l.terrain ?? null, l.surface ?? null, !!l.glass, l.pieces, l.table, l.holes]);
+      // (how densely a forest is filled changes its trees, not the land)
+      const lk = JSON.stringify([(l.areas ?? []).map((a) => ({ ...a, density: undefined })), l.terrain ?? null, l.surface ?? null, !!l.glass, l.pieces, l.table, l.holes]);
       if (lk !== landKey || !ground) {
         landKey = lk;
         ground = buildGround({ terrain: l.terrain ?? null, pieces: l.pieces, areas: l.areas ?? [], table: l.table, holes: l.holes });
@@ -1405,12 +1469,13 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
         scene.add(sigs);
       }
       lightSignals(sigs, l.signals ?? []);
-      const k = JSON.stringify([l.table, l.holes, l.pieces]);
+      // raised track is carried over roads and rivers, so it follows those too
+      const k = JSON.stringify([l.table, l.holes, l.pieces, l.pieces.some((p) => p.z) ? [(l.areas ?? []).filter((a) => AREAS[a.kind].line), l.terrain ?? null] : 0]);
       if (k === key) return draw();
       key = k;
       scene.remove(world); disposeAll(world);
       world = new THREE.Group();
-      world.add(buildTable(l.table, l.holes), buildTrack(l.pieces, groundLines(l.areas ?? [], (x, y) => heightAt(l.terrain ?? null, x, y))));
+      world.add(buildTable(l.table, l.holes), buildTrack(l.pieces, crossedLines(l.areas ?? [], ground.roads, l.terrain ?? null)));
       scene.add(world);
       box = new THREE.Box3().setFromObject(world);
       frame();
@@ -1460,7 +1525,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
         const near = all.some((v) => Math.hypot(v.x - b.x, v.y - b.y) < 420);
         const to = near ? 0 : UP;
         b.angle = Number.isNaN(b.angle) ? to : b.angle + Math.max(-0.06, Math.min(0.06, to - b.angle));
-        b.pivot.rotation.z = -b.angle;
+        b.pivot.rotation.z = b.angle;
       }
       draw();
     },
@@ -1532,7 +1597,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
         marks.add(mesh);
       }
       for (const d of m.dots ?? []) {
-        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(d.colour, d.fill, d.label), depthTest: false, depthWrite: false, sizeAttenuation: false }));
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(d.colour, d.fill, d.label, d.ink), depthTest: false, depthWrite: false, sizeAttenuation: false }));
         sp.position.set(d.x, d.z + RAIL_TOP + 3, -d.y); sp.userData.px = d.px; sp.renderOrder = 11;
         marks.add(sp);
       }
@@ -1552,6 +1617,7 @@ export function createView(canvas: HTMLCanvasElement): View3D | null {
       const v = new THREE.Vector3(x, z, -y).project(camera), r = canvas.getBoundingClientRect();
       return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
     },
+    dropStroke() { brushDown = false; landKey = ''; },
     previewStroke(kind, t, sf, x, y, r) {
       lastTerrain = t;
       if (kind === 'sculpt' && t) { const m = liveHill(t); if (m) liveHeights(m, t, x, y, r); }
